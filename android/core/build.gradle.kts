@@ -7,7 +7,7 @@ plugins {
 }
 
 android {
-    namespace = "dev.mutahhir.sprite.core"
+    namespace = "app.contextsprite.core"
     compileSdk = 35
     defaultConfig { minSdk = 28 }
     compileOptions {

@@ -3,7 +3,7 @@
 # Swift bindings this project points at.
 name: Sprite
 options:
-  bundleIdPrefix: dev.mutahhir
+  bundleIdPrefix: app.contextsprite
   deploymentTarget:
     iOS: "17.0"
 settings:
@@ -45,5 +45,5 @@ targets:
         NSCameraUsageDescription: Sprite uses the camera to scan the code your Sprite box shows when you set it up.
         NSLocalNetworkUsageDescription: Sprite talks to your Sprite box on your home network.
         CFBundleURLTypes:
-          - CFBundleURLName: dev.mutahhir.sprite
+          - CFBundleURLName: app.contextsprite
             CFBundleURLSchemes: [sprite]

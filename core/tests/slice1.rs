@@ -78,15 +78,15 @@ fn phone_note_agent_edit_merge_and_restart() {
     // any code is sent.
     let mut forged = ClaimLink::parse(&link).unwrap();
     forged.fingerprint = "00".repeat(32);
-    let err = phone.claim_with_link(forged.to_url(), None, "Mutahhir".into(), "iPhone".into()).unwrap_err();
+    let err = phone.claim_with_link(forged.to_url(), None, "Samira".into(), "iPhone".into()).unwrap_err();
     assert!(matches!(err, SpriteError::Refused { .. }), "{err}");
-    let err = phone.claim_with_code(preview.addr.clone(), "AAAA-AAAA".into(), "Mutahhir".into(), "iPhone".into()).unwrap_err();
+    let err = phone.claim_with_code(preview.addr.clone(), "AAAA-AAAA".into(), "Samira".into(), "iPhone".into()).unwrap_err();
     assert!(err.to_string().contains("wrong claim code"), "{err}");
 
-    phone.claim_with_link(link, None, "Mutahhir".into(), "iPhone".into()).unwrap();
+    phone.claim_with_link(link, None, "Samira".into(), "iPhone".into()).unwrap();
     assert!(phone.is_paired());
     let status = phone.status().unwrap();
-    assert_eq!((status.state, status.person_name.as_str(), status.role.as_str()), (LockState::Ready, "Mutahhir", "admin"));
+    assert_eq!((status.state, status.person_name.as_str(), status.role.as_str()), (LockState::Ready, "Samira", "admin"));
 
     // ---- write a quick note and sync it ----
     let id = phone.create_note("Buy milk\nCall the plumber about the boiler".into()).unwrap();

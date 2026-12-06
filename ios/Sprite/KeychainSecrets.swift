@@ -5,7 +5,7 @@ import Security
 /// Keychain: this device only, readable after the first unlock so a
 /// background refresh can sync.
 final class KeychainSecrets: SecretStore, @unchecked Sendable {
-    private let service = "dev.mutahhir.sprite"
+    private let service = "app.contextsprite"
 
     private func query(_ name: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: name]

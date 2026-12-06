@@ -1,6 +1,6 @@
-# sprite-apps
+# ContextSprite apps
 
-The Sprite phone apps: one shared Rust core, bound with UniFFI, under a
+The ContextSprite ("Sprite" for short) apps: one shared Rust core, bound with UniFFI, under a
 SwiftUI shell (iOS) and a Compose shell (Android, from Jan 19).
 
 Check this repo out next to `sprite-hub`; the core uses the hub's note
