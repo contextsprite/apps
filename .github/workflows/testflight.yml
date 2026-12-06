@@ -1,0 +1,38 @@
+name: testflight
+# Builds the signed iOS app and uploads it to TestFlight. Started by hand.
+# Needs four secrets in the `testflight` environment: APPLE_TEAM_ID,
+# ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_P8 (an App Store Connect API key).
+on:
+  workflow_dispatch:
+
+jobs:
+  ios:
+    runs-on: macos-15
+    environment: testflight
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: "aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios,aarch64-apple-ios-macabi,x86_64-apple-ios-macabi" }
+      - uses: Swatinem/rust-cache@v2
+      - run: scripts/build-ios.sh
+      - run: brew install xcodegen && xcodegen
+        working-directory: ios
+      - name: Archive and upload
+        working-directory: ios
+        env:
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+          KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          key="$RUNNER_TEMP/AuthKey_$KEY_ID.p8"
+          printf '%s\n' "$KEY_P8" > "$key"
+          trap 'rm -f "$key"' EXIT
+          auth=(-allowProvisioningUpdates -authenticationKeyPath "$key" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER")
+          /usr/libexec/PlistBuddy -c "Add :teamID string $TEAM" ExportOptions.plist
+          xcodebuild archive -project Sprite.xcodeproj -scheme Sprite -destination 'generic/platform=iOS' \
+            -archivePath build/Sprite.xcarchive "${auth[@]}" \
+            DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION="${{ github.run_number }}"
+          xcodebuild -exportArchive -archivePath build/Sprite.xcarchive -exportOptionsPlist ExportOptions.plist \
+            -exportPath build/export "${auth[@]}"
