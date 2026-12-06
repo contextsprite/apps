@@ -35,16 +35,9 @@ struct TestBox {
 
 impl TestBox {
     fn start(data: &std::path::Path, addr: Option<SocketAddr>) -> Self {
-        let rt = tokio::runtime::Builder::new_multi_thread()
-            .enable_all()
-            .build()
-            .unwrap();
+        let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
         let addr = addr.unwrap_or_else(|| {
-            let port = std::net::TcpListener::bind("127.0.0.1:0")
-                .unwrap()
-                .local_addr()
-                .unwrap()
-                .port();
+            let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
             format!("127.0.0.1:{port}").parse().unwrap()
         });
         let config = sprited::Config {
@@ -92,47 +85,29 @@ fn phone_note_agent_edit_merge_and_restart() {
     let link = sprite_box.link();
     let preview = phone.read_claim_link(link.clone()).unwrap();
     assert_eq!(preview.addr, sprite_box.addr.to_string());
-    assert_eq!(
-        preview.box_key,
-        phone.box_key_at(preview.addr.clone()).unwrap()
-    );
+    assert_eq!(preview.box_key, phone.box_key_at(preview.addr.clone()).unwrap());
 
     // A link whose fingerprint belongs to some other box is refused before
     // any code is sent.
     let mut forged = ClaimLink::parse(&link).unwrap();
     forged.fingerprint = "00".repeat(32);
-    let err = phone
-        .claim_with_link(forged.to_url(), None, "Samira".into(), "iPhone".into())
-        .unwrap_err();
+    let err = phone.claim_with_link(forged.to_url(), None, "Samira".into(), "iPhone".into()).unwrap_err();
     assert!(matches!(err, SpriteError::Refused { .. }), "{err}");
     let err = phone
-        .claim_with_code(
-            preview.addr.clone(),
-            "AAAA-AAAA".into(),
-            "Samira".into(),
-            "iPhone".into(),
-        )
+        .claim_with_code(preview.addr.clone(), "AAAA-AAAA".into(), "Samira".into(), "iPhone".into())
         .unwrap_err();
     assert!(err.to_string().contains("wrong claim code"), "{err}");
 
-    phone
-        .claim_with_link(link, None, "Samira".into(), "iPhone".into())
-        .unwrap();
+    phone.claim_with_link(link, None, "Samira".into(), "iPhone".into()).unwrap();
     assert!(phone.is_paired());
     let status = phone.status().unwrap();
     assert_eq!(
-        (
-            status.state,
-            status.person_name.as_str(),
-            status.role.as_str()
-        ),
+        (status.state, status.person_name.as_str(), status.role.as_str()),
         (LockState::Ready, "Samira", "admin")
     );
 
     // ---- write a quick note and sync it ----
-    let id = phone
-        .create_note("Buy milk\nCall the plumber about the boiler".into())
-        .unwrap();
+    let id = phone.create_note("Buy milk\nCall the plumber about the boiler".into()).unwrap();
     assert!(phone.notes()[0].unsynced);
     phone.sync().unwrap();
     assert_eq!(
@@ -149,21 +124,16 @@ fn phone_note_agent_edit_merge_and_restart() {
     // ---- an agent connects with the config the phone hands out ----
     let setup = phone.add_agent("claude".into()).unwrap();
     let config: serde_json::Value = serde_json::from_str(&setup.config_json).unwrap();
-    let agent = sprite_box.rt.block_on(Agent::connect(
-        sprite_box.addr,
-        config["cert_pem"].as_str().unwrap(),
-        &setup.token,
-    ));
-    let read = sprite_box
+    let agent = sprite_box
         .rt
-        .block_on(agent.call("get", json!({ "id": id })));
+        .block_on(Agent::connect(sprite_box.addr, config["cert_pem"].as_str().unwrap(), &setup.token));
+    let read = sprite_box.rt.block_on(agent.call("get", json!({ "id": id })));
 
     // ---- the note is open on the phone, caret after "milk" ----
     let open = phone.clone().open_note(id.clone()).unwrap();
     let blocks = open.blocks();
     let caret = open.anchor(blocks[0].id.clone(), 8).unwrap();
-    open.insert_text(blocks[0].id.clone(), 8, " and eggs".into())
-        .unwrap();
+    open.insert_text(blocks[0].id.clone(), 8, " and eggs".into()).unwrap();
 
     // ---- meanwhile the agent edits what it read ----
     sprite_box.rt.block_on(agent.call(
@@ -186,57 +156,31 @@ fn phone_note_agent_edit_merge_and_restart() {
     let changes = open.sync().unwrap();
     // `wait_for_changes` synced the stored copy; the open editor catches up
     // from the box on its own sync.
-    assert!(
-        changes.structure && changes.blocks.contains(&blocks[0].id),
-        "{changes:?}"
-    );
+    assert!(changes.structure && changes.blocks.contains(&blocks[0].id), "{changes:?}");
     let merged = "# Saturday\n\nBuy oat milk and eggs\n\nCall the plumber (020 555 0100) about the boiler\n\n- [ ] Ask for a quote";
-    assert_eq!(
-        open.markdown(),
-        merged,
-        "the phone shows both changes merged"
-    );
-    let on_box = sprite_box
-        .rt
-        .block_on(agent.call("get", json!({ "id": id })));
+    assert_eq!(open.markdown(), merged, "the phone shows both changes merged");
+    let on_box = sprite_box.rt.block_on(agent.call("get", json!({ "id": id })));
     assert_eq!(on_box["markdown"], merged, "and the box agrees");
     assert_eq!(open.writers().len(), 2);
 
     // The caret is still right after "milk": the agent's "oat " before it
     // moved it by four, and nothing else did.
     let now = open.resolve(caret).unwrap();
-    assert_eq!(
-        (now.block.as_str(), now.offset),
-        (blocks[0].id.as_str(), 12)
-    );
+    assert_eq!((now.block.as_str(), now.offset), (blocks[0].id.as_str(), 12));
     assert_eq!(phone.notes()[0].title, "Saturday");
 
     // ---- the agent saves a task; the phone picks it up ----
-    sprite_box
-        .rt
-        .block_on(agent.call("save", json!({ "type": "task", "title": "Renew passport" })));
+    sprite_box.rt.block_on(agent.call("save", json!({ "type": "task", "title": "Renew passport" })));
     assert_eq!(phone.wait_for_changes(5).unwrap().len(), 1);
     assert_eq!(phone.notes().len(), 2);
-    assert!(
-        phone
-            .access_log(10)
-            .unwrap()
-            .iter()
-            .any(|e| e.agent == "claude" && e.tool == "save")
-    );
+    assert!(phone.access_log(10).unwrap().iter().any(|e| e.agent == "claude" && e.tool == "save"));
 
     // ---- the box goes away: the phone keeps working offline ----
     drop(agent);
     let (data, addr) = sprite_box.stop();
-    open.add_block(None, "paragraph".into(), "Book the dentist".into())
-        .unwrap();
-    assert!(matches!(
-        open.sync().unwrap_err(),
-        SpriteError::Offline { .. }
-    ));
-    let offline_id = phone
-        .create_note("Written with the box off".into())
-        .unwrap();
+    open.add_block(None, "paragraph".into(), "Book the dentist".into()).unwrap();
+    assert!(matches!(open.sync().unwrap_err(), SpriteError::Offline { .. }));
+    let offline_id = phone.create_note("Written with the box off".into()).unwrap();
     assert_eq!(phone.notes().iter().filter(|n| n.unsynced).count(), 2);
 
     // The app restarts too, and finds everything where it left it.
@@ -254,21 +198,15 @@ fn phone_note_agent_edit_merge_and_restart() {
     phone.sync().unwrap();
     assert!(phone.notes().iter().all(|n| !n.unsynced));
 
-    let agent = sprite_box.rt.block_on(Agent::connect(
-        sprite_box.addr,
-        config["cert_pem"].as_str().unwrap(),
-        &setup.token,
-    ));
-    let after = sprite_box
+    let agent = sprite_box
         .rt
-        .block_on(agent.call("get", json!({ "id": id })));
+        .block_on(Agent::connect(sprite_box.addr, config["cert_pem"].as_str().unwrap(), &setup.token));
+    let after = sprite_box.rt.block_on(agent.call("get", json!({ "id": id })));
     assert_eq!(
         after["markdown"],
         format!("{merged}\n\nBook the dentist"),
         "notes survive a restart and offline edits land"
     );
-    let offline = sprite_box
-        .rt
-        .block_on(agent.call("get", json!({ "id": offline_id })));
+    let offline = sprite_box.rt.block_on(agent.call("get", json!({ "id": offline_id })));
     assert_eq!(offline["markdown"], "Written with the box off");
 }

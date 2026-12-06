@@ -18,10 +18,7 @@ struct FileSecrets {
 
 impl FileSecrets {
     fn open(path: PathBuf) -> Self {
-        let values = std::fs::read(&path)
-            .ok()
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default();
+        let values = std::fs::read(&path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         FileSecrets {
             path,
             values: Mutex::new(values),
@@ -105,20 +102,10 @@ fn print_note(sprite: &Arc<Sprite>, id: &str) -> Result<(), SpriteError> {
 fn run(mut args: Vec<String>) -> Result<(), SpriteError> {
     let dir = std::env::var("SPRITE_PHONE_DIR")
         .map(PathBuf::from)
-        .unwrap_or_else(|_| {
-            PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| ".".into()))
-                .join(".local/share/sprite-phone")
-        });
-    std::fs::create_dir_all(&dir).map_err(|e| SpriteError::Storage {
-        reason: e.to_string(),
-    })?;
-    let sprite = Sprite::open(
-        dir.to_string_lossy().into_owned(),
-        Arc::new(FileSecrets::open(dir.join("secrets.json"))),
-    )?;
-    let name = flag(&mut args, "--name")
-        .or_else(|| std::env::var("USER").ok())
-        .unwrap_or_else(|| "Me".into());
+        .unwrap_or_else(|_| PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| ".".into())).join(".local/share/sprite-phone"));
+    std::fs::create_dir_all(&dir).map_err(|e| SpriteError::Storage { reason: e.to_string() })?;
+    let sprite = Sprite::open(dir.to_string_lossy().into_owned(), Arc::new(FileSecrets::open(dir.join("secrets.json"))))?;
+    let name = flag(&mut args, "--name").or_else(|| std::env::var("USER").ok()).unwrap_or_else(|| "Me".into());
     let addr = flag(&mut args, "--addr");
     let out = flag(&mut args, "--out");
     let arg = |i: usize| {
@@ -135,10 +122,7 @@ fn run(mut args: Vec<String>) -> Result<(), SpriteError> {
             println!("Claimed. This phone is paired and its person is the admin.");
         }
         "claim-code" => {
-            println!(
-                "Box key {} (compare with the box's log)",
-                sprite.box_key_at(arg(1)?)?
-            );
+            println!("Box key {} (compare with the box's log)", sprite.box_key_at(arg(1)?)?);
             sprite.claim_with_code(arg(1)?, arg(2)?, name, "sprite-phone".into())?;
             println!("Claimed. This phone is paired and its person is the admin.");
         }
@@ -149,11 +133,7 @@ fn run(mut args: Vec<String>) -> Result<(), SpriteError> {
                 s.state,
                 s.box_id,
                 s.version,
-                if s.person_name.is_empty() {
-                    "-"
-                } else {
-                    &s.person_name
-                },
+                if s.person_name.is_empty() { "-" } else { &s.person_name },
                 s.role
             );
         }
@@ -167,13 +147,7 @@ fn run(mut args: Vec<String>) -> Result<(), SpriteError> {
         }
         "notes" => {
             for n in sprite.notes() {
-                println!(
-                    "{}  {:9}  {}{}",
-                    n.id,
-                    n.kind,
-                    n.title,
-                    if n.unsynced { "  (not synced yet)" } else { "" }
-                );
+                println!("{}  {:9}  {}{}", n.id, n.kind, n.title, if n.unsynced { "  (not synced yet)" } else { "" });
             }
         }
         "new" => {
@@ -230,33 +204,18 @@ fn run(mut args: Vec<String>) -> Result<(), SpriteError> {
             let path = out
                 .map(PathBuf::from)
                 .unwrap_or_else(|| dir.join(format!("agent-{}.json", arg(1).unwrap_or_default())));
-            std::fs::write(&path, &setup.config_json).map_err(|e| SpriteError::Storage {
-                reason: e.to_string(),
-            })?;
+            std::fs::write(&path, &setup.config_json).map_err(|e| SpriteError::Storage { reason: e.to_string() })?;
             #[cfg(unix)]
             {
                 use std::os::unix::fs::PermissionsExt;
                 let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
             }
-            println!(
-                "Agent added. Its config (with its token) is in {}",
-                path.display()
-            );
-            println!(
-                "For Claude Code:  claude mcp add sprite -- sprite-mcp {}",
-                path.display()
-            );
+            println!("Agent added. Its config (with its token) is in {}", path.display());
+            println!("For Claude Code:  claude mcp add sprite -- sprite-mcp {}", path.display());
         }
         "log" => {
             for e in sprite.access_log(50)? {
-                println!(
-                    "{}  {:8} {:7} {}  {}",
-                    e.at,
-                    e.agent,
-                    e.tool,
-                    if e.ok { "ok    " } else { "refused" },
-                    e.detail
-                );
+                println!("{}  {:8} {:7} {}  {}", e.at, e.agent, e.tool, if e.ok { "ok    " } else { "refused" }, e.detail);
             }
         }
         "forget" => {

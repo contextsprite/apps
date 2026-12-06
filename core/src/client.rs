@@ -24,9 +24,7 @@ fn provider() {
 }
 
 fn offline(e: impl std::fmt::Display) -> SpriteError {
-    SpriteError::Offline {
-        reason: e.to_string(),
-    }
+    SpriteError::Offline { reason: e.to_string() }
 }
 
 fn resolve(addr: &str) -> Result<SocketAddr> {
@@ -35,13 +33,9 @@ fn resolve(addr: &str) -> Result<SocketAddr> {
     } else {
         format!("{addr}:{}", sprite_proto::DEFAULT_PORT)
     };
-    with_port
-        .to_socket_addrs()
-        .ok()
-        .and_then(|mut a| a.next())
-        .ok_or_else(|| SpriteError::Invalid {
-            reason: format!("{addr} is not an address such as 192.168.1.20:8443"),
-        })
+    with_port.to_socket_addrs().ok().and_then(|mut a| a.next()).ok_or_else(|| SpriteError::Invalid {
+        reason: format!("{addr} is not an address such as 192.168.1.20:8443"),
+    })
 }
 
 pub fn pem_to_der(pem: &str) -> Option<Vec<u8>> {
@@ -60,12 +54,7 @@ pub fn fetch_info(addr: &str) -> Result<(Info, String)> {
         .timeout(Duration::from_secs(10))
         .build()
         .map_err(offline)?;
-    let info: Info = http
-        .get(format!("https://{sock}/v1/info"))
-        .send()
-        .map_err(offline)?
-        .json()
-        .map_err(offline)?;
+    let info: Info = http.get(format!("https://{sock}/v1/info")).send().map_err(offline)?.json().map_err(offline)?;
     let der = pem_to_der(&info.cert_pem).ok_or_else(|| SpriteError::Refused {
         reason: "That address did not answer like a Sprite".into(),
     })?;
@@ -90,10 +79,9 @@ pub fn fetch_info(addr: &str) -> Result<(Info, String)> {
 }
 
 fn pinned_http(sock: SocketAddr, cert_pem: &str) -> Result<reqwest::blocking::Client> {
-    let cert =
-        reqwest::Certificate::from_pem(cert_pem.as_bytes()).map_err(|_| SpriteError::Storage {
-            reason: "the box's certificate is damaged".into(),
-        })?;
+    let cert = reqwest::Certificate::from_pem(cert_pem.as_bytes()).map_err(|_| SpriteError::Storage {
+        reason: "the box's certificate is damaged".into(),
+    })?;
     reqwest::blocking::Client::builder()
         .tls_certs_only([cert])
         .resolve(TLS_NAME, sock)
@@ -115,18 +103,8 @@ impl Client {
         })
     }
 
-    fn send<T: DeserializeOwned>(
-        &self,
-        method: &str,
-        path: &str,
-        body: Vec<u8>,
-        signed: bool,
-        timeout: Option<u64>,
-    ) -> Result<T> {
-        let mut req = self.http.request(
-            method.parse().expect("a method"),
-            format!("{}{path}", self.base),
-        );
+    fn send<T: DeserializeOwned>(&self, method: &str, path: &str, body: Vec<u8>, signed: bool, timeout: Option<u64>) -> Result<T> {
+        let mut req = self.http.request(method.parse().expect("a method"), format!("{}{path}", self.base));
         if signed {
             let time = crate::now();
             req = req
@@ -137,11 +115,7 @@ impl Client {
         if let Some(secs) = timeout {
             req = req.timeout(Duration::from_secs(secs));
         }
-        let resp = req
-            .header("content-type", "application/json")
-            .body(body)
-            .send()
-            .map_err(offline)?;
+        let resp = req.header("content-type", "application/json").body(body).send().map_err(offline)?;
         let status = resp.status().as_u16();
         let text = resp.text().map_err(offline)?;
         match status {
@@ -169,56 +143,23 @@ impl Client {
     }
 
     pub fn post<T: DeserializeOwned>(&self, path: &str, body: &impl Serialize) -> Result<T> {
-        self.send(
-            "POST",
-            path,
-            serde_json::to_vec(body).unwrap_or_default(),
-            true,
-            None,
-        )
+        self.send("POST", path, serde_json::to_vec(body).unwrap_or_default(), true, None)
     }
 
     /// A request the box may take a while over, such as fetching a release.
-    pub fn post_slow<T: DeserializeOwned>(
-        &self,
-        path: &str,
-        body: &impl Serialize,
-        timeout_secs: u64,
-    ) -> Result<T> {
-        self.send(
-            "POST",
-            path,
-            serde_json::to_vec(body).unwrap_or_default(),
-            true,
-            Some(timeout_secs),
-        )
+    pub fn post_slow<T: DeserializeOwned>(&self, path: &str, body: &impl Serialize, timeout_secs: u64) -> Result<T> {
+        self.send("POST", path, serde_json::to_vec(body).unwrap_or_default(), true, Some(timeout_secs))
     }
 
     pub fn put<T: DeserializeOwned>(&self, path: &str, body: &impl Serialize) -> Result<T> {
-        self.send(
-            "PUT",
-            path,
-            serde_json::to_vec(body).unwrap_or_default(),
-            true,
-            None,
-        )
+        self.send("PUT", path, serde_json::to_vec(body).unwrap_or_default(), true, None)
     }
 
     pub fn delete<T: DeserializeOwned>(&self, path: &str) -> Result<T> {
         self.send("DELETE", path, Vec::new(), true, None)
     }
 
-    pub fn post_unsigned<T: DeserializeOwned>(
-        &self,
-        path: &str,
-        body: &impl Serialize,
-    ) -> Result<T> {
-        self.send(
-            "POST",
-            path,
-            serde_json::to_vec(body).unwrap_or_default(),
-            false,
-            None,
-        )
+    pub fn post_unsigned<T: DeserializeOwned>(&self, path: &str, body: &impl Serialize) -> Result<T> {
+        self.send("POST", path, serde_json::to_vec(body).unwrap_or_default(), false, None)
     }
 }

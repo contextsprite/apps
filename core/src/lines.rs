@@ -24,10 +24,7 @@ fn changed(old: &[u16], new: &[u16]) -> (usize, usize, Vec<u16>) {
         start += 1;
     }
     let mut end = 0;
-    while end < old.len() - start
-        && end < new.len() - start
-        && old[old.len() - 1 - end] == new[new.len() - 1 - end]
-    {
+    while end < old.len() - start && end < new.len() - start && old[old.len() - 1 - end] == new[new.len() - 1 - end] {
         end += 1;
     }
     let low = |u: u16| (0xDC00..0xE000).contains(&u);
@@ -37,11 +34,7 @@ fn changed(old: &[u16], new: &[u16]) -> (usize, usize, Vec<u16>) {
     while end > 0 && low(old[old.len() - end]) {
         end -= 1;
     }
-    (
-        start,
-        old.len() - start - end,
-        new[start..new.len() - end].to_vec(),
-    )
+    (start, old.len() - start - end, new[start..new.len() - end].to_vec())
 }
 
 /// Apply what was typed in one line. `base` is the text the view had for
@@ -87,10 +80,7 @@ pub fn apply_lines(note: &Note, base: &[BlockRow], lines: &[String]) -> Result<V
         top += 1;
     }
     let mut bottom = 0;
-    while bottom < base.len() - top
-        && bottom < lines.len() - top
-        && base[base.len() - 1 - bottom].text == lines[lines.len() - 1 - bottom]
-    {
+    while bottom < base.len() - top && bottom < lines.len() - top && base[base.len() - 1 - bottom].text == lines[lines.len() - 1 - bottom] {
         bottom += 1;
     }
     let old = &base[top..base.len() - bottom];
@@ -103,9 +93,7 @@ pub fn apply_lines(note: &Note, base: &[BlockRow], lines: &[String]) -> Result<V
     }
     for gone in &old[both..] {
         if note.block(&gone.id).is_ok() {
-            edits.push(Edit::DeleteBlock {
-                block: gone.id.clone(),
-            });
+            edits.push(Edit::DeleteBlock { block: gone.id.clone() });
         }
     }
     if !edits.is_empty() {
@@ -121,10 +109,7 @@ pub fn apply_lines(note: &Note, base: &[BlockRow], lines: &[String]) -> Result<V
     }
     // New lines go after the line above them, one at a time so each can
     // follow the one before.
-    let mut after: Option<String> = shown
-        .last()
-        .map(|b| b.id.clone())
-        .filter(|id| note.block(id).is_ok());
+    let mut after: Option<String> = shown.last().map(|b| b.id.clone()).filter(|id| note.block(id).is_ok());
     for text in &new[both..] {
         let place = match &after {
             Some(id) => Place::After(id.clone()),
@@ -171,11 +156,7 @@ mod tests {
         text.split('\n').map(str::to_string).collect()
     }
     fn text(note: &Note) -> String {
-        note.blocks()
-            .into_iter()
-            .map(|b| b.text)
-            .collect::<Vec<_>>()
-            .join("\n")
+        note.blocks().into_iter().map(|b| b.text).collect::<Vec<_>>().join("\n")
     }
 
     #[test]
@@ -193,11 +174,7 @@ mod tests {
         ] {
             shown = apply_lines(&note, &shown, &lines(step)).unwrap();
             assert_eq!(text(&note), step);
-            assert_eq!(
-                shown,
-                rows(&note),
-                "the view's rows match the note after {step:?}"
-            );
+            assert_eq!(shown, rows(&note), "the view's rows match the note after {step:?}");
         }
         // The first line kept its block through all of that.
         assert!(rows(&note).iter().any(|b| b.id == ids[0]));
@@ -205,13 +182,7 @@ mod tests {
 
     #[test]
     fn a_keystroke_on_a_stale_view_keeps_the_other_writers_edit() {
-        let phone = Note::from_markdown(
-            1,
-            "device:a",
-            "",
-            "Buy milk\n\nCall the plumber about the boiler",
-        )
-        .unwrap();
+        let phone = Note::from_markdown(1, "device:a", "", "Buy milk\n\nCall the plumber about the boiler").unwrap();
         let shown = rows(&phone);
         // An agent's edit merges before the view is redrawn…
         let agent = Note::open(&phone.snapshot().unwrap(), 2, "agent:claude").unwrap();
@@ -238,42 +209,22 @@ mod tests {
                 },
             ])
             .unwrap();
-        phone
-            .merge(&agent.updates_since(&phone.version_vector()).unwrap())
-            .unwrap();
+        phone.merge(&agent.updates_since(&phone.version_vector()).unwrap()).unwrap();
         // …and the person types on, in both lines, in the view that hasn't caught up.
-        let shown = apply_lines(
-            &phone,
-            &shown,
-            &lines("Buy milk and eggs\nCall the plumber about the boiler today"),
-        )
-        .unwrap();
+        let shown = apply_lines(&phone, &shown, &lines("Buy milk and eggs\nCall the plumber about the boiler today")).unwrap();
         assert_eq!(
             text(&phone),
             "Saturday\nBuy oat milk and eggs\nCall the plumber (020 555 0100) about the boiler today"
         );
         // Typing before the agent's change, and deleting a line the agent removed.
-        let shown = apply_lines(
-            &phone,
-            &shown,
-            &lines("Do buy milk and eggs\nCall the plumber about the boiler today"),
-        )
-        .unwrap();
+        let shown = apply_lines(&phone, &shown, &lines("Do buy milk and eggs\nCall the plumber about the boiler today")).unwrap();
         assert_eq!(
             text(&phone),
             "Saturday\nDo buy oat milk and eggs\nCall the plumber (020 555 0100) about the boiler today"
         );
-        agent
-            .merge(&phone.updates_since(&agent.version_vector()).unwrap())
-            .unwrap();
-        agent
-            .apply(&[Edit::DeleteBlock {
-                block: shown[1].id.clone(),
-            }])
-            .unwrap();
-        phone
-            .merge(&agent.updates_since(&phone.version_vector()).unwrap())
-            .unwrap();
+        agent.merge(&phone.updates_since(&agent.version_vector()).unwrap()).unwrap();
+        agent.apply(&[Edit::DeleteBlock { block: shown[1].id.clone() }]).unwrap();
+        phone.merge(&agent.updates_since(&phone.version_vector()).unwrap()).unwrap();
         apply_lines(&phone, &shown, &lines("Do buy milk and eggs")).unwrap();
         assert_eq!(text(&phone), "Saturday\nDo buy oat milk and eggs");
     }

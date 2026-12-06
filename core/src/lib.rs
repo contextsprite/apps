@@ -21,9 +21,8 @@ use std::sync::{Arc, Mutex};
 
 use sprite_notes::{BlockKind, Edit, NewBlock, Note, Place};
 use sprite_proto::{
-    AgentCreated, BoxState, Changes, ClaimLink, ClaimRequest, ClaimResponse, DeviceKey, Info,
-    NewAgent, NoteList, Status, SyncRequest, SyncResponse, UnlockRequest, b64, new_id,
-    random_bytes, sha256_hex, short_fingerprint, unb64,
+    AgentCreated, BoxState, Changes, ClaimLink, ClaimRequest, ClaimResponse, DeviceKey, Info, NewAgent, NoteList, Status, SyncRequest, SyncResponse,
+    UnlockRequest, b64, new_id, random_bytes, sha256_hex, short_fingerprint, unb64,
 };
 
 use client::Client;
@@ -55,22 +54,16 @@ pub enum SpriteError {
 
 impl SpriteError {
     fn invalid(reason: impl Into<String>) -> Self {
-        SpriteError::Invalid {
-            reason: reason.into(),
-        }
+        SpriteError::Invalid { reason: reason.into() }
     }
     fn storage(e: impl std::fmt::Display) -> Self {
-        SpriteError::Storage {
-            reason: e.to_string(),
-        }
+        SpriteError::Storage { reason: e.to_string() }
     }
 }
 
 impl From<sprite_notes::NoteError> for SpriteError {
     fn from(e: sprite_notes::NoteError) -> Self {
-        SpriteError::Invalid {
-            reason: e.to_string(),
-        }
+        SpriteError::Invalid { reason: e.to_string() }
     }
 }
 
@@ -280,12 +273,7 @@ impl Sprite {
         Ok(Arc::new(Sprite {
             dir,
             secrets,
-            inner: Mutex::new(Inner {
-                paired,
-                client,
-                index,
-                seq,
-            }),
+            inner: Mutex::new(Inner { paired, client, index, seq }),
         }))
     }
 
@@ -295,8 +283,7 @@ impl Sprite {
 
     /// Read a claim link or scanned QR code without contacting anything.
     pub fn read_claim_link(&self, link: String) -> Result<ClaimPreview> {
-        let link = ClaimLink::parse(&link)
-            .map_err(|_| SpriteError::invalid("That isn't a Sprite claim code"))?;
+        let link = ClaimLink::parse(&link).map_err(|_| SpriteError::invalid("That isn't a Sprite claim code"))?;
         Ok(ClaimPreview {
             box_key: short_fingerprint(&link.fingerprint),
             addr: link.addr,
@@ -313,41 +300,20 @@ impl Sprite {
 
     /// Claim a new box with a scanned link. `addr` overrides the link's
     /// address when the link has none.
-    pub fn claim_with_link(
-        &self,
-        link: String,
-        addr: Option<String>,
-        person_name: String,
-        device_name: String,
-    ) -> Result<()> {
-        let link = ClaimLink::parse(&link)
-            .map_err(|_| SpriteError::invalid("That isn't a Sprite claim code"))?;
-        let addr = addr
-            .filter(|a| !a.trim().is_empty())
-            .unwrap_or_else(|| link.addr.clone());
+    pub fn claim_with_link(&self, link: String, addr: Option<String>, person_name: String, device_name: String) -> Result<()> {
+        let link = ClaimLink::parse(&link).map_err(|_| SpriteError::invalid("That isn't a Sprite claim code"))?;
+        let addr = addr.filter(|a| !a.trim().is_empty()).unwrap_or_else(|| link.addr.clone());
         if addr.trim().is_empty() {
             return Err(SpriteError::invalid(
                 "Type the address of the computer Sprite runs on, such as 192.168.1.20:8443",
             ));
         }
-        self.claim(
-            addr.trim(),
-            Some(&link.fingerprint),
-            &link.code,
-            &person_name,
-            &device_name,
-        )
+        self.claim(addr.trim(), Some(&link.fingerprint), &link.code, &person_name, &device_name)
     }
 
     /// Claim a new box by typing its address and the code from its log. The
     /// app should show [`Sprite::box_key_at`] for the person to check first.
-    pub fn claim_with_code(
-        &self,
-        addr: String,
-        code: String,
-        person_name: String,
-        device_name: String,
-    ) -> Result<()> {
+    pub fn claim_with_code(&self, addr: String, code: String, person_name: String, device_name: String) -> Result<()> {
         self.claim(addr.trim(), None, &code, &person_name, &device_name)
     }
 
@@ -370,10 +336,7 @@ impl Sprite {
     /// Send this person's key back to a box that restarted.
     pub fn unlock(&self) -> Result<()> {
         let inner = self.lock();
-        let data_key = self
-            .secrets
-            .get(SECRET_DATA.into())
-            .ok_or(SpriteError::NotPaired)?;
+        let data_key = self.secrets.get(SECRET_DATA.into()).ok_or(SpriteError::NotPaired)?;
         let household_key = self.secrets.get(SECRET_HOUSEHOLD.into());
         let req = UnlockRequest {
             data_key: b64(&data_key),
@@ -399,10 +362,7 @@ impl Sprite {
     pub fn lease_renew(&self) -> Result<u64> {
         let (client, paired) = {
             let inner = self.lock();
-            (
-                client_of(&inner)?.clone(),
-                inner.paired.clone().ok_or(SpriteError::NotPaired)?,
-            )
+            (client_of(&inner)?.clone(), inner.paired.clone().ok_or(SpriteError::NotPaired)?)
         };
         lease::renew(&self.secrets, &paired, &client)
     }
@@ -422,11 +382,7 @@ impl Sprite {
         let target = sprite_proto::PushTarget {
             platform,
             token,
-            environment: if sandbox {
-                "sandbox".into()
-            } else {
-                "production".into()
-            },
+            environment: if sandbox { "sandbox".into() } else { "production".into() },
         };
         let _: serde_json::Value = client_of(&inner)?.put("/v1/push", &target)?;
         Ok(())
@@ -441,10 +397,7 @@ impl Sprite {
     /// Ask the box to look for a newer release.
     pub fn update_check(&self) -> Result<UpdateInfo> {
         let client = client_of(&self.lock())?.clone();
-        Ok(update_info(client.post(
-            "/v1/update",
-            &serde_json::json!({ "action": "check" }),
-        )?))
+        Ok(update_info(client.post("/v1/update", &serde_json::json!({ "action": "check" }))?))
     }
 
     /// "Update now": the box fetches the newest release and swaps to it.
@@ -452,23 +405,13 @@ impl Sprite {
     /// back; ask [`Sprite::update_state`] a little later for how it went.
     pub fn update_install(&self) -> Result<UpdateInfo> {
         let client = client_of(&self.lock())?.clone();
-        Ok(update_info(client.post_slow(
-            "/v1/update",
-            &serde_json::json!({ "action": "install" }),
-            600,
-        )?))
+        Ok(update_info(client.post_slow("/v1/update", &serde_json::json!({ "action": "install" }), 600)?))
     }
 
     /// The notes on this device, newest first. Works offline.
     pub fn notes(&self) -> Vec<NoteRow> {
         let inner = self.lock();
-        let mut rows: Vec<NoteRow> = inner
-            .index
-            .notes
-            .iter()
-            .filter(|(_, e)| !e.archived)
-            .map(|(id, e)| row(id, e))
-            .collect();
+        let mut rows: Vec<NoteRow> = inner.index.notes.iter().filter(|(_, e)| !e.archived).map(|(id, e)| row(id, e)).collect();
         rows.sort_by(|a, b| b.updated_at.cmp(&a.updated_at).then(a.id.cmp(&b.id)));
         rows
     }
@@ -477,12 +420,7 @@ impl Sprite {
     /// box on the next sync.
     pub fn create_note(&self, text: String) -> Result<String> {
         let mut inner = self.lock();
-        let device = inner
-            .paired
-            .as_ref()
-            .ok_or(SpriteError::NotPaired)?
-            .device_id
-            .clone();
+        let device = inner.paired.as_ref().ok_or(SpriteError::NotPaired)?.device_id.clone();
         let id = new_id("n");
         let peer = u64::from_le_bytes(random_bytes());
         let note = Note::new(peer, &format!("device:{device}"))?;
@@ -524,12 +462,7 @@ impl Sprite {
             .notes
             .get(&id)
             .ok_or_else(|| SpriteError::invalid("That note isn't on this device"))?;
-        let note = local::load_note(
-            &self.dir,
-            &id,
-            entry.peer,
-            &format!("device:{}", paired.device_id),
-        )?;
+        let note = local::load_note(&self.dir, &id, entry.peer, &format!("device:{}", paired.device_id))?;
         drop(inner);
         Ok(Arc::new(OpenNote {
             id,
@@ -545,16 +478,12 @@ impl Sprite {
         let mut inner = self.lock();
         let list: NoteList = client_of(&inner)?.get("/v1/notes")?;
         let mut changed = Vec::new();
-        let on_box: std::collections::HashMap<&str, &sprite_proto::NoteSummary> =
-            list.notes.iter().map(|n| (n.id.as_str(), n)).collect();
+        let on_box: std::collections::HashMap<&str, &sprite_proto::NoteSummary> = list.notes.iter().map(|n| (n.id.as_str(), n)).collect();
 
         let mine: Vec<String> = inner.index.notes.keys().cloned().collect();
         for id in mine {
             let entry = inner.index.notes[&id].clone();
-            let differs = on_box
-                .get(id.as_str())
-                .map(|n| n.vv != entry.box_vv)
-                .unwrap_or(true);
+            let differs = on_box.get(id.as_str()).map(|n| n.vv != entry.box_vv).unwrap_or(true);
             if entry.unsynced || differs {
                 if self.sync_one(&mut inner, &id, None)? {
                     changed.push(id);
@@ -581,10 +510,7 @@ impl Sprite {
             let inner = self.lock();
             (client_of(&inner)?.clone(), inner.seq)
         };
-        let feed: Changes = client.get_slow(
-            &format!("/v1/changes?since={since}&wait={}", seconds.min(55)),
-            seconds as u64 + 10,
-        )?;
+        let feed: Changes = client.get_slow(&format!("/v1/changes?since={since}&wait={}", seconds.min(55)), seconds as u64 + 10)?;
         if feed.changes.is_empty() {
             return Ok(Vec::new());
         }
@@ -598,13 +524,7 @@ impl Sprite {
     pub fn add_agent(&self, name: String) -> Result<AgentSetup> {
         let inner = self.lock();
         let paired = inner.paired.as_ref().ok_or(SpriteError::NotPaired)?;
-        let created: AgentCreated = client_of(&inner)?.post(
-            "/v1/agents",
-            &NewAgent {
-                name,
-                grants: Vec::new(),
-            },
-        )?;
+        let created: AgentCreated = client_of(&inner)?.post("/v1/agents", &NewAgent { name, grants: Vec::new() })?;
         let config = serde_json::json!({ "addr": paired.addr, "cert_pem": paired.cert_pem, "token": created.token });
         Ok(AgentSetup {
             agent_id: created.agent_id,
@@ -616,8 +536,7 @@ impl Sprite {
     /// Which agent read or changed what, newest first.
     pub fn access_log(&self, limit: u32) -> Result<Vec<AccessRow>> {
         let inner = self.lock();
-        let log: Vec<sprite_proto::AccessEntry> =
-            client_of(&inner)?.get(&format!("/v1/access_log?limit={limit}"))?;
+        let log: Vec<sprite_proto::AccessEntry> = client_of(&inner)?.get(&format!("/v1/access_log?limit={limit}"))?;
         Ok(log
             .into_iter()
             .map(|e| AccessRow {
@@ -634,9 +553,7 @@ impl Sprite {
     /// assistant in a provider's cloud ask to sign in.
     pub fn connect_open(&self) -> Result<ConnectInfo> {
         let inner = self.lock();
-        Ok(connect_info(
-            client_of(&inner)?.post("/v1/connect", &serde_json::json!({}))?,
-        ))
+        Ok(connect_info(client_of(&inner)?.post("/v1/connect", &serde_json::json!({}))?))
     }
 
     /// Whether the window is open, and which assistants are waiting.
@@ -648,10 +565,7 @@ impl Sprite {
     /// Let a waiting assistant in, to read or to read and change, or refuse it.
     pub fn connect_answer(&self, id: String, approve: bool, write: bool) -> Result<()> {
         let inner = self.lock();
-        let _: sprite_proto::ConnectDone = client_of(&inner)?.post(
-            &format!("/v1/connect/{id}"),
-            &sprite_proto::ConnectAnswer { approve, write },
-        )?;
+        let _: sprite_proto::ConnectDone = client_of(&inner)?.post(&format!("/v1/connect/{id}"), &sprite_proto::ConnectAnswer { approve, write })?;
         Ok(())
     }
 
@@ -681,12 +595,7 @@ impl Sprite {
     /// Forget the box on this device: pairing, keys and local copies.
     pub fn forget(&self) -> Result<()> {
         let mut inner = self.lock();
-        for name in [
-            SECRET_DEVICE,
-            SECRET_DATA,
-            SECRET_HOUSEHOLD,
-            lease::SECRET_LEASE,
-        ] {
+        for name in [SECRET_DEVICE, SECRET_DATA, SECRET_HOUSEHOLD, lease::SECRET_LEASE] {
             self.secrets.remove(name.into());
         }
         local::wipe(&self.dir)?;
@@ -705,26 +614,16 @@ impl Sprite {
         self.inner.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    fn claim(
-        &self,
-        addr: &str,
-        fingerprint: Option<&str>,
-        code: &str,
-        person_name: &str,
-        device_name: &str,
-    ) -> Result<()> {
+    fn claim(&self, addr: &str, fingerprint: Option<&str>, code: &str, person_name: &str, device_name: &str) -> Result<()> {
         let mut inner = self.lock();
         if inner.paired.is_some() {
-            return Err(SpriteError::invalid(
-                "This phone is already paired with a Sprite",
-            ));
+            return Err(SpriteError::invalid("This phone is already paired with a Sprite"));
         }
         let (info, seen): (Info, String) = client::fetch_info(addr)?;
         if let Some(expected) = fingerprint {
             if !expected.eq_ignore_ascii_case(&seen) {
                 return Err(SpriteError::Refused {
-                    reason: "The computer at that address is not the Sprite this code came from"
-                        .into(),
+                    reason: "The computer at that address is not the Sprite this code came from".into(),
                 });
             }
         }
@@ -734,12 +633,7 @@ impl Sprite {
             });
         }
         let key = DeviceKey::generate();
-        let pinned = Client::pinned(
-            addr,
-            &info.cert_pem,
-            String::new(),
-            DeviceKey::from_secret(&key.secret()).expect("32 bytes"),
-        )?;
+        let pinned = Client::pinned(addr, &info.cert_pem, String::new(), DeviceKey::from_secret(&key.secret()).expect("32 bytes"))?;
         let req = ClaimRequest {
             code: code.trim().to_string(),
             person_name: person_name.trim().to_string(),
@@ -753,11 +647,9 @@ impl Sprite {
                 reason: "The box sent a key this app can't read".into(),
             })
         };
-        self.secrets
-            .set(SECRET_DEVICE.into(), key.secret().to_vec());
+        self.secrets.set(SECRET_DEVICE.into(), key.secret().to_vec());
         self.secrets.set(SECRET_DATA.into(), unb(&done.data_key)?);
-        self.secrets
-            .set(SECRET_HOUSEHOLD.into(), unb(&done.household_key)?);
+        self.secrets.set(SECRET_HOUSEHOLD.into(), unb(&done.household_key)?);
         let paired = Paired {
             addr: addr.to_string(),
             cert_pem: info.cert_pem,
@@ -777,10 +669,7 @@ impl Sprite {
         let paired = inner.paired.as_ref().ok_or(SpriteError::NotPaired)?;
         let author = format!("device:{}", paired.device_id);
         let (note, mut entry) = match inner.index.notes.get(id) {
-            Some(entry) => (
-                local::load_note(&self.dir, id, entry.peer, &author)?,
-                entry.clone(),
-            ),
+            Some(entry) => (local::load_note(&self.dir, id, entry.peer, &author)?, entry.clone()),
             None => {
                 let peer = u64::from_le_bytes(random_bytes());
                 let entry = NoteEntry {
@@ -802,9 +691,7 @@ impl Sprite {
             updates: b64(&note.updates_since(&box_vv)?),
         };
         let resp: SyncResponse = client_of(inner)?.post(&format!("/v1/notes/{id}/sync"), &req)?;
-        let changed = !note
-            .merge(&unb64(&resp.updates).unwrap_or_default())?
-            .is_empty();
+        let changed = !note.merge(&unb64(&resp.updates).unwrap_or_default())?.is_empty();
         entry.box_vv = resp.vv;
         entry.unsynced = false;
         entry.kind = resp.summary.kind;
@@ -889,8 +776,7 @@ impl OpenNote {
     /// Add a block after `after`, or at the end when `after` is nil.
     /// Returns the new block's id.
     pub fn add_block(&self, after: Option<String>, kind: String, text: String) -> Result<String> {
-        let kind =
-            BlockKind::parse(&kind).ok_or_else(|| SpriteError::invalid("Unknown kind of block"))?;
+        let kind = BlockKind::parse(&kind).ok_or_else(|| SpriteError::invalid("Unknown kind of block"))?;
         let place = after.map(Place::After).unwrap_or(Place::End);
         let mut ids = self.edit(&[Edit::InsertBlock {
             place,
@@ -922,8 +808,7 @@ impl OpenNote {
     }
 
     pub fn set_checked(&self, block: String, checked: bool) -> Result<()> {
-        self.edit(&[Edit::SetChecked { block, checked }])
-            .map(|_| ())
+        self.edit(&[Edit::SetChecked { block, checked }]).map(|_| ())
     }
 
     /// Remember where the caret is before a sync, as bytes to hand back to
@@ -936,10 +821,7 @@ impl OpenNote {
     pub fn resolve(&self, anchor: Vec<u8>) -> Option<Caret> {
         self.doc()
             .resolve(&sprite_notes::Anchor(anchor))
-            .map(|(block, offset)| Caret {
-                block,
-                offset: offset as u32,
-            })
+            .map(|(block, offset)| Caret { block, offset: offset as u32 })
     }
 
     /// Send this note's edits to the box and merge what others wrote.
@@ -959,8 +841,7 @@ impl OpenNote {
             have: b64(&note.version_vector()),
             updates: b64(&note.updates_since(&box_vv)?),
         };
-        let resp: SyncResponse =
-            client_of(&inner)?.post(&format!("/v1/notes/{}/sync", self.id), &req)?;
+        let resp: SyncResponse = client_of(&inner)?.post(&format!("/v1/notes/{}/sync", self.id), &req)?;
         let changed = note.merge(&unb64(&resp.updates).unwrap_or_default())?;
         local::save_note(&self.sprite.dir, &self.id, &note)?;
         let entry = inner.index.notes.get_mut(&self.id).expect("checked above");
@@ -1018,21 +899,10 @@ fn client_of(inner: &Inner) -> Result<&Client> {
 }
 
 fn connect(paired: &Paired, secrets: &Arc<dyn SecretStore>) -> Result<Client> {
-    let secret = secrets
-        .get(SECRET_DEVICE.into())
-        .ok_or(SpriteError::NotPaired)?;
-    let key = DeviceKey::from_secret(&secret)
-        .map_err(|_| SpriteError::storage("the device key is damaged"))?;
-    debug_assert_eq!(
-        sha256_hex(&client::pem_to_der(&paired.cert_pem).unwrap_or_default()),
-        paired.fingerprint
-    );
-    Client::pinned(
-        &paired.addr,
-        &paired.cert_pem,
-        paired.device_id.clone(),
-        key,
-    )
+    let secret = secrets.get(SECRET_DEVICE.into()).ok_or(SpriteError::NotPaired)?;
+    let key = DeviceKey::from_secret(&secret).map_err(|_| SpriteError::storage("the device key is damaged"))?;
+    debug_assert_eq!(sha256_hex(&client::pem_to_der(&paired.cert_pem).unwrap_or_default()), paired.fingerprint);
+    Client::pinned(&paired.addr, &paired.cert_pem, paired.device_id.clone(), key)
 }
 
 fn now() -> u64 {

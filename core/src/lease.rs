@@ -57,10 +57,7 @@ fn load(secrets: &Arc<dyn SecretStore>) -> Option<Lease> {
 }
 
 fn save(secrets: &Arc<dyn SecretStore>, lease: &Lease) {
-    secrets.set(
-        SECRET_LEASE.into(),
-        serde_json::to_vec(lease).unwrap_or_default(),
-    );
+    secrets.set(SECRET_LEASE.into(), serde_json::to_vec(lease).unwrap_or_default());
 }
 
 pub fn forget(secrets: &Arc<dyn SecretStore>) {
@@ -69,11 +66,7 @@ pub fn forget(secrets: &Arc<dyn SecretStore>) {
 
 /// Offer the box a next key, remembering it before the box hears of it, so
 /// a lost answer never leaves the phone without the key the box now uses.
-fn propose(
-    secrets: &Arc<dyn SecretStore>,
-    lease: &mut Lease,
-    state: &LeaseState,
-) -> Result<sprite_proto::LeaseRequest> {
+fn propose(secrets: &Arc<dyn SecretStore>, lease: &mut Lease, state: &LeaseState) -> Result<sprite_proto::LeaseRequest> {
     let next = b64(&random_bytes::<32>());
     let keys = LeaseKeys {
         held: lease.keys.clone(),
@@ -134,18 +127,11 @@ pub fn answer_lease(secrets: Arc<dyn SecretStore>, net: String) -> LeaseOutcome 
     let Some(mut lease) = load(&secrets) else {
         return LeaseOutcome::NoLease;
     };
-    let key = secrets
-        .get(SECRET_DEVICE.into())
-        .and_then(|s| DeviceKey::from_secret(&s).ok());
+    let key = secrets.get(SECRET_DEVICE.into()).and_then(|s| DeviceKey::from_secret(&s).ok());
     let (Some(key), false) = (key, lease.keys.is_empty()) else {
         return LeaseOutcome::NoLease;
     };
-    let Ok(client) = Client::pinned(
-        &lease.paired.addr,
-        &lease.paired.cert_pem,
-        lease.paired.device_id.clone(),
-        key,
-    ) else {
+    let Ok(client) = Client::pinned(&lease.paired.addr, &lease.paired.cert_pem, lease.paired.device_id.clone(), key) else {
         return LeaseOutcome::Offline;
     };
     // The box may restart again between the question and the answer.
@@ -175,8 +161,7 @@ pub fn answer_lease(secrets: Arc<dyn SecretStore>, net: String) -> LeaseOutcome 
         // network this phone knows as home, and the box reports the router
         // it had then. A lease made before the relay had seen the box has
         // no home yet, and waits for the person to open the app once.
-        let at_home =
-            !net.is_empty() && lease.nets.contains(&net) && state.home.gateway == lease.gateway;
+        let at_home = !net.is_empty() && lease.nets.contains(&net) && state.home.gateway == lease.gateway;
         if !at_home {
             // The key just proposed was never sent: drop it again.
             lease.keys.remove(0);
