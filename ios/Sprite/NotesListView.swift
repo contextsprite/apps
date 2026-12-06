@@ -58,6 +58,12 @@ struct NotesListView: View {
                 }
             }
             .navigationTitle("Notes")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { model.showAssistants = true } label: { Label("Assistants", systemImage: "sparkles") }
+                }
+            }
+            .sheet(isPresented: $model.showAssistants) { AssistantsView().environmentObject(model) }
             .navigationDestination(for: String.self) { NoteView(id: $0) }
             .refreshable { await model.refresh() }
             .task { await model.refresh() }

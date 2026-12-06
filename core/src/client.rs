@@ -129,6 +129,10 @@ impl Client {
         self.send("POST", path, serde_json::to_vec(body).unwrap_or_default(), true, None)
     }
 
+    pub fn delete<T: DeserializeOwned>(&self, path: &str) -> Result<T> {
+        self.send("DELETE", path, Vec::new(), true, None)
+    }
+
     pub fn post_unsigned<T: DeserializeOwned>(&self, path: &str, body: &impl Serialize) -> Result<T> {
         self.send("POST", path, serde_json::to_vec(body).unwrap_or_default(), false, None)
     }

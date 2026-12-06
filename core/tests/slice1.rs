@@ -40,7 +40,7 @@ impl TestBox {
             let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
             format!("127.0.0.1:{port}").parse().unwrap()
         });
-        let config = sprited::Config { data_dir: data.to_path_buf(), listen: addr, advertised: addr.to_string() };
+        let config = sprited::Config { data_dir: data.to_path_buf(), listen: addr, advertised: addr.to_string(), public_url: String::new(), public_listen: None };
         let task = rt.spawn(async move { sprited::run(config).await.unwrap() });
         rt.block_on(wait_until_up(addr));
         TestBox { rt, task, addr, data: data.to_path_buf() }

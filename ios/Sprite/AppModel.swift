@@ -13,6 +13,11 @@ final class AppModel: ObservableObject {
     @Published var offline = false
     @Published var message: String?
     @Published var pendingLink: String?
+    /// True while the Assistants sheet should be up; a `sprite://approve`
+    /// link from a sign-in page sets it.
+    @Published var showAssistants = false
+    /// Set by that link too: go straight to the screen where requests appear.
+    @Published var approving = false
 
     let sprite: Sprite
     private let work = DispatchQueue(label: "sprite.core", qos: .userInitiated)
@@ -110,7 +115,22 @@ final class AppModel: ObservableObject {
     }
 
     func show(_ error: Error) {
-        message = (error as? SpriteError)?.text ?? error.localizedDescription
+        message = text(error)
+    }
+
+    func text(_ error: Error) -> String {
+        (error as? SpriteError)?.text ?? error.localizedDescription
+    }
+
+    /// A `sprite://` link opened from outside the app.
+    func open(_ url: URL) {
+        if url.host == "approve" {
+            guard paired else { return }
+            approving = true
+            showAssistants = true
+        } else {
+            pendingLink = url.absoluteString
+        }
     }
 }
 

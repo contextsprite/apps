@@ -15,8 +15,9 @@ struct SpriteApp: App {
                 }
             }
             .environmentObject(model)
-            // A sprite://claim?... link opened from Notes, Mail or the camera.
-            .onOpenURL { model.pendingLink = $0.absoluteString }
+            // sprite://claim?… from Notes, Mail or the camera pairs a box;
+            // sprite://approve?… from a sign-in page shows who is asking.
+            .onOpenURL { model.open($0) }
         }
     }
 }

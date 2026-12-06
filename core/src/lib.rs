@@ -158,6 +158,45 @@ pub struct AccessRow {
     pub ok: bool,
 }
 
+/// The "Connect an assistant" screen: the address to give the assistant, and
+/// who is asking to be let in.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ConnectInfo {
+    /// Such as `https://…/mcp`. Empty when the box has no public address.
+    pub mcp_url: String,
+    /// Seconds since 1970 until which an assistant may ask; 0 when closed.
+    pub open_until: u64,
+    pub requests: Vec<ConnectAsk>,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ConnectAsk {
+    pub id: String,
+    /// The name the assistant gave itself.
+    pub client_name: String,
+    /// The site its sign-in returns to, such as `claude.ai`. It cannot fake this.
+    pub returns_to: String,
+    /// Also shown on the sign-in page.
+    pub code: String,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct AssistantRow {
+    pub agent_id: String,
+    pub name: String,
+    pub can_write: bool,
+    pub created_at: u64,
+    pub revoked: bool,
+}
+
+fn connect_info(state: sprite_proto::ConnectState) -> ConnectInfo {
+    ConnectInfo {
+        mcp_url: state.mcp_url,
+        open_until: state.open_until,
+        requests: state.requests.into_iter().map(|r| ConnectAsk { id: r.id, client_name: r.client_name, returns_to: r.returns_to, code: r.code }).collect(),
+    }
+}
+
 struct Inner {
     paired: Option<Paired>,
     client: Option<Client>,
@@ -356,6 +395,43 @@ impl Sprite {
         let inner = self.lock();
         let log: Vec<sprite_proto::AccessEntry> = client_of(&inner)?.get(&format!("/v1/access_log?limit={limit}"))?;
         Ok(log.into_iter().map(|e| AccessRow { at: e.at, agent: e.agent, tool: e.tool, detail: e.detail, ok: e.ok }).collect())
+    }
+
+    /// "Connect an assistant" was tapped: for ten minutes the box lets an
+    /// assistant in a provider's cloud ask to sign in.
+    pub fn connect_open(&self) -> Result<ConnectInfo> {
+        let inner = self.lock();
+        Ok(connect_info(client_of(&inner)?.post("/v1/connect", &serde_json::json!({}))?))
+    }
+
+    /// Whether the window is open, and which assistants are waiting.
+    pub fn connect_state(&self) -> Result<ConnectInfo> {
+        let inner = self.lock();
+        Ok(connect_info(client_of(&inner)?.get("/v1/connect")?))
+    }
+
+    /// Let a waiting assistant in, to read or to read and change, or refuse it.
+    pub fn connect_answer(&self, id: String, approve: bool, write: bool) -> Result<()> {
+        let inner = self.lock();
+        let _: sprite_proto::ConnectDone = client_of(&inner)?.post(&format!("/v1/connect/{id}"), &sprite_proto::ConnectAnswer { approve, write })?;
+        Ok(())
+    }
+
+    /// Every assistant this person has let in, oldest first.
+    pub fn assistants(&self) -> Result<Vec<AssistantRow>> {
+        let inner = self.lock();
+        let agents: Vec<sprite_proto::AgentInfo> = client_of(&inner)?.get("/v1/agents")?;
+        Ok(agents
+            .into_iter()
+            .map(|a| AssistantRow { can_write: a.grants.iter().any(|g| g.access == "write"), agent_id: a.agent_id, name: a.name, created_at: a.created_at, revoked: a.revoked })
+            .collect())
+    }
+
+    /// Take an assistant's access away, at once.
+    pub fn revoke_assistant(&self, agent_id: String) -> Result<()> {
+        let inner = self.lock();
+        let _: serde_json::Value = client_of(&inner)?.delete(&format!("/v1/agents/{agent_id}"))?;
+        Ok(())
     }
 
     /// Forget the box on this device: pairing, keys and local copies.
