@@ -109,7 +109,7 @@ final class AppModel: ObservableObject {
     }
 
     func show(_ error: Error) {
-        message = (error as? LocalizedError)?.errorDescription ?? "\(error)"
+        message = (error as? SpriteError)?.text ?? error.localizedDescription
     }
 }
 
@@ -118,14 +118,15 @@ extension Notification.Name {
     static let spriteNotesChanged = Notification.Name("spriteNotesChanged")
 }
 
-extension SpriteError: LocalizedError {
-    public var errorDescription: String? {
+extension SpriteError {
+    /// What to show the person. (The generated `errorDescription` is a debug dump.)
+    var text: String {
         switch self {
         case .Offline: return "Sprite can't be reached right now. Your notes are saved on this phone."
         case .Locked: return "Sprite is locked."
         case .NotPaired: return "This phone isn't paired with a Sprite yet."
-        case .Refused(let message), .Invalid(let message): return message
-        case .Storage(let message): return "Sprite's storage on this phone failed: \(message)"
+        case .Refused(let reason), .Invalid(let reason): return reason
+        case .Storage(let reason): return "Sprite's storage on this phone failed: \(reason)"
         }
     }
 }
