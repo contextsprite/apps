@@ -12,10 +12,23 @@ struct NotesListView: View {
             List {
                 if model.locked {
                     Section {
-                        Button("Sprite restarted. Unlock it") { Task { await model.unlock() } }
+                        Button { Task { await model.unlock() } } label: {
+                            HStack(spacing: 12) {
+                                SymbolTile(symbol: "lock.fill", tint: .spriteAmber, size: 36)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Your box restarted").font(.headline)
+                                    Text("Tap to unlock it with this device.").font(.footnote).foregroundStyle(.secondary)
+                                }
+                            }
+                        }.foregroundStyle(.primary)
                     }
                 } else if model.offline {
-                    Section { Label("Sprite can't be reached. Notes are saved on this phone.", systemImage: "wifi.slash").font(.footnote) }
+                    Section {
+                        HStack(spacing: 12) {
+                            SymbolTile(symbol: "wifi.slash", tint: .spriteSky, size: 36)
+                            Text("Your box can't be reached. Notes are saved on this device and sync later.").font(.footnote)
+                        }
+                    }
                 }
                 Section {
                     HStack {
@@ -24,7 +37,9 @@ struct NotesListView: View {
                             let text = draft
                             draft = ""
                             Task { _ = await model.newNote(text) }
-                        }.disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        }
+                        .fontWeight(.semibold)
+                        .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                 }
                 Section {
@@ -35,7 +50,7 @@ struct NotesListView: View {
                                 HStack(spacing: 6) {
                                     Text(Date(timeIntervalSince1970: TimeInterval(note.updatedAt)), style: .relative)
                                     if note.kind != "note" { Text(note.kind == "task" ? "Task" : "List item") }
-                                    if note.unsynced { Label("Not synced yet", systemImage: "arrow.triangle.2.circlepath") }
+                                    if note.unsynced { Label("Not synced yet", systemImage: "arrow.triangle.2.circlepath").foregroundStyle(Color.spriteAmber) }
                                 }.font(.caption).foregroundStyle(.secondary)
                             }
                         }

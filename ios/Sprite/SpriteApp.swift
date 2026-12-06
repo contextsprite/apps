@@ -7,10 +7,11 @@ struct SpriteApp: App {
     var body: some Scene {
         WindowGroup {
             Group {
-                if model.paired {
+                // Stay in setup until the person has seen the "you're paired" screen.
+                if model.paired && !model.justPaired {
                     NotesListView()
                 } else {
-                    PairView()
+                    OnboardingView()
                 }
             }
             .environmentObject(model)

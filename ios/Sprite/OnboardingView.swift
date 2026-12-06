@@ -1,0 +1,413 @@
+import SwiftUI
+
+/// First run. Says what Sprite is and what the person needs, then pairs this
+/// device with their box by QR code, pasted link, or typed address and code.
+struct OnboardingView: View {
+    @EnvironmentObject var model: AppModel
+
+    enum Step: Int, CaseIterable { case welcome, how, ready, name, connect, typed, done }
+
+    @State private var step: Step = .welcome
+    @State private var name = ""
+    @State private var addr = ""
+    @State private var code = ""
+    @State private var boxKey: String?
+    @State private var busy = false
+    @State private var problem: String?
+    @State private var scanning = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            topBar
+            Group {
+                switch step {
+                case .welcome: welcome
+                case .how: how
+                case .ready: ready
+                case .name: nameStep
+                case .connect: connect
+                case .typed: typed
+                case .done: done
+                }
+            }
+            .transition(.opacity)
+        }
+        .animation(.easeInOut(duration: 0.2), value: step)
+        .onChange(of: model.pendingLink, initial: true) { linkArrived() }
+        .onChange(of: step) { problem = nil; linkArrived() }
+        #if !targetEnvironment(macCatalyst)
+        .fullScreenCover(isPresented: $scanning) {
+            ScanSheet { link in
+                scanning = false
+                pair(link: link)
+            }
+        }
+        #endif
+    }
+
+    // MARK: Screens
+
+    private var welcome: some View {
+        Page {
+            Image("Mark")
+                .resizable().frame(width: 112, height: 112)
+                .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+                .accessibilityHidden(true)
+            Text("Your context, kept at home").font(.largeTitle.bold())
+            Text("Sprite holds your notes, tasks and the things your assistants should know about you, on a box you own instead of someone else's cloud.")
+                .font(.title3).foregroundStyle(.secondary)
+        } actions: {
+            Button("Get started") { step = .how }.buttonStyle(PrimaryButtonStyle())
+            Text("Setup takes about two minutes.").font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+
+    private var how: some View {
+        Page {
+            Text("How Sprite works").font(.largeTitle.bold())
+            Point("shippingbox.fill", .spriteCream, "A box in your home",
+                  "Your Sprite box stores everything, encrypted. It can be any computer that stays switched on.")
+            Point("key.fill", .spriteAmber, "This device is the key",
+                  "The box can't open your data on its own. Your phone unlocks it, so a stolen box gives nothing away.")
+            Point("sparkles", .spriteSky, "Assistants, on your terms",
+                  "Claude and other assistants reach your notes only through the box, only for what you allow, and every read and edit is logged.")
+            Point("wifi.slash", .spriteCream, "Works without the box",
+                  "Notes are saved on this device first and sync when the box is in reach.")
+        } actions: {
+            Button("Continue") { step = .ready }.buttonStyle(PrimaryButtonStyle())
+        }
+    }
+
+    private var ready: some View {
+        Page {
+            Text("Before you pair").font(.largeTitle.bold())
+            Text("Three things need to be true.").font(.title3).foregroundStyle(.secondary)
+            Point("1.circle.fill", .spriteAmber, "Your box is running",
+                  "Its log shows a QR code, a claim code and a box key. On the computer running it, use \u{201C}podman logs sprite\u{201D} or \u{201C}docker logs sprite\u{201D}.")
+            Point("2.circle.fill", .spriteAmber, "You're on the same Wi-Fi",
+                  "This device and the box need to share a network while you set up.")
+            Point("3.circle.fill", .spriteAmber, "You allow local network access",
+                  "iOS will ask whether Sprite may find devices on your network. Choose Allow, or Sprite can't reach the box.")
+        } actions: {
+            Button("My box is running") { step = .name }.buttonStyle(PrimaryButtonStyle())
+            Link("I don't have a box yet", destination: URL(string: "https://github.com/contextsprite/hub")!)
+                .buttonStyle(SecondaryButtonStyle())
+        }
+    }
+
+    private var nameStep: some View {
+        Page {
+            SymbolTile(symbol: "person.fill", tint: .spriteSky, size: 56)
+            Text("What should Sprite call you?").font(.largeTitle.bold())
+            Text("Your box shows this name next to the notes and edits you make.")
+                .font(.title3).foregroundStyle(.secondary)
+            TextField("Your name", text: $name)
+                .textContentType(.givenName)
+                .submitLabel(.continue)
+                .onSubmit { if !trimmedName.isEmpty { step = .connect } }
+                .fieldStyle()
+        } actions: {
+            Button("Continue") { step = .connect }
+                .buttonStyle(PrimaryButtonStyle())
+                .disabled(trimmedName.isEmpty)
+        }
+    }
+
+    private var connect: some View {
+        Page {
+            SymbolTile(symbol: "qrcode.viewfinder", tint: .spriteAmber, size: 56)
+            Text("Connect to your box").font(.largeTitle.bold())
+            Text("The QR code in the box's log carries its address, its claim code and its identity, so there is nothing to compare by hand.")
+                .font(.title3).foregroundStyle(.secondary)
+            if busy { Working("Pairing with your box\u{2026}") }
+            if let problem { Problem(problem) }
+        } actions: {
+            #if !targetEnvironment(macCatalyst)
+            if CodeScanner.supported {
+                Button { scanning = true } label: { Label("Scan the QR code", systemImage: "camera.fill") }
+                    .buttonStyle(PrimaryButtonStyle()).disabled(busy)
+            }
+            #endif
+            HStack(spacing: 8) {
+                Text("Have the link instead?").font(.subheadline).foregroundStyle(.secondary)
+                PasteButton(payloadType: String.self) { strings in
+                    if let link = strings.first { Task { @MainActor in pair(link: link) } }
+                }
+                .labelStyle(.titleAndIcon).buttonBorderShape(.capsule)
+                .disabled(busy)
+            }
+            Button("Type the address and code") { step = .typed }
+                .buttonStyle(SecondaryButtonStyle()).disabled(busy)
+        }
+    }
+
+    private var typed: some View {
+        Page {
+            Text("Type it in").font(.largeTitle.bold())
+            Text("Both are in your box's log, next to the QR code.")
+                .font(.title3).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Box address").font(.subheadline.weight(.medium))
+                TextField("192.168.1.20:8443", text: $addr)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
+                    .fieldStyle()
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Claim code").font(.subheadline.weight(.medium))
+                TextField("K7QX-2MFD", text: $code)
+                    .textInputAutocapitalization(.characters).autocorrectionDisabled()
+                    .font(.body.monospaced())
+                    .fieldStyle()
+            }
+            if let boxKey {
+                VStack(alignment: .leading, spacing: 10) {
+                    Label("Is this your box?", systemImage: "checkmark.shield.fill").font(.headline)
+                    Text(boxKey).font(.title3.monospaced().weight(.semibold))
+                    Text("Compare it with the box key in the log. If they differ, something else answered at that address. Don't pair.")
+                        .font(.footnote)
+                }
+                .foregroundStyle(Color.spriteCream)
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.spriteNavy, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            }
+            if busy { Working(boxKey == nil ? "Looking for your box\u{2026}" : "Pairing with your box\u{2026}") }
+            if let problem { Problem(problem) }
+        } actions: {
+            if boxKey == nil {
+                Button("Find my box") { findBox() }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .disabled(addr.trimmingCharacters(in: .whitespaces).isEmpty || code.trimmingCharacters(in: .whitespaces).isEmpty || busy)
+            } else {
+                Button("The key matches. Pair") { pairTyped() }
+                    .buttonStyle(PrimaryButtonStyle()).disabled(busy)
+                Button("It doesn't match") {
+                    boxKey = nil
+                    problem = "Good catch. Check the address in the box's log and try again."
+                }
+                .buttonStyle(SecondaryButtonStyle()).disabled(busy)
+            }
+        }
+        .onChange(of: addr) { boxKey = nil }
+    }
+
+    private var done: some View {
+        Page {
+            SymbolTile(symbol: "checkmark", tint: .spriteAmber, size: 72)
+            Text("You're paired").font(.largeTitle.bold())
+            Text("This device now holds the key to your Sprite.")
+                .font(.title3).foregroundStyle(.secondary)
+            Point("lock.open.fill", .spriteAmber, "It unlocks your box",
+                  "If the box restarts it stays locked until you open Sprite here and unlock it.")
+            Point("arrow.triangle.2.circlepath", .spriteSky, "Notes sync on their own",
+                  "Write here, even away from home. Changes reach the box when it is in reach.")
+            Point("sparkles", .spriteCream, "Assistants edit alongside you",
+                  "When an assistant you've connected changes a note, the edit appears here and merges with yours.")
+        } actions: {
+            Button("Write your first note") { model.justPaired = false }.buttonStyle(PrimaryButtonStyle())
+        }
+    }
+
+    // MARK: Chrome
+
+    private var topBar: some View {
+        HStack {
+            Button { back() } label: {
+                Image(systemName: "chevron.left").font(.body.weight(.semibold)).frame(width: 44, height: 44)
+            }
+            .opacity(canGoBack ? 1 : 0).disabled(!canGoBack)
+            .accessibilityLabel("Back")
+            Spacer()
+            HStack(spacing: 6) {
+                ForEach(0..<5, id: \.self) { i in
+                    Capsule()
+                        .fill(i <= progress ? Color.spriteAmber : Color.primary.opacity(0.15))
+                        .frame(width: i == progress ? 22 : 8, height: 8)
+                }
+            }
+            .accessibilityElement().accessibilityLabel("Step \(progress + 1) of 5")
+            Spacer()
+            Color.clear.frame(width: 44, height: 44)
+        }
+        .padding(.horizontal, 12)
+        .opacity(step == .done ? 0 : 1)
+    }
+
+    /// Typing and scanning are the same step as far as the dots go.
+    private var progress: Int {
+        switch step {
+        case .welcome: return 0
+        case .how: return 1
+        case .ready: return 2
+        case .name: return 3
+        case .connect, .typed, .done: return 4
+        }
+    }
+
+    private var canGoBack: Bool { step != .welcome && step != .done && !busy }
+
+    private func back() {
+        switch step {
+        case .typed: step = .connect
+        default: if let previous = Step(rawValue: step.rawValue - 1) { step = previous }
+        }
+    }
+
+    // MARK: Pairing
+
+    private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    /// A `sprite://` link opened from outside the app. It waits until we know
+    /// the person's name, then pairs.
+    private func linkArrived() {
+        guard let link = model.pendingLink, !busy else { return }
+        if step == .connect || step == .typed {
+            model.pendingLink = nil
+            pair(link: link)
+        }
+    }
+
+    private func pair(link: String) {
+        let link = link.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard link.hasPrefix("sprite://") else {
+            problem = "That isn't a Sprite link. It should start with sprite://claim."
+            return
+        }
+        let name = trimmedName
+        run(where: nil) { try await model.claim(link: link, name: name) }
+    }
+
+    private func findBox() {
+        let addr = fullAddress
+        run(where: addr) {
+            boxKey = try await model.core { try $0.boxKeyAt(addr: addr) }
+        }
+    }
+
+    private func pairTyped() {
+        let addr = fullAddress
+        let code = code.trimmingCharacters(in: .whitespaces).uppercased()
+        let name = trimmedName
+        run(where: addr) { try await model.claim(addr: addr, code: code, name: name) }
+    }
+
+    /// The address as typed, without a scheme, with the usual port if none was given.
+    private var fullAddress: String {
+        var a = addr.trimmingCharacters(in: .whitespacesAndNewlines)
+        for scheme in ["https://", "http://"] where a.hasPrefix(scheme) { a.removeFirst(scheme.count) }
+        if a.hasSuffix("/") { a.removeLast() }
+        return a.contains(":") ? a : a + ":8443"
+    }
+
+    private func run(where addr: String?, _ work: @escaping () async throws -> Void) {
+        busy = true
+        problem = nil
+        Task {
+            do {
+                try await work()
+                if model.justPaired { step = .done }
+            } catch {
+                problem = explain(error, addr: addr)
+            }
+            busy = false
+        }
+    }
+
+    private func explain(_ error: Error, addr: String?) -> String {
+        switch error as? SpriteError {
+        case .Offline:
+            let place = addr.map { "a box at \($0)" } ?? "your box"
+            return "Sprite couldn't reach \(place). Check that it is running, that this device is on the same Wi-Fi, and that Sprite is allowed under Settings, Privacy & Security, Local Network."
+        case .Refused(let reason), .Invalid(let reason):
+            return reason
+        case .some(let other):
+            return other.text
+        case nil:
+            return error.localizedDescription
+        }
+    }
+}
+
+// MARK: Pieces
+
+/// One setup screen: content that scrolls, actions pinned to the bottom.
+private struct Page<Content: View, Actions: View>: View {
+    @ViewBuilder var content: () -> Content
+    @ViewBuilder var actions: () -> Actions
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) { content() }
+                .frame(maxWidth: 520, alignment: .leading)
+                .padding(.horizontal, 24).padding(.top, 12).padding(.bottom, 24)
+                .frame(maxWidth: .infinity)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .safeAreaInset(edge: .bottom) {
+            VStack(spacing: 10) { actions() }
+                .frame(maxWidth: 520)
+                .padding(.horizontal, 24).padding(.top, 12).padding(.bottom, 12)
+                .frame(maxWidth: .infinity)
+                .background(.background)
+        }
+    }
+}
+
+/// A coloured symbol with a heading and a sentence or two.
+private struct Point: View {
+    let symbol: String
+    let tint: Color
+    let title: String
+    let text: String
+
+    init(_ symbol: String, _ tint: Color, _ title: String, _ text: String) {
+        self.symbol = symbol; self.tint = tint; self.title = title; self.text = text
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            SymbolTile(symbol: symbol, tint: tint)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.headline)
+                Text(text).font(.subheadline).foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct Working: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            ProgressView()
+            Text(text).font(.subheadline)
+        }
+    }
+}
+
+private struct Problem: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Label(text, systemImage: "exclamationmark.triangle.fill")
+            .font(.subheadline)
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.spriteAmber.opacity(0.22), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.spriteAmber))
+    }
+}
+
+private extension View {
+    /// A roomy text field outlined in the icon's navy.
+    func fieldStyle() -> some View {
+        self
+            .padding(.horizontal, 14).frame(minHeight: 50)
+            .background(Color.spriteSky.opacity(0.18), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.spriteSky))
+    }
+}

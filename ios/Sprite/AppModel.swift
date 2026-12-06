@@ -6,6 +6,8 @@ import SwiftUI
 @MainActor
 final class AppModel: ObservableObject {
     @Published var paired = false
+    /// True from a successful claim until setup's last screen is dismissed.
+    @Published var justPaired = false
     @Published var notes: [NoteRow] = []
     @Published var locked = false
     @Published var offline = false
@@ -33,24 +35,23 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func claim(link: String, addr: String?, name: String) async {
-        do {
-            let device = UIDevice.current.name
-            try await core { try $0.claimWithLink(link: link, addr: addr, personName: name, deviceName: device) }
-            paired = true
-            await refresh()
-            startWatching()
-        } catch { show(error) }
+    func claim(link: String, name: String) async throws {
+        let device = UIDevice.current.name
+        try await core { try $0.claimWithLink(link: link, addr: nil, personName: name, deviceName: device) }
+        await didPair()
     }
 
-    func claim(addr: String, code: String, name: String) async {
-        do {
-            let device = UIDevice.current.name
-            try await core { try $0.claimWithCode(addr: addr, code: code, personName: name, deviceName: device) }
-            paired = true
-            await refresh()
-            startWatching()
-        } catch { show(error) }
+    func claim(addr: String, code: String, name: String) async throws {
+        let device = UIDevice.current.name
+        try await core { try $0.claimWithCode(addr: addr, code: code, personName: name, deviceName: device) }
+        await didPair()
+    }
+
+    private func didPair() async {
+        justPaired = true
+        paired = true
+        await refresh()
+        startWatching()
     }
 
     func newNote(_ text: String) async -> String? {
