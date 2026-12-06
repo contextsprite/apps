@@ -100,12 +100,12 @@ fn run(mut args: Vec<String>) -> Result<(), SpriteError> {
     let dir = std::env::var("SPRITE_PHONE_DIR").map(PathBuf::from).unwrap_or_else(|_| {
         PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| ".".into())).join(".local/share/sprite-phone")
     });
-    std::fs::create_dir_all(&dir).map_err(|e| SpriteError::Storage { message: e.to_string() })?;
+    std::fs::create_dir_all(&dir).map_err(|e| SpriteError::Storage { reason: e.to_string() })?;
     let sprite = Sprite::open(dir.to_string_lossy().into_owned(), Arc::new(FileSecrets::open(dir.join("secrets.json"))))?;
     let name = flag(&mut args, "--name").or_else(|| std::env::var("USER").ok()).unwrap_or_else(|| "Me".into());
     let addr = flag(&mut args, "--addr");
     let out = flag(&mut args, "--out");
-    let arg = |i: usize| args.get(i).cloned().ok_or_else(|| SpriteError::Invalid { message: format!("missing argument\n\n{HELP}") });
+    let arg = |i: usize| args.get(i).cloned().ok_or_else(|| SpriteError::Invalid { reason: format!("missing argument\n\n{HELP}") });
 
     match args.first().map(String::as_str).unwrap_or("help") {
         "claim" => {
@@ -153,7 +153,7 @@ fn run(mut args: Vec<String>) -> Result<(), SpriteError> {
         }
         "type" => {
             let note = sprite.clone().open_note(arg(1)?)?;
-            let offset = arg(3)?.parse().map_err(|_| SpriteError::Invalid { message: "the offset is a number".into() })?;
+            let offset = arg(3)?.parse().map_err(|_| SpriteError::Invalid { reason: "the offset is a number".into() })?;
             note.insert_text(arg(2)?, offset, args[4..].join(" "))?;
             note.sync()?;
             print_note(&sprite, &arg(1)?)?;
@@ -184,7 +184,7 @@ fn run(mut args: Vec<String>) -> Result<(), SpriteError> {
         "agent" => {
             let setup = sprite.add_agent(arg(1)?)?;
             let path = out.map(PathBuf::from).unwrap_or_else(|| dir.join(format!("agent-{}.json", arg(1).unwrap_or_default())));
-            std::fs::write(&path, &setup.config_json).map_err(|e| SpriteError::Storage { message: e.to_string() })?;
+            std::fs::write(&path, &setup.config_json).map_err(|e| SpriteError::Storage { reason: e.to_string() })?;
             #[cfg(unix)]
             {
                 use std::os::unix::fs::PermissionsExt;

@@ -24,7 +24,7 @@ fn provider() {
 }
 
 fn offline(e: impl std::fmt::Display) -> SpriteError {
-    SpriteError::Offline { message: e.to_string() }
+    SpriteError::Offline { reason: e.to_string() }
 }
 
 fn resolve(addr: &str) -> Result<SocketAddr> {
@@ -33,7 +33,7 @@ fn resolve(addr: &str) -> Result<SocketAddr> {
         .to_socket_addrs()
         .ok()
         .and_then(|mut a| a.next())
-        .ok_or_else(|| SpriteError::Invalid { message: format!("{addr} is not an address such as 192.168.1.20:8443") })
+        .ok_or_else(|| SpriteError::Invalid { reason: format!("{addr} is not an address such as 192.168.1.20:8443") })
 }
 
 pub fn pem_to_der(pem: &str) -> Option<Vec<u8>> {
@@ -53,7 +53,7 @@ pub fn fetch_info(addr: &str) -> Result<(Info, String)> {
         .build()
         .map_err(offline)?;
     let info: Info = http.get(format!("https://{sock}/v1/info")).send().map_err(offline)?.json().map_err(offline)?;
-    let der = pem_to_der(&info.cert_pem).ok_or_else(|| SpriteError::Refused { message: "That address did not answer like a Sprite".into() })?;
+    let der = pem_to_der(&info.cert_pem).ok_or_else(|| SpriteError::Refused { reason: "That address did not answer like a Sprite".into() })?;
     // Prove the answer came over a connection that really uses this
     // certificate: connect again trusting only it.
     let fingerprint = sha256_hex(&der);
@@ -61,17 +61,17 @@ pub fn fetch_info(addr: &str) -> Result<(Info, String)> {
     let again: Info = pinned
         .get(format!("https://{TLS_NAME}:{}/v1/info", sock.port()))
         .send()
-        .map_err(|_| SpriteError::Refused { message: "That address did not prove it holds its own box key".into() })?
+        .map_err(|_| SpriteError::Refused { reason: "That address did not prove it holds its own box key".into() })?
         .json()
         .map_err(offline)?;
     if again.box_id != info.box_id {
-        return Err(SpriteError::Refused { message: "That address gave two different answers".into() });
+        return Err(SpriteError::Refused { reason: "That address gave two different answers".into() });
     }
     Ok((info, fingerprint))
 }
 
 fn pinned_http(sock: SocketAddr, cert_pem: &str) -> Result<reqwest::blocking::Client> {
-    let cert = reqwest::Certificate::from_pem(cert_pem.as_bytes()).map_err(|_| SpriteError::Storage { message: "the box's certificate is damaged".into() })?;
+    let cert = reqwest::Certificate::from_pem(cert_pem.as_bytes()).map_err(|_| SpriteError::Storage { reason: "the box's certificate is damaged".into() })?;
     reqwest::blocking::Client::builder()
         .tls_certs_only([cert])
         .resolve(TLS_NAME, sock)
@@ -104,14 +104,14 @@ impl Client {
         let status = resp.status().as_u16();
         let text = resp.text().map_err(offline)?;
         match status {
-            200 => serde_json::from_str(&text).map_err(|e| SpriteError::Refused { message: format!("Sprite sent an answer this app can't read: {e}") }),
+            200 => serde_json::from_str(&text).map_err(|e| SpriteError::Refused { reason: format!("Sprite sent an answer this app can't read: {e}") }),
             423 => Err(SpriteError::Locked),
             _ => {
-                let message = serde_json::from_str::<serde_json::Value>(&text)
+                let reason = serde_json::from_str::<serde_json::Value>(&text)
                     .ok()
                     .and_then(|v| v["error"].as_str().map(str::to_string))
                     .unwrap_or_else(|| format!("Sprite answered {status}"));
-                Err(SpriteError::Refused { message })
+                Err(SpriteError::Refused { reason })
             }
         }
     }

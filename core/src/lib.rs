@@ -34,33 +34,33 @@ const SECRET_HOUSEHOLD: &str = "household_key";
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum SpriteError {
     /// The box could not be reached. Edits stay on the phone and sync later.
-    #[error("Sprite can't be reached right now: {message}")]
-    Offline { message: String },
+    #[error("Sprite can't be reached right now: {reason}")]
+    Offline { reason: String },
     /// The box restarted and holds no key until this device unlocks it.
     #[error("Sprite is locked")]
     Locked,
     #[error("This phone isn't paired with a Sprite yet")]
     NotPaired,
-    #[error("{message}")]
-    Refused { message: String },
-    #[error("{message}")]
-    Invalid { message: String },
-    #[error("Sprite's storage on this device failed: {message}")]
-    Storage { message: String },
+    #[error("{reason}")]
+    Refused { reason: String },
+    #[error("{reason}")]
+    Invalid { reason: String },
+    #[error("Sprite's storage on this device failed: {reason}")]
+    Storage { reason: String },
 }
 
 impl SpriteError {
-    fn invalid(message: impl Into<String>) -> Self {
-        SpriteError::Invalid { message: message.into() }
+    fn invalid(reason: impl Into<String>) -> Self {
+        SpriteError::Invalid { reason: reason.into() }
     }
     fn storage(e: impl std::fmt::Display) -> Self {
-        SpriteError::Storage { message: e.to_string() }
+        SpriteError::Storage { reason: e.to_string() }
     }
 }
 
 impl From<sprite_notes::NoteError> for SpriteError {
     fn from(e: sprite_notes::NoteError) -> Self {
-        SpriteError::Invalid { message: e.to_string() }
+        SpriteError::Invalid { reason: e.to_string() }
     }
 }
 
@@ -383,18 +383,18 @@ impl Sprite {
         let (info, seen): (Info, String) = client::fetch_info(addr)?;
         if let Some(expected) = fingerprint {
             if !expected.eq_ignore_ascii_case(&seen) {
-                return Err(SpriteError::Refused { message: "The computer at that address is not the Sprite this code came from".into() });
+                return Err(SpriteError::Refused { reason: "The computer at that address is not the Sprite this code came from".into() });
             }
         }
         if info.claimed {
-            return Err(SpriteError::Refused { message: "This Sprite is already claimed".into() });
+            return Err(SpriteError::Refused { reason: "This Sprite is already claimed".into() });
         }
         let key = DeviceKey::generate();
         let pinned = Client::pinned(addr, &info.cert_pem, String::new(), DeviceKey::from_secret(&key.secret()).expect("32 bytes"))?;
         let req = ClaimRequest { code: code.trim().to_string(), person_name: person_name.trim().to_string(), device_name: device_name.trim().to_string(), device_key: key.public_b64() };
         let done: ClaimResponse = pinned.post_unsigned("/v1/claim", &req)?;
 
-        let unb = |s: &str| unb64(s).map_err(|_| SpriteError::Refused { message: "The box sent a key this app can't read".into() });
+        let unb = |s: &str| unb64(s).map_err(|_| SpriteError::Refused { reason: "The box sent a key this app can't read".into() });
         self.secrets.set(SECRET_DEVICE.into(), key.secret().to_vec());
         self.secrets.set(SECRET_DATA.into(), unb(&done.data_key)?);
         self.secrets.set(SECRET_HOUSEHOLD.into(), unb(&done.household_key)?);
