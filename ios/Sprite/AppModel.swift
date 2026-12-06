@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import UserNotifications
 
 /// The app's one long-lived object. Every call into the core blocks on disk
 /// or the network, so all of them run on `work`, never on the main thread.
@@ -18,6 +19,15 @@ final class AppModel: ObservableObject {
     @Published var showAssistants = false
     /// Set by that link too: go straight to the screen where requests appear.
     @Published var approving = false
+    @Published var showBox = false
+    /// The person chose to let this phone unlock the box after a restart.
+    @Published var backgroundUnlock = UserDefaults.standard.bool(forKey: "backgroundUnlock") {
+        didSet { UserDefaults.standard.set(backgroundUnlock, forKey: "backgroundUnlock") }
+    }
+    /// They chose that, but notifications for Sprite are switched off.
+    @Published var notificationsDenied = false
+    private var leaseRenewed: Date?
+    private var pushToken: String?
 
     let sprite: Sprite
     private let work = DispatchQueue(label: "sprite.core", qos: .userInitiated)
@@ -30,6 +40,81 @@ final class AppModel: ObservableObject {
         paired = sprite.isPaired()
         notes = sprite.notes()
         if paired { startWatching() }
+        NotificationCenter.default.addObserver(forName: .spritePushToken, object: nil, queue: .main) { [weak self] note in
+            let token = note.object as? String
+            Task { @MainActor in await self?.gotPushToken(token) }
+        }
+        // The token can change between launches; ask for it each time.
+        if paired && backgroundUnlock { Task { await registerForPushes(asking: false) } }
+    }
+
+    // MARK: Unlocking by itself after a restart
+
+    /// Ask for notifications if need be, then let this phone hold a lease.
+    func enableBackgroundUnlock() async {
+        backgroundUnlock = true
+        await registerForPushes(asking: true)
+        leaseRenewed = nil
+        await keepLease()
+    }
+
+    func disableBackgroundUnlock() async {
+        backgroundUnlock = false
+        notificationsDenied = false
+        do {
+            try await core { try $0.leaseDrop() }
+            try await core { try $0.setPushToken(platform: "apns", token: "", sandbox: false) }
+        } catch SpriteError.Offline {
+            // The lease is already gone from this phone, which is what counts.
+        } catch SpriteError.Locked {
+        } catch { show(error) }
+    }
+
+    private func registerForPushes(asking: Bool) async {
+        let center = UNUserNotificationCenter.current()
+        var granted = await center.notificationSettings().authorizationStatus == .authorized
+        if !granted && asking {
+            granted = (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
+        }
+        notificationsDenied = !granted
+        if granted { UIApplication.shared.registerForRemoteNotifications() }
+    }
+
+    private func gotPushToken(_ token: String?) async {
+        guard let token, backgroundUnlock else { return }
+        pushToken = token
+        await sendPushToken()
+    }
+
+    private func sendPushToken() async {
+        guard let token = pushToken else { return }
+        #if DEBUG
+        let sandbox = true
+        #else
+        let sandbox = false
+        #endif
+        if (try? await core({ try $0.setPushToken(platform: "apns", token: token, sandbox: sandbox) })) != nil {
+            pushToken = nil
+        }
+    }
+
+    /// Whenever the app finds the box open: renew the lease with a new key,
+    /// at most once an hour.
+    private func keepLease() async {
+        guard paired, backgroundUnlock, !locked, !offline else { return }
+        if let last = leaseRenewed, Date().timeIntervalSince(last) < 3600 { return }
+        await sendPushToken()
+        if (try? await core({ try $0.leaseRenew() })) != nil { leaseRenewed = Date() }
+    }
+
+    func forgetBox() async {
+        if backgroundUnlock { await disableBackgroundUnlock() }
+        do { try await core { try $0.forget() } } catch { show(error) }
+        paired = false
+        justPaired = false
+        locked = false
+        offline = false
+        notes = []
     }
 
     /// Run a core call off the main thread.
@@ -75,6 +160,7 @@ final class AppModel: ObservableObject {
             _ = try await core { try $0.sync() }
             offline = false
             locked = false
+            await keepLease()
         } catch SpriteError.Locked {
             locked = true
         } catch SpriteError.Offline {
@@ -137,6 +223,8 @@ final class AppModel: ObservableObject {
 extension Notification.Name {
     /// Posted with the ids of notes the box changed.
     static let spriteNotesChanged = Notification.Name("spriteNotesChanged")
+    /// Posted with this device's push token in hex, or nil when there is none.
+    static let spritePushToken = Notification.Name("spritePushToken")
 }
 
 extension SpriteError {

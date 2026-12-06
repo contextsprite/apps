@@ -1,0 +1,201 @@
+//! The phone's side of a lease: unlocking its box after a restart without
+//! its person.
+//!
+//! Everything a lease needs sits in one secret, kept where the app's
+//! notification extension can read it once the phone has been unlocked
+//! since it started: which box, the lease keys, and where the box was when
+//! the lease was made. The extension has no access to the app's folder, so
+//! nothing here touches it.
+
+use std::sync::Arc;
+
+use serde::{Deserialize, Serialize};
+use sprite_proto::{BoxState, DeviceKey, LeaseKeys, LeaseMade, LeaseState, b64, random_bytes};
+
+use crate::client::Client;
+use crate::local::Paired;
+use crate::{Result, SECRET_DEVICE, SecretStore, SpriteError};
+
+pub const SECRET_LEASE: &str = "lease";
+/// How many of the box's recent networks the phone remembers as home.
+const HOME_NETS: usize = 4;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Lease {
+    pub paired: Paired,
+    /// Lease keys, newest first. More than one only while the box has not
+    /// confirmed the newest.
+    pub keys: Vec<String>,
+    /// Tags of the public networks the push relay has seen the box on, while
+    /// this phone could vouch for the box.
+    #[serde(default)]
+    pub nets: Vec<String>,
+    #[serde(default)]
+    pub gateway: String,
+    #[serde(default)]
+    pub expires_at: u64,
+}
+
+/// What happened when the phone was woken for its box.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum LeaseOutcome {
+    /// The box was locked and this phone unlocked it.
+    Unlocked,
+    /// The box was already open; the lease was renewed.
+    AlreadyOpen,
+    /// The box is not where it was when the lease was made. It stays locked
+    /// until the person unlocks it themselves.
+    SomewhereNew,
+    /// This phone holds no lease the box accepts.
+    NoLease,
+    /// The box could not be reached.
+    Offline,
+}
+
+fn load(secrets: &Arc<dyn SecretStore>) -> Option<Lease> {
+    serde_json::from_slice(&secrets.get(SECRET_LEASE.into())?).ok()
+}
+
+fn save(secrets: &Arc<dyn SecretStore>, lease: &Lease) {
+    secrets.set(
+        SECRET_LEASE.into(),
+        serde_json::to_vec(lease).unwrap_or_default(),
+    );
+}
+
+pub fn forget(secrets: &Arc<dyn SecretStore>) {
+    secrets.remove(SECRET_LEASE.into());
+}
+
+/// Offer the box a next key, remembering it before the box hears of it, so
+/// a lost answer never leaves the phone without the key the box now uses.
+fn propose(
+    secrets: &Arc<dyn SecretStore>,
+    lease: &mut Lease,
+    state: &LeaseState,
+) -> Result<sprite_proto::LeaseRequest> {
+    let next = b64(&random_bytes::<32>());
+    let keys = LeaseKeys {
+        held: lease.keys.clone(),
+        next: next.clone(),
+    };
+    lease.keys.insert(0, next);
+    lease.keys.truncate(4);
+    save(secrets, lease);
+    state.request(&keys).map_err(|_| SpriteError::Refused {
+        reason: "The box sent a key this app can't use".into(),
+    })
+}
+
+fn confirmed(secrets: &Arc<dyn SecretStore>, lease: &mut Lease, made: &LeaseMade, vouch: bool) {
+    lease.keys.truncate(1);
+    lease.expires_at = made.expires_at;
+    if vouch {
+        // The phone has just seen the box open, or opened it after checking
+        // where it is: where the box says it is now counts as home.
+        lease.gateway = made.home.gateway.clone();
+        if !made.home.net.is_empty() {
+            lease.nets.retain(|n| n != &made.home.net);
+            lease.nets.insert(0, made.home.net.clone());
+            lease.nets.truncate(HOME_NETS);
+        }
+    }
+    save(secrets, lease);
+}
+
+/// Make this phone's lease, or renew it with a new key. The box must be
+/// unlocked. Returns when the lease runs out.
+pub fn renew(secrets: &Arc<dyn SecretStore>, paired: &Paired, client: &Client) -> Result<u64> {
+    let state: LeaseState = client.get("/v1/lease")?;
+    if state.state != BoxState::Ready {
+        return Err(SpriteError::Locked);
+    }
+    let mut lease = load(secrets)
+        .filter(|l| l.paired.box_id == paired.box_id && l.paired.device_id == paired.device_id)
+        .unwrap_or_else(|| Lease {
+            paired: paired.clone(),
+            keys: Vec::new(),
+            nets: Vec::new(),
+            gateway: String::new(),
+            expires_at: 0,
+        });
+    lease.paired = paired.clone();
+    let req = propose(secrets, &mut lease, &state)?;
+    let made: LeaseMade = client.post("/v1/lease", &req)?;
+    confirmed(secrets, &mut lease, &made, true);
+    Ok(made.expires_at)
+}
+
+/// The phone was woken by a push for its box. `net` is the network tag the
+/// push carried, which comes from the relay and not from the box. Answer the
+/// lease if the box is where it was; never ask the person anything.
+#[uniffi::export]
+pub fn answer_lease(secrets: Arc<dyn SecretStore>, net: String) -> LeaseOutcome {
+    let Some(mut lease) = load(&secrets) else {
+        return LeaseOutcome::NoLease;
+    };
+    let key = secrets
+        .get(SECRET_DEVICE.into())
+        .and_then(|s| DeviceKey::from_secret(&s).ok());
+    let (Some(key), false) = (key, lease.keys.is_empty()) else {
+        return LeaseOutcome::NoLease;
+    };
+    let Ok(client) = Client::pinned(
+        &lease.paired.addr,
+        &lease.paired.cert_pem,
+        lease.paired.device_id.clone(),
+        key,
+    ) else {
+        return LeaseOutcome::Offline;
+    };
+    // The box may restart again between the question and the answer.
+    for _ in 0..2 {
+        let state: LeaseState = match client.get("/v1/lease") {
+            Ok(state) => state,
+            Err(_) => return LeaseOutcome::Offline,
+        };
+        if !state.leased {
+            forget(&secrets);
+            return LeaseOutcome::NoLease;
+        }
+        let Ok(req) = propose(&secrets, &mut lease, &state) else {
+            return LeaseOutcome::NoLease;
+        };
+        if state.state == BoxState::Ready {
+            return match client.post::<LeaseMade>("/v1/lease", &req) {
+                Ok(made) => {
+                    confirmed(&secrets, &mut lease, &made, true);
+                    LeaseOutcome::AlreadyOpen
+                }
+                Err(SpriteError::Offline { .. }) => LeaseOutcome::Offline,
+                Err(_) => LeaseOutcome::NoLease,
+            };
+        }
+        // The home check. Both halves must hold: the relay saw the box on a
+        // network this phone knows as home, and the box reports the router
+        // it had then. A lease made before the relay had seen the box has
+        // no home yet, and waits for the person to open the app once.
+        let at_home =
+            !net.is_empty() && lease.nets.contains(&net) && state.home.gateway == lease.gateway;
+        if !at_home {
+            // The key just proposed was never sent: drop it again.
+            lease.keys.remove(0);
+            save(&secrets, &lease);
+            return LeaseOutcome::SomewhereNew;
+        }
+        match client.post::<LeaseMade>("/v1/lease/answer", &req) {
+            Ok(made) => {
+                confirmed(&secrets, &mut lease, &made, true);
+                return LeaseOutcome::Unlocked;
+            }
+            Err(SpriteError::Offline { .. }) => return LeaseOutcome::Offline,
+            Err(SpriteError::Refused { reason }) if reason.contains("restarted") => continue,
+            Err(SpriteError::Refused { reason }) if reason.contains("no lease") => {
+                forget(&secrets);
+                return LeaseOutcome::NoLease;
+            }
+            Err(_) => return LeaseOutcome::NoLease,
+        }
+    }
+    LeaseOutcome::Offline
+}

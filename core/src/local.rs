@@ -42,7 +42,9 @@ pub struct Index {
 
 fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Result<Option<T>> {
     match std::fs::read(path) {
-        Ok(bytes) => serde_json::from_slice(&bytes).map(Some).map_err(SpriteError::storage),
+        Ok(bytes) => serde_json::from_slice(&bytes)
+            .map(Some)
+            .map_err(SpriteError::storage),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(SpriteError::storage(e)),
     }
@@ -60,7 +62,10 @@ pub fn load_paired(dir: &Path) -> Result<Option<Paired>> {
 }
 
 pub fn save_paired(dir: &Path, paired: &Paired) -> Result<()> {
-    write_atomic(&dir.join("paired.json"), &serde_json::to_vec_pretty(paired).map_err(SpriteError::storage)?)
+    write_atomic(
+        &dir.join("paired.json"),
+        &serde_json::to_vec_pretty(paired).map_err(SpriteError::storage)?,
+    )
 }
 
 pub fn load_index(dir: &Path) -> Result<Index> {
@@ -68,7 +73,10 @@ pub fn load_index(dir: &Path) -> Result<Index> {
 }
 
 pub fn save_index(dir: &Path, index: &Index) -> Result<()> {
-    write_atomic(&dir.join("notes.json"), &serde_json::to_vec(index).map_err(SpriteError::storage)?)
+    write_atomic(
+        &dir.join("notes.json"),
+        &serde_json::to_vec(index).map_err(SpriteError::storage)?,
+    )
 }
 
 fn note_path(dir: &Path, id: &str) -> PathBuf {

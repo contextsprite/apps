@@ -59,11 +59,15 @@ struct NotesListView: View {
             }
             .navigationTitle("Notes")
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { model.showBox = true } label: { Label("Your box", systemImage: model.locked ? "lock.fill" : "shippingbox") }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { model.showAssistants = true } label: { Label("Assistants", systemImage: "sparkles") }
                 }
             }
             .sheet(isPresented: $model.showAssistants) { AssistantsView().environmentObject(model) }
+            .sheet(isPresented: $model.showBox) { BoxView().environmentObject(model) }
             .navigationDestination(for: String.self) { NoteView(id: $0) }
             .refreshable { await model.refresh() }
             .task { await model.refresh() }

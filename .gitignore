@@ -10,3 +10,4 @@
 /android/core/src/main/java/uniffi
 .DS_Store
 /.cargo/config.toml
+/ios/SpriteNotify/Info.plist

@@ -198,13 +198,23 @@ struct OnboardingView: View {
             Text("This device now holds the key to your Sprite.")
                 .font(.title3).foregroundStyle(.secondary)
             Point("lock.open.fill", .spriteAmber, "It unlocks your box",
-                  "If the box restarts it stays locked until you open Sprite here and unlock it.")
+                  "A box that restarts is locked until one of your devices unlocks it. This one can do that by itself: the box wakes it with a notification that carries no content.")
             Point("arrow.triangle.2.circlepath", .spriteSky, "Notes sync on their own",
                   "Write here, even away from home. Changes reach the box when it is in reach.")
             Point("sparkles", .spriteCream, "Assistants edit alongside you",
                   "When an assistant you've connected changes a note, the edit appears here and merges with yours.")
         } actions: {
+            #if targetEnvironment(macCatalyst)
             Button("Write your first note") { model.justPaired = false }.buttonStyle(PrimaryButtonStyle())
+            #else
+            Button("Let it unlock by itself") {
+                Task {
+                    await model.enableBackgroundUnlock()
+                    model.justPaired = false
+                }
+            }.buttonStyle(PrimaryButtonStyle())
+            Button("Not now, I'll open Sprite to unlock") { model.justPaired = false }.buttonStyle(SecondaryButtonStyle())
+            #endif
         }
     }
 

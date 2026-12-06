@@ -3,7 +3,8 @@ name: testflight
 # Needs four secrets in the `testflight` environment: APPLE_TEAM_ID,
 # ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_P8 (an App Store Connect API key).
 # Optional secret APPLE_BUNDLE_ID signs the build under your own bundle id
-# instead of the one in project.yml.
+# instead of the one in project.yml; the notification extension is signed as
+# that id plus ".notify".
 on:
   workflow_dispatch:
 
@@ -34,7 +35,7 @@ jobs:
           trap 'rm -f "$key"' EXIT
           auth=(-allowProvisioningUpdates -authenticationKeyPath "$key" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER")
           settings=(DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION="${{ github.run_number }}")
-          if [ -n "${BUNDLE_ID:-}" ]; then settings+=(PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID"); fi
+          if [ -n "${BUNDLE_ID:-}" ]; then settings+=(SPRITE_BUNDLE_ID="$BUNDLE_ID"); fi
           /usr/libexec/PlistBuddy -c "Add :teamID string $TEAM" ExportOptions.plist
           xcodebuild archive -project Sprite.xcodeproj -scheme Sprite -destination 'generic/platform=iOS' \
             -archivePath build/Sprite.xcarchive "${auth[@]}" \

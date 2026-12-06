@@ -16,6 +16,8 @@ settings:
     SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
     DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO
     CURRENT_PROJECT_VERSION: "1"
+    # The app's bundle id; the notification extension's is this plus ".notify".
+    SPRITE_BUNDLE_ID: app.contextsprite.sprite
 targets:
   Sprite:
     type: application
@@ -29,9 +31,14 @@ targets:
         embed: false
       - sdk: Security.framework
       - sdk: SystemConfiguration.framework
+      # Answers a restarted box's push in the background. iPhone and iPad only.
+      - target: SpriteNotify
+        platformFilter: iOS
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.contextsprite.sprite
+        PRODUCT_BUNDLE_IDENTIFIER: $(SPRITE_BUNDLE_ID)
+        # Push and the keychain group shared with the notification extension.
+        "CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]": Sprite/SpriteiOS.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         # The sandbox entitlements are for the Mac build only.
@@ -43,6 +50,7 @@ targets:
         UILaunchScreen: {}
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        SpriteKeychainPrefix: $(AppIdentifierPrefix)
         # Standard TLS and signatures only; revisit before a public release.
         ITSAppUsesNonExemptEncryption: false
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
@@ -52,3 +60,31 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: app.contextsprite
             CFBundleURLSchemes: [sprite]
+  SpriteNotify:
+    type: app-extension
+    platform: iOS
+    sources:
+      - SpriteNotify
+      - Sprite/KeychainSecrets.swift
+      - path: ../bindings/swift/sprite_core.swift
+        group: Generated
+    dependencies:
+      - framework: build/SpriteCore.xcframework
+        embed: false
+      - sdk: Security.framework
+      - sdk: SystemConfiguration.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(SPRITE_BUNDLE_ID).notify
+        SUPPORTS_MACCATALYST: NO
+        "CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]": SpriteNotify/SpriteNotify.entitlements
+    info:
+      path: SpriteNotify/Info.plist
+      properties:
+        CFBundleDisplayName: Sprite
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        SpriteKeychainPrefix: $(AppIdentifierPrefix)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService

@@ -24,7 +24,10 @@ fn changed(old: &[u16], new: &[u16]) -> (usize, usize, Vec<u16>) {
         start += 1;
     }
     let mut end = 0;
-    while end < old.len() - start && end < new.len() - start && old[old.len() - 1 - end] == new[new.len() - 1 - end] {
+    while end < old.len() - start
+        && end < new.len() - start
+        && old[old.len() - 1 - end] == new[new.len() - 1 - end]
+    {
         end += 1;
     }
     let low = |u: u16| (0xDC00..0xE000).contains(&u);
@@ -34,7 +37,11 @@ fn changed(old: &[u16], new: &[u16]) -> (usize, usize, Vec<u16>) {
     while end > 0 && low(old[old.len() - end]) {
         end -= 1;
     }
-    (start, old.len() - start - end, new[start..new.len() - end].to_vec())
+    (
+        start,
+        old.len() - start - end,
+        new[start..new.len() - end].to_vec(),
+    )
 }
 
 /// Apply what was typed in one line. `base` is the text the view had for
@@ -56,10 +63,18 @@ fn edit_line(note: &Note, block: &str, base: &str, typed: &str, edits: &mut Vec<
         }
     }
     if removed > 0 {
-        edits.push(Edit::DeleteText { block: block.to_string(), offset: at, len: removed });
+        edits.push(Edit::DeleteText {
+            block: block.to_string(),
+            offset: at,
+            len: removed,
+        });
     }
     if !added.is_empty() {
-        edits.push(Edit::InsertText { block: block.to_string(), offset: at, text: String::from_utf16_lossy(&added) });
+        edits.push(Edit::InsertText {
+            block: block.to_string(),
+            offset: at,
+            text: String::from_utf16_lossy(&added),
+        });
     }
 }
 
@@ -72,7 +87,10 @@ pub fn apply_lines(note: &Note, base: &[BlockRow], lines: &[String]) -> Result<V
         top += 1;
     }
     let mut bottom = 0;
-    while bottom < base.len() - top && bottom < lines.len() - top && base[base.len() - 1 - bottom].text == lines[lines.len() - 1 - bottom] {
+    while bottom < base.len() - top
+        && bottom < lines.len() - top
+        && base[base.len() - 1 - bottom].text == lines[lines.len() - 1 - bottom]
+    {
         bottom += 1;
     }
     let old = &base[top..base.len() - bottom];
@@ -85,7 +103,9 @@ pub fn apply_lines(note: &Note, base: &[BlockRow], lines: &[String]) -> Result<V
     }
     for gone in &old[both..] {
         if note.block(&gone.id).is_ok() {
-            edits.push(Edit::DeleteBlock { block: gone.id.clone() });
+            edits.push(Edit::DeleteBlock {
+                block: gone.id.clone(),
+            });
         }
     }
     if !edits.is_empty() {
@@ -94,20 +114,37 @@ pub fn apply_lines(note: &Note, base: &[BlockRow], lines: &[String]) -> Result<V
 
     let mut shown: Vec<BlockRow> = base[..top].to_vec();
     for i in 0..both {
-        shown.push(BlockRow { text: new[i].clone(), ..old[i].clone() });
+        shown.push(BlockRow {
+            text: new[i].clone(),
+            ..old[i].clone()
+        });
     }
     // New lines go after the line above them, one at a time so each can
     // follow the one before.
-    let mut after: Option<String> = shown.last().map(|b| b.id.clone()).filter(|id| note.block(id).is_ok());
+    let mut after: Option<String> = shown
+        .last()
+        .map(|b| b.id.clone())
+        .filter(|id| note.block(id).is_ok());
     for text in &new[both..] {
         let place = match &after {
             Some(id) => Place::After(id.clone()),
             None if shown.is_empty() => Place::Start,
             None => Place::End,
         };
-        let block = NewBlock { kind: BlockKind::Paragraph, level: 0, checked: false, text: text.clone() };
+        let block = NewBlock {
+            kind: BlockKind::Paragraph,
+            level: 0,
+            checked: false,
+            text: text.clone(),
+        };
         let id = note.apply(&[Edit::InsertBlock { place, block }])?.remove(0);
-        shown.push(BlockRow { id: id.clone(), kind: "paragraph".into(), level: 0, checked: false, text: text.clone() });
+        shown.push(BlockRow {
+            id: id.clone(),
+            kind: "paragraph".into(),
+            level: 0,
+            checked: false,
+            text: text.clone(),
+        });
         after = Some(id);
     }
     shown.extend_from_slice(&base[base.len() - bottom..]);
@@ -119,13 +156,26 @@ mod tests {
     use super::*;
 
     fn rows(note: &Note) -> Vec<BlockRow> {
-        note.blocks().into_iter().map(|b| BlockRow { id: b.id, kind: b.kind.as_str().into(), level: b.level, checked: b.checked, text: b.text }).collect()
+        note.blocks()
+            .into_iter()
+            .map(|b| BlockRow {
+                id: b.id,
+                kind: b.kind.as_str().into(),
+                level: b.level,
+                checked: b.checked,
+                text: b.text,
+            })
+            .collect()
     }
     fn lines(text: &str) -> Vec<String> {
         text.split('\n').map(str::to_string).collect()
     }
     fn text(note: &Note) -> String {
-        note.blocks().into_iter().map(|b| b.text).collect::<Vec<_>>().join("\n")
+        note.blocks()
+            .into_iter()
+            .map(|b| b.text)
+            .collect::<Vec<_>>()
+            .join("\n")
     }
 
     #[test]
@@ -133,10 +183,21 @@ mod tests {
         let note = Note::from_markdown(1, "device:a", "", "Buy milk\n\nCall the plumber").unwrap();
         let mut shown = rows(&note);
         let ids: Vec<String> = shown.iter().map(|b| b.id.clone()).collect();
-        for step in ["Buy milk 🥛\nCall the plumber", "Buy milk 🥛\nand eggs\nCall the plumber", "Buy milk 🥛\nand eggs\nCall the plumber\n", "Buy milk 🥛\nCall the plumber\n", "Buy milk 🥛 Call the plumber\n", "\nBuy milk"] {
+        for step in [
+            "Buy milk 🥛\nCall the plumber",
+            "Buy milk 🥛\nand eggs\nCall the plumber",
+            "Buy milk 🥛\nand eggs\nCall the plumber\n",
+            "Buy milk 🥛\nCall the plumber\n",
+            "Buy milk 🥛 Call the plumber\n",
+            "\nBuy milk",
+        ] {
             shown = apply_lines(&note, &shown, &lines(step)).unwrap();
             assert_eq!(text(&note), step);
-            assert_eq!(shown, rows(&note), "the view's rows match the note after {step:?}");
+            assert_eq!(
+                shown,
+                rows(&note),
+                "the view's rows match the note after {step:?}"
+            );
         }
         // The first line kept its block through all of that.
         assert!(rows(&note).iter().any(|b| b.id == ids[0]));
@@ -144,27 +205,75 @@ mod tests {
 
     #[test]
     fn a_keystroke_on_a_stale_view_keeps_the_other_writers_edit() {
-        let phone = Note::from_markdown(1, "device:a", "", "Buy milk\n\nCall the plumber about the boiler").unwrap();
+        let phone = Note::from_markdown(
+            1,
+            "device:a",
+            "",
+            "Buy milk\n\nCall the plumber about the boiler",
+        )
+        .unwrap();
         let shown = rows(&phone);
         // An agent's edit merges before the view is redrawn…
         let agent = Note::open(&phone.snapshot().unwrap(), 2, "agent:claude").unwrap();
         agent
             .apply(&[
-                Edit::ReplaceText { block: shown[1].id.clone(), find: "plumber".into(), replace: "plumber (020 555 0100)".into() },
-                Edit::InsertBlock { place: Place::Start, block: NewBlock { kind: BlockKind::Heading, level: 1, checked: false, text: "Saturday".into() } },
-                Edit::ReplaceText { block: shown[0].id.clone(), find: "Buy".into(), replace: "Buy oat".into() },
+                Edit::ReplaceText {
+                    block: shown[1].id.clone(),
+                    find: "plumber".into(),
+                    replace: "plumber (020 555 0100)".into(),
+                },
+                Edit::InsertBlock {
+                    place: Place::Start,
+                    block: NewBlock {
+                        kind: BlockKind::Heading,
+                        level: 1,
+                        checked: false,
+                        text: "Saturday".into(),
+                    },
+                },
+                Edit::ReplaceText {
+                    block: shown[0].id.clone(),
+                    find: "Buy".into(),
+                    replace: "Buy oat".into(),
+                },
             ])
             .unwrap();
-        phone.merge(&agent.updates_since(&phone.version_vector()).unwrap()).unwrap();
+        phone
+            .merge(&agent.updates_since(&phone.version_vector()).unwrap())
+            .unwrap();
         // …and the person types on, in both lines, in the view that hasn't caught up.
-        let shown = apply_lines(&phone, &shown, &lines("Buy milk and eggs\nCall the plumber about the boiler today")).unwrap();
-        assert_eq!(text(&phone), "Saturday\nBuy oat milk and eggs\nCall the plumber (020 555 0100) about the boiler today");
+        let shown = apply_lines(
+            &phone,
+            &shown,
+            &lines("Buy milk and eggs\nCall the plumber about the boiler today"),
+        )
+        .unwrap();
+        assert_eq!(
+            text(&phone),
+            "Saturday\nBuy oat milk and eggs\nCall the plumber (020 555 0100) about the boiler today"
+        );
         // Typing before the agent's change, and deleting a line the agent removed.
-        let shown = apply_lines(&phone, &shown, &lines("Do buy milk and eggs\nCall the plumber about the boiler today")).unwrap();
-        assert_eq!(text(&phone), "Saturday\nDo buy oat milk and eggs\nCall the plumber (020 555 0100) about the boiler today");
-        agent.merge(&phone.updates_since(&agent.version_vector()).unwrap()).unwrap();
-        agent.apply(&[Edit::DeleteBlock { block: shown[1].id.clone() }]).unwrap();
-        phone.merge(&agent.updates_since(&phone.version_vector()).unwrap()).unwrap();
+        let shown = apply_lines(
+            &phone,
+            &shown,
+            &lines("Do buy milk and eggs\nCall the plumber about the boiler today"),
+        )
+        .unwrap();
+        assert_eq!(
+            text(&phone),
+            "Saturday\nDo buy oat milk and eggs\nCall the plumber (020 555 0100) about the boiler today"
+        );
+        agent
+            .merge(&phone.updates_since(&agent.version_vector()).unwrap())
+            .unwrap();
+        agent
+            .apply(&[Edit::DeleteBlock {
+                block: shown[1].id.clone(),
+            }])
+            .unwrap();
+        phone
+            .merge(&agent.updates_since(&phone.version_vector()).unwrap())
+            .unwrap();
         apply_lines(&phone, &shown, &lines("Do buy milk and eggs")).unwrap();
         assert_eq!(text(&phone), "Saturday\nDo buy oat milk and eggs");
     }
