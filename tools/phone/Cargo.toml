@@ -1,0 +1,11 @@
+[package]
+name = "sprite-phone"
+description = "A stand-in phone for the terminal, built on the same core as the apps."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+sprite-core.workspace = true
+serde_json.workspace = true

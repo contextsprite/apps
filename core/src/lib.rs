@@ -1,0 +1,590 @@
+//! The shared core of the Sprite apps.
+//!
+//! Everything that is easy to get subtly wrong lives here once and is bound
+//! to Swift and Kotlin with UniFFI: pairing, the pinned and signed `/v1/`
+//! connection, and notes that are edited offline and merge with what the
+//! box, other devices and agents wrote.
+//!
+//! The apps keep three secrets (the device's signing key, the person's data
+//! key and the household key) in the platform's key store through
+//! [`SecretStore`]; everything else is in the app's own folder.
+
+mod client;
+mod lines;
+mod local;
+
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+
+use sprite_notes::{BlockKind, Edit, NewBlock, Note, Place};
+use sprite_proto::{
+    AgentCreated, BoxState, ClaimLink, ClaimRequest, ClaimResponse, Changes, DeviceKey, Info, NewAgent, NoteList, Status, SyncRequest,
+    SyncResponse, UnlockRequest, b64, new_id, random_bytes, sha256_hex, short_fingerprint, unb64,
+};
+
+use client::Client;
+use local::{Index, NoteEntry, Paired};
+
+uniffi::setup_scaffolding!();
+
+const SECRET_DEVICE: &str = "device_key";
+const SECRET_DATA: &str = "data_key";
+const SECRET_HOUSEHOLD: &str = "household_key";
+
+#[derive(Debug, thiserror::Error, uniffi::Error)]
+pub enum SpriteError {
+    /// The box could not be reached. Edits stay on the phone and sync later.
+    #[error("Sprite can't be reached right now: {message}")]
+    Offline { message: String },
+    /// The box restarted and holds no key until this device unlocks it.
+    #[error("Sprite is locked")]
+    Locked,
+    #[error("This phone isn't paired with a Sprite yet")]
+    NotPaired,
+    #[error("{message}")]
+    Refused { message: String },
+    #[error("{message}")]
+    Invalid { message: String },
+    #[error("Sprite's storage on this device failed: {message}")]
+    Storage { message: String },
+}
+
+impl SpriteError {
+    fn invalid(message: impl Into<String>) -> Self {
+        SpriteError::Invalid { message: message.into() }
+    }
+    fn storage(e: impl std::fmt::Display) -> Self {
+        SpriteError::Storage { message: e.to_string() }
+    }
+}
+
+impl From<sprite_notes::NoteError> for SpriteError {
+    fn from(e: sprite_notes::NoteError) -> Self {
+        SpriteError::Invalid { message: e.to_string() }
+    }
+}
+
+type Result<T> = std::result::Result<T, SpriteError>;
+
+/// Where the app keeps its three secrets: the Keychain on iOS, the Keystore
+/// on Android, a file for the terminal tool.
+#[uniffi::export(with_foreign)]
+pub trait SecretStore: Send + Sync {
+    fn get(&self, name: String) -> Option<Vec<u8>>;
+    fn set(&self, name: String, value: Vec<u8>);
+    fn remove(&self, name: String);
+}
+
+/// What a claim link or QR code says, to show before claiming.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ClaimPreview {
+    /// `host:port`; empty when the box didn't know its own address.
+    pub addr: String,
+    /// The start of the box key, for the person to compare with the log.
+    pub box_key: String,
+    pub code: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum LockState {
+    Locked,
+    Ready,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct BoxStatus {
+    pub state: LockState,
+    pub box_id: String,
+    pub version: String,
+    /// Empty while locked.
+    pub person_name: String,
+    pub role: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct NoteRow {
+    pub id: String,
+    /// `note`, `task` or `list_item`.
+    pub kind: String,
+    pub title: String,
+    /// Seconds since 1970, UTC.
+    pub updated_at: u64,
+    /// This device has edits the box hasn't confirmed yet.
+    pub unsynced: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct BlockRow {
+    pub id: String,
+    /// `paragraph`, `heading`, `list_item`, `task`, `quote` or `code`.
+    pub kind: String,
+    pub level: u8,
+    pub checked: bool,
+    pub text: String,
+}
+
+/// What a sync changed in an open note, so the editor redraws only that.
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct NoteChanges {
+    pub blocks: Vec<String>,
+    /// Blocks were added, removed or reordered.
+    pub structure: bool,
+    pub title: bool,
+}
+
+/// A caret position: a block and a UTF-16 offset inside it.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Caret {
+    pub block: String,
+    pub offset: u32,
+}
+
+/// What to give an agent on this person's computer.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct AgentSetup {
+    pub agent_id: String,
+    /// Shown once; the box keeps only its hash.
+    pub token: String,
+    /// The file for `sprite-mcp <file>`: address, certificate and token.
+    pub config_json: String,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct AccessRow {
+    pub at: u64,
+    pub agent: String,
+    pub tool: String,
+    pub detail: String,
+    pub ok: bool,
+}
+
+struct Inner {
+    paired: Option<Paired>,
+    client: Option<Client>,
+    index: Index,
+    /// Change feed position this device has caught up to.
+    seq: u64,
+}
+
+/// One paired Sprite box, as an app sees it.
+#[derive(uniffi::Object)]
+pub struct Sprite {
+    dir: PathBuf,
+    secrets: Arc<dyn SecretStore>,
+    inner: Mutex<Inner>,
+}
+
+#[uniffi::export]
+impl Sprite {
+    /// Open the app's state in `dir`, a folder only this app can read.
+    #[uniffi::constructor]
+    pub fn open(dir: String, secrets: Arc<dyn SecretStore>) -> Result<Arc<Self>> {
+        let dir = PathBuf::from(dir);
+        std::fs::create_dir_all(dir.join("notes")).map_err(SpriteError::storage)?;
+        let paired = local::load_paired(&dir)?;
+        let index = local::load_index(&dir)?;
+        let client = match &paired {
+            Some(p) => Some(connect(p, &secrets)?),
+            None => None,
+        };
+        let seq = index.seq;
+        Ok(Arc::new(Sprite { dir, secrets, inner: Mutex::new(Inner { paired, client, index, seq }) }))
+    }
+
+    pub fn is_paired(&self) -> bool {
+        self.lock().paired.is_some()
+    }
+
+    /// Read a claim link or scanned QR code without contacting anything.
+    pub fn read_claim_link(&self, link: String) -> Result<ClaimPreview> {
+        let link = ClaimLink::parse(&link).map_err(|_| SpriteError::invalid("That isn't a Sprite claim code"))?;
+        Ok(ClaimPreview { box_key: short_fingerprint(&link.fingerprint), addr: link.addr, code: link.code })
+    }
+
+    /// The box key of the Sprite at `addr`, for the person to compare with
+    /// the box's log when they type the address and code by hand.
+    pub fn box_key_at(&self, addr: String) -> Result<String> {
+        let (_, fingerprint) = client::fetch_info(&addr)?;
+        Ok(short_fingerprint(&fingerprint))
+    }
+
+    /// Claim a new box with a scanned link. `addr` overrides the link's
+    /// address when the link has none.
+    pub fn claim_with_link(&self, link: String, addr: Option<String>, person_name: String, device_name: String) -> Result<()> {
+        let link = ClaimLink::parse(&link).map_err(|_| SpriteError::invalid("That isn't a Sprite claim code"))?;
+        let addr = addr.filter(|a| !a.trim().is_empty()).unwrap_or_else(|| link.addr.clone());
+        if addr.trim().is_empty() {
+            return Err(SpriteError::invalid("Type the address of the computer Sprite runs on, such as 192.168.1.20:8443"));
+        }
+        self.claim(addr.trim(), Some(&link.fingerprint), &link.code, &person_name, &device_name)
+    }
+
+    /// Claim a new box by typing its address and the code from its log. The
+    /// app should show [`Sprite::box_key_at`] for the person to check first.
+    pub fn claim_with_code(&self, addr: String, code: String, person_name: String, device_name: String) -> Result<()> {
+        self.claim(addr.trim(), None, &code, &person_name, &device_name)
+    }
+
+    pub fn status(&self) -> Result<BoxStatus> {
+        let inner = self.lock();
+        let status: Status = client_of(&inner)?.get("/v1/status")?;
+        Ok(BoxStatus {
+            state: if status.state == BoxState::Ready { LockState::Ready } else { LockState::Locked },
+            box_id: status.box_id,
+            version: status.version,
+            person_name: status.person_name,
+            role: status.role,
+        })
+    }
+
+    /// Send this person's key back to a box that restarted.
+    pub fn unlock(&self) -> Result<()> {
+        let inner = self.lock();
+        let data_key = self.secrets.get(SECRET_DATA.into()).ok_or(SpriteError::NotPaired)?;
+        let household_key = self.secrets.get(SECRET_HOUSEHOLD.into());
+        let req = UnlockRequest { data_key: b64(&data_key), household_key: household_key.map(|k| b64(&k)) };
+        let _: serde_json::Value = client_of(&inner)?.post("/v1/unlock", &req)?;
+        Ok(())
+    }
+
+    /// "Lock now": the box forgets this person's key until a device unlocks it.
+    pub fn lock_now(&self) -> Result<()> {
+        let inner = self.lock();
+        let _: serde_json::Value = client_of(&inner)?.post("/v1/lock", &serde_json::json!({}))?;
+        Ok(())
+    }
+
+    /// The notes on this device, newest first. Works offline.
+    pub fn notes(&self) -> Vec<NoteRow> {
+        let inner = self.lock();
+        let mut rows: Vec<NoteRow> = inner.index.notes.iter().filter(|(_, e)| !e.archived).map(|(id, e)| row(id, e)).collect();
+        rows.sort_by(|a, b| b.updated_at.cmp(&a.updated_at).then(a.id.cmp(&b.id)));
+        rows
+    }
+
+    /// Write a quick note. It is saved on the device at once and reaches the
+    /// box on the next sync.
+    pub fn create_note(&self, text: String) -> Result<String> {
+        let mut inner = self.lock();
+        let device = inner.paired.as_ref().ok_or(SpriteError::NotPaired)?.device_id.clone();
+        let id = new_id("n");
+        let peer = u64::from_le_bytes(random_bytes());
+        let note = Note::new(peer, &format!("device:{device}"))?;
+        let edits: Vec<Edit> = text
+            .split('\n')
+            .map(|line| Edit::InsertBlock { place: Place::End, block: NewBlock { kind: BlockKind::Paragraph, level: 0, checked: false, text: line.to_string() } })
+            .collect();
+        note.apply(&edits)?;
+        let entry = NoteEntry { kind: "note".into(), title: note.display_title(), updated_at: now(), peer, box_vv: String::new(), unsynced: true, archived: false };
+        local::save_note(&self.dir, &id, &note)?;
+        inner.index.notes.insert(id.clone(), entry);
+        local::save_index(&self.dir, &inner.index)?;
+        Ok(id)
+    }
+
+    /// Open a note to read or edit. Works offline for any note this device
+    /// has a copy of.
+    pub fn open_note(self: Arc<Self>, id: String) -> Result<Arc<OpenNote>> {
+        let inner = self.lock();
+        let paired = inner.paired.as_ref().ok_or(SpriteError::NotPaired)?;
+        let entry = inner.index.notes.get(&id).ok_or_else(|| SpriteError::invalid("That note isn't on this device"))?;
+        let note = local::load_note(&self.dir, &id, entry.peer, &format!("device:{}", paired.device_id))?;
+        drop(inner);
+        Ok(Arc::new(OpenNote { id, sprite: self.clone(), note: Mutex::new(note) }))
+    }
+
+    /// Bring this device and the box up to date with each other: send every
+    /// unsynced note, fetch every note the box changed. Returns the ids of
+    /// notes that changed on this device.
+    pub fn sync(&self) -> Result<Vec<String>> {
+        let mut inner = self.lock();
+        let list: NoteList = client_of(&inner)?.get("/v1/notes")?;
+        let mut changed = Vec::new();
+        let on_box: std::collections::HashMap<&str, &sprite_proto::NoteSummary> = list.notes.iter().map(|n| (n.id.as_str(), n)).collect();
+
+        let mine: Vec<String> = inner.index.notes.keys().cloned().collect();
+        for id in mine {
+            let entry = inner.index.notes[&id].clone();
+            let differs = on_box.get(id.as_str()).map(|n| n.vv != entry.box_vv).unwrap_or(true);
+            if entry.unsynced || differs {
+                if self.sync_one(&mut inner, &id, None)? {
+                    changed.push(id);
+                }
+            }
+        }
+        for summary in &list.notes {
+            if !inner.index.notes.contains_key(&summary.id) {
+                self.sync_one(&mut inner, &summary.id, Some(&summary.kind))?;
+                changed.push(summary.id.clone());
+            }
+        }
+        inner.seq = inner.seq.max(list.seq);
+        inner.index.seq = inner.seq;
+        local::save_index(&self.dir, &inner.index)?;
+        Ok(changed)
+    }
+
+    /// Wait up to `seconds` for the box to announce a change, then sync.
+    /// Call this in a loop while the app is open, off the main thread.
+    pub fn wait_for_changes(&self, seconds: u32) -> Result<Vec<String>> {
+        // Don't hold the lock while waiting on the network.
+        let (client, since) = {
+            let inner = self.lock();
+            (client_of(&inner)?.clone(), inner.seq)
+        };
+        let feed: Changes = client.get_slow(&format!("/v1/changes?since={since}&wait={}", seconds.min(55)), seconds as u64 + 10)?;
+        if feed.changes.is_empty() {
+            return Ok(Vec::new());
+        }
+        let changed = self.sync()?;
+        let mut inner = self.lock();
+        inner.seq = inner.seq.max(feed.seq);
+        Ok(changed)
+    }
+
+    /// Let an agent on this person's computer use this Sprite.
+    pub fn add_agent(&self, name: String) -> Result<AgentSetup> {
+        let inner = self.lock();
+        let paired = inner.paired.as_ref().ok_or(SpriteError::NotPaired)?;
+        let created: AgentCreated = client_of(&inner)?.post("/v1/agents", &NewAgent { name, grants: Vec::new() })?;
+        let config = serde_json::json!({ "addr": paired.addr, "cert_pem": paired.cert_pem, "token": created.token });
+        Ok(AgentSetup { agent_id: created.agent_id, token: created.token, config_json: serde_json::to_string_pretty(&config).unwrap_or_default() })
+    }
+
+    /// Which agent read or changed what, newest first.
+    pub fn access_log(&self, limit: u32) -> Result<Vec<AccessRow>> {
+        let inner = self.lock();
+        let log: Vec<sprite_proto::AccessEntry> = client_of(&inner)?.get(&format!("/v1/access_log?limit={limit}"))?;
+        Ok(log.into_iter().map(|e| AccessRow { at: e.at, agent: e.agent, tool: e.tool, detail: e.detail, ok: e.ok }).collect())
+    }
+
+    /// Forget the box on this device: pairing, keys and local copies.
+    pub fn forget(&self) -> Result<()> {
+        let mut inner = self.lock();
+        for name in [SECRET_DEVICE, SECRET_DATA, SECRET_HOUSEHOLD] {
+            self.secrets.remove(name.into());
+        }
+        local::wipe(&self.dir)?;
+        *inner = Inner { paired: None, client: None, index: Index::default(), seq: 0 };
+        Ok(())
+    }
+}
+
+impl Sprite {
+    fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
+        self.inner.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn claim(&self, addr: &str, fingerprint: Option<&str>, code: &str, person_name: &str, device_name: &str) -> Result<()> {
+        let mut inner = self.lock();
+        if inner.paired.is_some() {
+            return Err(SpriteError::invalid("This phone is already paired with a Sprite"));
+        }
+        let (info, seen): (Info, String) = client::fetch_info(addr)?;
+        if let Some(expected) = fingerprint {
+            if !expected.eq_ignore_ascii_case(&seen) {
+                return Err(SpriteError::Refused { message: "The computer at that address is not the Sprite this code came from".into() });
+            }
+        }
+        if info.claimed {
+            return Err(SpriteError::Refused { message: "This Sprite is already claimed".into() });
+        }
+        let key = DeviceKey::generate();
+        let pinned = Client::pinned(addr, &info.cert_pem, String::new(), DeviceKey::from_secret(&key.secret()).expect("32 bytes"))?;
+        let req = ClaimRequest { code: code.trim().to_string(), person_name: person_name.trim().to_string(), device_name: device_name.trim().to_string(), device_key: key.public_b64() };
+        let done: ClaimResponse = pinned.post_unsigned("/v1/claim", &req)?;
+
+        let unb = |s: &str| unb64(s).map_err(|_| SpriteError::Refused { message: "The box sent a key this app can't read".into() });
+        self.secrets.set(SECRET_DEVICE.into(), key.secret().to_vec());
+        self.secrets.set(SECRET_DATA.into(), unb(&done.data_key)?);
+        self.secrets.set(SECRET_HOUSEHOLD.into(), unb(&done.household_key)?);
+        let paired = Paired { addr: addr.to_string(), cert_pem: info.cert_pem, fingerprint: seen, box_id: done.box_id, device_id: done.device_id, person_id: done.person_id };
+        local::save_paired(&self.dir, &paired)?;
+        inner.client = Some(connect(&paired, &self.secrets)?);
+        inner.paired = Some(paired);
+        Ok(())
+    }
+
+    /// Exchange updates for one note. Returns whether the local copy changed.
+    fn sync_one(&self, inner: &mut Inner, id: &str, new_kind: Option<&str>) -> Result<bool> {
+        let paired = inner.paired.as_ref().ok_or(SpriteError::NotPaired)?;
+        let author = format!("device:{}", paired.device_id);
+        let (note, mut entry) = match inner.index.notes.get(id) {
+            Some(entry) => (local::load_note(&self.dir, id, entry.peer, &author)?, entry.clone()),
+            None => {
+                let peer = u64::from_le_bytes(random_bytes());
+                let entry = NoteEntry { kind: new_kind.unwrap_or("note").to_string(), title: String::new(), updated_at: 0, peer, box_vv: String::new(), unsynced: false, archived: false };
+                (Note::new(peer, &author)?, entry)
+            }
+        };
+        let box_vv = unb64(&entry.box_vv).unwrap_or_default();
+        let req = SyncRequest { kind: entry.kind.clone(), have: b64(&note.version_vector()), updates: b64(&note.updates_since(&box_vv)?) };
+        let resp: SyncResponse = client_of(inner)?.post(&format!("/v1/notes/{id}/sync"), &req)?;
+        let changed = !note.merge(&unb64(&resp.updates).unwrap_or_default())?.is_empty();
+        entry.box_vv = resp.vv;
+        entry.unsynced = false;
+        entry.kind = resp.summary.kind;
+        entry.archived = resp.summary.archived;
+        entry.updated_at = resp.summary.updated_at;
+        entry.title = note.display_title();
+        local::save_note(&self.dir, id, &note)?;
+        inner.index.notes.insert(id.to_string(), entry);
+        Ok(changed)
+    }
+}
+
+/// A note open in an editor. Edits are saved on the device as they are made.
+#[derive(uniffi::Object)]
+pub struct OpenNote {
+    id: String,
+    sprite: Arc<Sprite>,
+    note: Mutex<Note>,
+}
+
+#[uniffi::export]
+impl OpenNote {
+    pub fn id(&self) -> String {
+        self.id.clone()
+    }
+
+    pub fn title(&self) -> String {
+        self.doc().display_title()
+    }
+
+    pub fn blocks(&self) -> Vec<BlockRow> {
+        self.doc().blocks().into_iter().map(|b| BlockRow { id: b.id, kind: b.kind.as_str().to_string(), level: b.level, checked: b.checked, text: b.text }).collect()
+    }
+
+    pub fn markdown(&self) -> String {
+        self.doc().to_markdown()
+    }
+
+    /// Who has written in this note, such as `device:…` and `agent:claude`.
+    pub fn writers(&self) -> Vec<String> {
+        let mut names: Vec<String> = self.doc().authors().into_iter().map(|(_, n)| n).collect();
+        names.sort();
+        names.dedup();
+        names
+    }
+
+    /// Typed text: insert at a UTF-16 offset, as the text views report it.
+    pub fn insert_text(&self, block: String, offset: u32, text: String) -> Result<()> {
+        self.edit(&[Edit::InsertText { block, offset: offset as usize, text }]).map(|_| ())
+    }
+
+    pub fn delete_text(&self, block: String, offset: u32, len: u32) -> Result<()> {
+        self.edit(&[Edit::DeleteText { block, offset: offset as usize, len: len as usize }]).map(|_| ())
+    }
+
+    /// Replace a block's text with what the text view now shows. Only the
+    /// difference is recorded, so it merges like typed edits.
+    pub fn set_text(&self, block: String, text: String) -> Result<()> {
+        self.edit(&[Edit::SetText { block, text }]).map(|_| ())
+    }
+
+    /// Add a block after `after`, or at the end when `after` is nil.
+    /// Returns the new block's id.
+    pub fn add_block(&self, after: Option<String>, kind: String, text: String) -> Result<String> {
+        let kind = BlockKind::parse(&kind).ok_or_else(|| SpriteError::invalid("Unknown kind of block"))?;
+        let place = after.map(Place::After).unwrap_or(Place::End);
+        let mut ids = self.edit(&[Edit::InsertBlock { place, block: NewBlock { kind, level: 0, checked: false, text } }])?;
+        Ok(ids.remove(0))
+    }
+
+    /// For a plain text view that shows one block per line: record the
+    /// difference between `base` (the rows it showed before the keystroke)
+    /// and `lines` (its text now, split at newlines) as small edits. Safe
+    /// when the view is a moment behind the note. Returns the rows the view
+    /// now shows; pass them as `base` next time.
+    pub fn apply_lines(&self, base: Vec<BlockRow>, lines: Vec<String>) -> Result<Vec<BlockRow>> {
+        let mut inner = self.sprite.lock();
+        let note = self.doc();
+        let shown = lines::apply_lines(&note, &base, &lines)?;
+        self.saved(&mut inner, &note)?;
+        Ok(shown)
+    }
+
+    pub fn delete_block(&self, block: String) -> Result<()> {
+        self.edit(&[Edit::DeleteBlock { block }]).map(|_| ())
+    }
+
+    pub fn set_checked(&self, block: String, checked: bool) -> Result<()> {
+        self.edit(&[Edit::SetChecked { block, checked }]).map(|_| ())
+    }
+
+    /// Remember where the caret is before a sync, as bytes to hand back to
+    /// [`OpenNote::resolve`] afterwards.
+    pub fn anchor(&self, block: String, offset: u32) -> Result<Vec<u8>> {
+        Ok(self.doc().anchor(&block, offset as usize)?.0)
+    }
+
+    /// Where a remembered caret is now; nil when its block was deleted.
+    pub fn resolve(&self, anchor: Vec<u8>) -> Option<Caret> {
+        self.doc().resolve(&sprite_notes::Anchor(anchor)).map(|(block, offset)| Caret { block, offset: offset as u32 })
+    }
+
+    /// Send this note's edits to the box and merge what others wrote.
+    /// When the box can't be reached the edits stay on the device.
+    pub fn sync(&self) -> Result<NoteChanges> {
+        let mut inner = self.sprite.lock();
+        let note = self.doc();
+        let entry = inner.index.notes.get(&self.id).cloned().ok_or_else(|| SpriteError::invalid("That note isn't on this device"))?;
+        let box_vv = unb64(&entry.box_vv).unwrap_or_default();
+        let req = SyncRequest { kind: entry.kind.clone(), have: b64(&note.version_vector()), updates: b64(&note.updates_since(&box_vv)?) };
+        let resp: SyncResponse = client_of(&inner)?.post(&format!("/v1/notes/{}/sync", self.id), &req)?;
+        let changed = note.merge(&unb64(&resp.updates).unwrap_or_default())?;
+        local::save_note(&self.sprite.dir, &self.id, &note)?;
+        let entry = inner.index.notes.get_mut(&self.id).expect("checked above");
+        entry.box_vv = resp.vv;
+        entry.unsynced = false;
+        entry.updated_at = resp.summary.updated_at;
+        entry.title = note.display_title();
+        local::save_index(&self.sprite.dir, &inner.index)?;
+        Ok(NoteChanges { blocks: changed.blocks, structure: changed.structure, title: changed.title })
+    }
+}
+
+impl OpenNote {
+    fn doc(&self) -> std::sync::MutexGuard<'_, Note> {
+        self.note.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Apply edits, save the note on the device and mark it unsynced.
+    fn edit(&self, edits: &[Edit]) -> Result<Vec<String>> {
+        let mut inner = self.sprite.lock();
+        let note = self.doc();
+        let created = note.apply(edits)?;
+        self.saved(&mut inner, &note)?;
+        Ok(created)
+    }
+
+    /// Save the note on the device and mark it unsynced.
+    fn saved(&self, inner: &mut Inner, note: &Note) -> Result<()> {
+        local::save_note(&self.sprite.dir, &self.id, note)?;
+        if let Some(entry) = inner.index.notes.get_mut(&self.id) {
+            entry.unsynced = true;
+            entry.updated_at = now();
+            entry.title = note.display_title();
+        }
+        local::save_index(&self.sprite.dir, &inner.index)
+    }
+}
+
+fn row(id: &str, e: &NoteEntry) -> NoteRow {
+    NoteRow { id: id.to_string(), kind: e.kind.clone(), title: e.title.clone(), updated_at: e.updated_at, unsynced: e.unsynced }
+}
+
+fn client_of(inner: &Inner) -> Result<&Client> {
+    inner.client.as_ref().ok_or(SpriteError::NotPaired)
+}
+
+fn connect(paired: &Paired, secrets: &Arc<dyn SecretStore>) -> Result<Client> {
+    let secret = secrets.get(SECRET_DEVICE.into()).ok_or(SpriteError::NotPaired)?;
+    let key = DeviceKey::from_secret(&secret).map_err(|_| SpriteError::storage("the device key is damaged"))?;
+    debug_assert_eq!(sha256_hex(&client::pem_to_der(&paired.cert_pem).unwrap_or_default()), paired.fingerprint);
+    Client::pinned(&paired.addr, &paired.cert_pem, paired.device_id.clone(), key)
+}
+
+fn now() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}

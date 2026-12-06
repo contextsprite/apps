@@ -1,0 +1,40 @@
+# sprite-apps
+
+The Sprite phone apps: one shared Rust core, bound with UniFFI, under a
+SwiftUI shell (iOS) and a Compose shell (Android, from Jan 19).
+
+Check this repo out next to `sprite-hub`; the core uses the hub's note
+engine (`sprite-notes`) and API types (`sprite-proto`) by path, so the box
+and the phones run the same merge code.
+
+| Path | What it is |
+|---|---|
+| `core/` | `sprite-core`: pairing, the pinned and signed `/v1/` client, notes kept on the device, sync, carets that survive a merge. |
+| `tools/phone/` | `sprite-phone`: a stand-in phone for the terminal on the same core. |
+| `tools/uniffi-bindgen/` | Generates the Swift and Kotlin bindings. |
+| `ios/` | The SwiftUI shell: pairing, notes list, and the text-view prototype from spike S1. Project generated with XcodeGen. |
+| `android/core/` | Gradle library that packages the core and its Kotlin bindings as an AAR. |
+
+## On Linux
+
+```sh
+cargo test --workspace        # the real core against a real box, end to end
+scripts/gen-bindings.sh       # Swift and Kotlin bindings into bindings/
+cargo run -p sprite-phone -- help
+```
+
+## On a Mac
+
+```sh
+rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+scripts/build-ios.sh
+cd ios && xcodegen && open Sprite.xcodeproj
+```
+
+## Android
+
+```sh
+rustup target add aarch64-linux-android x86_64-linux-android
+cargo install cargo-ndk
+scripts/build-android.sh      # android/core/build/outputs/aar/
+```

@@ -1,0 +1,11 @@
+/target
+/bindings
+/ios/build
+/ios/*.xcodeproj
+/ios/Sprite/Info.plist
+/android/.gradle
+/android/build
+/android/core/build
+/android/core/src/main/jniLibs
+/android/core/src/main/java/uniffi
+.DS_Store

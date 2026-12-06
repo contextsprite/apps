@@ -1,0 +1,27 @@
+[package]
+name = "sprite-core"
+description = "The shared core of the Sprite apps: pairing, the /v1/ client, and notes that merge. Bound to Swift and Kotlin with UniFFI."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["lib", "staticlib", "cdylib"]
+name = "sprite_core"
+
+[dependencies]
+sprite-notes.workspace = true
+sprite-proto.workspace = true
+uniffi.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "blocking", "json"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+
+[dev-dependencies]
+sprited = { path = "../../sprite-hub/crates/sprited" }
+sprite-testkit = { path = "../../sprite-hub/crates/sprite-testkit" }
+tokio = { version = "1", features = ["rt-multi-thread"] }
+tempfile = "3"
