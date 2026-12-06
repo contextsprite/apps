@@ -30,7 +30,7 @@ jobs:
         working-directory: sprite-apps
 
   ios:
-    name: XCFramework + iOS app
+    name: XCFramework + app (iPhone, iPad, Mac)
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
@@ -38,7 +38,7 @@ jobs:
       - uses: actions/checkout@v4
         with: { repository: theothermutahhir/sprite-hub, ssh-key: "${{ secrets.HUB_DEPLOY_KEY }}", path: sprite-hub }
       - uses: dtolnay/rust-toolchain@stable
-        with: { targets: "aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios" }
+        with: { targets: "aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios,aarch64-apple-ios-macabi,x86_64-apple-ios-macabi" }
       - uses: Swatinem/rust-cache@v2
         with: { workspaces: sprite-apps }
       - run: scripts/build-ios.sh
@@ -46,6 +46,8 @@ jobs:
       - run: brew install xcodegen && xcodegen
         working-directory: sprite-apps/ios
       - run: xcodebuild -project Sprite.xcodeproj -scheme Sprite -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+        working-directory: sprite-apps/ios
+      - run: xcodebuild -project Sprite.xcodeproj -scheme Sprite -destination 'generic/platform=macOS,variant=Mac Catalyst' CODE_SIGNING_ALLOWED=NO build
         working-directory: sprite-apps/ios
       - uses: actions/upload-artifact@v4
         with: { name: SpriteCore.xcframework, path: sprite-apps/ios/build/SpriteCore.xcframework }

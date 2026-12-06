@@ -10,6 +10,11 @@ settings:
   base:
     SWIFT_VERSION: "5.10"
     MARKETING_VERSION: "0.1.0"
+    # One app for iPhone, iPad and Mac (Mac Catalyst, so the editor is shared).
+    TARGETED_DEVICE_FAMILY: "1,2"
+    SUPPORTS_MACCATALYST: YES
+    SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+    DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO
     CURRENT_PROJECT_VERSION: "1"
 targets:
   Sprite:
@@ -24,11 +29,19 @@ targets:
         embed: false
       - sdk: Security.framework
       - sdk: SystemConfiguration.framework
+    entitlements:
+      path: Sprite/Sprite.entitlements
+      properties:
+        # Used on the Mac; iOS ignores them.
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
     info:
       path: Sprite/Info.plist
       properties:
         CFBundleDisplayName: Sprite
         UILaunchScreen: {}
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        LSApplicationCategoryType: public.app-category.productivity
         NSCameraUsageDescription: Sprite uses the camera to scan the code your Sprite box shows when you set it up.
         NSLocalNetworkUsageDescription: Sprite talks to your Sprite box on your home network.
         CFBundleURLTypes:
