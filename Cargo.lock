@@ -2941,6 +2941,7 @@ dependencies = [
 [[package]]
 name = "sprite-notes"
 version = "0.1.0"
+source = "git+https://github.com/contextsprite/hub#41a022f85c0b8ee2440762775b02e3bb20377bfe"
 dependencies = [
  "loro",
  "serde",
@@ -2959,6 +2960,7 @@ dependencies = [
 [[package]]
 name = "sprite-proto"
 version = "0.1.0"
+source = "git+https://github.com/contextsprite/hub#41a022f85c0b8ee2440762775b02e3bb20377bfe"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek",
@@ -2973,6 +2975,7 @@ dependencies = [
 [[package]]
 name = "sprite-testkit"
 version = "0.1.0"
+source = "git+https://github.com/contextsprite/hub#41a022f85c0b8ee2440762775b02e3bb20377bfe"
 dependencies = [
  "libc",
  "reqwest",
@@ -2989,6 +2992,7 @@ dependencies = [
 [[package]]
 name = "sprited"
 version = "0.1.0"
+source = "git+https://github.com/contextsprite/hub#41a022f85c0b8ee2440762775b02e3bb20377bfe"
 dependencies = [
  "anyhow",
  "axum",

@@ -8,68 +8,55 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-# The note engine and API types live in sprite-hub and are used by path, so
-# every job checks both repos out side by side. sprite-hub is private:
-# HUB_DEPLOY_KEY is a read-only deploy key for it, stored as a secret here.
 jobs:
+  leak-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/leak-check.sh
+
   core:
     name: core (linux)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with: { path: sprite-apps }
-      - uses: actions/checkout@v4
-        with: { repository: theothermutahhir/sprite-hub, ssh-key: "${{ secrets.HUB_DEPLOY_KEY }}", path: sprite-hub }
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-        with: { workspaces: sprite-apps }
       # Runs the real core against a real box: claim, note, agent edit, merge, restart.
       - run: cargo test --workspace --locked
-        working-directory: sprite-apps
       - run: scripts/gen-bindings.sh
-        working-directory: sprite-apps
 
   ios:
     name: XCFramework + app (iPhone, iPad, Mac)
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
-        with: { path: sprite-apps }
-      - uses: actions/checkout@v4
-        with: { repository: theothermutahhir/sprite-hub, ssh-key: "${{ secrets.HUB_DEPLOY_KEY }}", path: sprite-hub }
       - uses: dtolnay/rust-toolchain@stable
         with: { targets: "aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios,aarch64-apple-ios-macabi,x86_64-apple-ios-macabi" }
       - uses: Swatinem/rust-cache@v2
-        with: { workspaces: sprite-apps }
       - run: scripts/build-ios.sh
-        working-directory: sprite-apps
       - run: brew install xcodegen && xcodegen
-        working-directory: sprite-apps/ios
+        working-directory: ios
       - run: xcodebuild -project Sprite.xcodeproj -scheme Sprite -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
-        working-directory: sprite-apps/ios
+        working-directory: ios
       - run: xcodebuild -project Sprite.xcodeproj -scheme Sprite -destination 'generic/platform=macOS,variant=Mac Catalyst' CODE_SIGNING_ALLOWED=NO build
-        working-directory: sprite-apps/ios
+        working-directory: ios
       - uses: actions/upload-artifact@v4
-        with: { name: SpriteCore.xcframework, path: sprite-apps/ios/build/SpriteCore.xcframework }
+        with: { name: SpriteCore.xcframework, path: ios/build/SpriteCore.xcframework }
 
   android:
     name: AAR
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with: { path: sprite-apps }
-      - uses: actions/checkout@v4
-        with: { repository: theothermutahhir/sprite-hub, ssh-key: "${{ secrets.HUB_DEPLOY_KEY }}", path: sprite-hub }
       - uses: dtolnay/rust-toolchain@stable
         with: { targets: "aarch64-linux-android,x86_64-linux-android" }
       - uses: Swatinem/rust-cache@v2
-        with: { workspaces: sprite-apps }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "17" }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.11.1" }
       - run: cargo install cargo-ndk --locked
       - run: scripts/build-android.sh
-        working-directory: sprite-apps
       - uses: actions/upload-artifact@v4
-        with: { name: sprite-core-aar, path: sprite-apps/android/core/build/outputs/aar/*.aar }
+        with: { name: sprite-core-aar, path: android/core/build/outputs/aar/*.aar }

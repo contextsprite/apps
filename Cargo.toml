@@ -8,11 +8,14 @@ edition = "2024"
 license = "UNLICENSED"
 publish = false
 
-# The note engine and the device API live in sprite-hub, so the box and the
-# phones run the same merge code. Check both repos out side by side.
 [workspace.dependencies]
-sprite-notes = { path = "../sprite-hub/crates/sprite-notes" }
-sprite-proto = { path = "../sprite-hub/crates/sprite-proto" }
+# The note engine and the device API live in the hub repo, so the box and the
+# phones run the same merge code. Cargo.lock pins the hub commit; move it
+# with `cargo update -p sprite-notes`. To work on both at once, see README.
+sprite-notes = { git = "https://github.com/contextsprite/hub" }
+sprite-proto = { git = "https://github.com/contextsprite/hub" }
+sprited = { git = "https://github.com/contextsprite/hub" }
+sprite-testkit = { git = "https://github.com/contextsprite/hub" }
 sprite-core = { path = "core" }
 uniffi = "0.33"
 serde = { version = "1", features = ["derive"] }

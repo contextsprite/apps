@@ -21,7 +21,7 @@ reqwest = { version = "0.13", default-features = false, features = ["rustls-no-p
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 
 [dev-dependencies]
-sprited = { path = "../../sprite-hub/crates/sprited" }
-sprite-testkit = { path = "../../sprite-hub/crates/sprite-testkit" }
+sprited.workspace = true
+sprite-testkit.workspace = true
 tokio = { version = "1", features = ["rt-multi-thread"] }
 tempfile = "3"

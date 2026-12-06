@@ -3,9 +3,20 @@
 The ContextSprite ("Sprite" for short) apps: one shared Rust core, bound with UniFFI, under a
 SwiftUI shell (iOS) and a Compose shell (Android, from Jan 19).
 
-Check this repo out next to `sprite-hub`; the core uses the hub's note
-engine (`sprite-notes`) and API types (`sprite-proto`) by path, so the box
-and the phones run the same merge code.
+The core uses the hub's note engine (`sprite-notes`) and API types
+(`sprite-proto`) straight from [contextsprite/hub](https://github.com/contextsprite/hub),
+so the box and the phones run the same merge code.
+
+To change the hub and the apps together, check `hub` out beside this repo
+and add an untracked `.cargo/config.toml`:
+
+```toml
+[patch."https://github.com/contextsprite/hub"]
+sprite-notes = { path = "../hub/crates/sprite-notes" }
+sprite-proto = { path = "../hub/crates/sprite-proto" }
+sprited = { path = "../hub/crates/sprited" }
+sprite-testkit = { path = "../hub/crates/sprite-testkit" }
+```
 
 | Path | What it is |
 |---|---|

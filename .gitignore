@@ -10,3 +10,4 @@
 /android/core/src/main/java/uniffi
 .DS_Store
 /ios/Sprite/Sprite.entitlements
+/.cargo/config.toml
