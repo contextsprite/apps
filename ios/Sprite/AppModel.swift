@@ -20,6 +20,11 @@ final class AppModel: ObservableObject {
     /// Set by that link too: go straight to the screen where requests appear.
     @Published var approving = false
     @Published var showBox = false
+    @Published var showSources = false
+    @Published var showApprovals = false
+    /// What assistants asked to do, waiting ones first.
+    @Published var approvals: [ApprovalRow] = []
+    var waitingApprovals: Int { approvals.filter { $0.state == "waiting" }.count }
     /// The person chose to let this phone unlock the box after a restart.
     @Published var backgroundUnlock = UserDefaults.standard.bool(forKey: "backgroundUnlock") {
         didSet { UserDefaults.standard.set(backgroundUnlock, forKey: "backgroundUnlock") }
@@ -161,6 +166,7 @@ final class AppModel: ObservableObject {
             offline = false
             locked = false
             await keepLease()
+            await loadApprovals()
         } catch SpriteError.Locked {
             locked = true
         } catch SpriteError.Offline {
@@ -193,11 +199,19 @@ final class AppModel: ObservableObject {
                             NotificationCenter.default.post(name: .spriteNotesChanged, object: changed)
                         }
                     }
+                    // The box also stirs when an assistant asks for something.
+                    if let asks = try? sprite.approvals() {
+                        await MainActor.run { self?.approvals = asks }
+                    }
                 } catch {
                     try? await Task.sleep(for: .seconds(5))
                 }
             }
         }
+    }
+
+    func loadApprovals() async {
+        if let asks = try? await core({ try $0.approvals() }) { approvals = asks }
     }
 
     func show(_ error: Error) {

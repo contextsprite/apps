@@ -9,6 +9,7 @@ struct AssistantsView: View {
     @State private var problem: String?
     @State private var connecting = false
     @State private var leaving: AssistantRow?
+    @State private var hasMail = false
 
     private var active: [AssistantRow] { assistants.filter { !$0.revoked } }
 
@@ -43,7 +44,19 @@ struct AssistantsView: View {
                             .swipeActions {
                                 Button("Disconnect", role: .destructive) { leaving = assistant }
                             }
+                            if hasMail {
+                                Picker("Mail", selection: Binding(get: { assistant.mail }, set: { share(assistant, $0) })) {
+                                    Text("Sees no mail").tag("none")
+                                    Text("Reads mail").tag("read")
+                                    Text("Reads mail, drafts for you to send").tag("send")
+                                }
+                            }
                         }
+                    }
+                }
+                if hasMail && !active.isEmpty {
+                    Section {} footer: {
+                        Text("An assistant that reads mail sends what it reads to its maker's servers, like everything else you show it. One that drafts still can't send: each message waits for your OK in this app.")
                     }
                 }
                 Section {
@@ -74,9 +87,17 @@ struct AssistantsView: View {
     private func load() async {
         do {
             assistants = try await model.core { try $0.assistants() }
+            hasMail = ((try? await model.core { try $0.sources() }) ?? []).contains { $0.connector == "mail" }
             problem = nil
         } catch { problem = model.text(error) }
         loaded = true
+    }
+
+    private func share(_ assistant: AssistantRow, _ mail: String) {
+        Task {
+            do { try await model.core { try $0.setAssistantMail(agentId: assistant.agentId, mail: mail) } } catch { problem = model.text(error) }
+            await load()
+        }
     }
 
     private func disconnect(_ assistant: AssistantRow) {

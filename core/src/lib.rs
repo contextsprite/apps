@@ -16,6 +16,7 @@ mod local;
 
 pub use lease::{LeaseOutcome, answer_lease};
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
@@ -188,8 +189,109 @@ pub struct AssistantRow {
     pub agent_id: String,
     pub name: String,
     pub can_write: bool,
+    /// What it may do with mail: `none`, `read`, or `send` (read, and ask
+    /// to send; each message still waits for approval).
+    pub mail: String,
     pub created_at: u64,
     pub revoked: bool,
+}
+
+/// One thing a connector asks for when it is connected.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct SettingRow {
+    pub name: String,
+    pub label: String,
+    pub secret: bool,
+    /// Empty when the person must fill it in.
+    pub default_value: String,
+    pub required: bool,
+}
+
+/// A kind of source this box can connect.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ConnectorRow {
+    pub id: String,
+    pub name: String,
+    pub about: String,
+    pub settings: Vec<SettingRow>,
+}
+
+/// A connected source and how it is doing.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct SourceRow {
+    pub id: String,
+    pub connector: String,
+    pub name: String,
+    /// `paused`, `working`, `starting` or `trouble`.
+    pub state: String,
+    pub paused: bool,
+    /// Seconds since 1970; 0 for never.
+    pub last_ok: u64,
+    pub error: String,
+    pub items: u64,
+    /// Its newest log lines, newest first. Only filled in by `source`.
+    pub log: Vec<String>,
+}
+
+/// Something an assistant asked to do that waits for the person's answer.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ApprovalRow {
+    pub id: String,
+    pub source_name: String,
+    pub action: String,
+    pub about: String,
+    pub asked_by: String,
+    pub asked_at: u64,
+    /// `waiting`, `approved`, `done`, `failed` or `declined`.
+    pub state: String,
+    pub result: String,
+    /// For a message to send: who it goes to, its subject and its text.
+    pub to: Vec<String>,
+    pub cc: Vec<String>,
+    pub subject: String,
+    pub body: String,
+    /// The action's whole input as JSON, for actions the app has no screen for.
+    pub input_json: String,
+}
+
+fn source_row(s: sprite_proto::SourceInfo) -> SourceRow {
+    SourceRow {
+        id: s.id,
+        connector: s.connector,
+        name: s.name,
+        state: s.state,
+        paused: s.paused,
+        last_ok: s.last_ok,
+        error: s.error,
+        items: s.items,
+        log: s.log.into_iter().map(|l| l.text).collect(),
+    }
+}
+
+fn approval_row(a: sprite_proto::ApprovalInfo) -> ApprovalRow {
+    let list = |key: &str| {
+        a.input
+            .get(key)
+            .and_then(|v| v.as_array())
+            .map(|l| l.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
+            .unwrap_or_default()
+    };
+    let text = |key: &str| a.input.get(key).and_then(|v| v.as_str()).unwrap_or("").to_string();
+    ApprovalRow {
+        to: list("to"),
+        cc: list("cc"),
+        subject: text("subject"),
+        body: text("body"),
+        input_json: serde_json::to_string_pretty(&a.input).unwrap_or_default(),
+        id: a.id,
+        source_name: a.source_name,
+        action: a.action,
+        about: a.about,
+        asked_by: a.asked_by,
+        asked_at: a.asked_at,
+        state: a.state,
+        result: a.result,
+    }
 }
 
 /// What the app shows about updating the box.
@@ -576,13 +678,134 @@ impl Sprite {
         Ok(agents
             .into_iter()
             .map(|a| AssistantRow {
-                can_write: a.grants.iter().any(|g| g.access == "write"),
+                can_write: a.grants.iter().any(|g| g.kind != "email" && g.access == "write"),
+                mail: match a.grants.iter().find(|g| g.kind == "email").map(|g| g.access.as_str()) {
+                    Some("write") => "send".into(),
+                    Some(_) => "read".into(),
+                    None => "none".into(),
+                },
                 agent_id: a.agent_id,
                 name: a.name,
                 created_at: a.created_at,
                 revoked: a.revoked,
             })
             .collect())
+    }
+
+    /// Change what an assistant may do with mail: `none`, `read` or `send`.
+    /// Its other access stays as it is.
+    pub fn set_assistant_mail(&self, agent_id: String, mail: String) -> Result<()> {
+        let inner = self.lock();
+        let client = client_of(&inner)?;
+        let agents: Vec<sprite_proto::AgentInfo> = client.get("/v1/agents")?;
+        let agent = agents.into_iter().find(|a| a.agent_id == agent_id).ok_or(SpriteError::Invalid {
+            reason: "no such assistant".into(),
+        })?;
+        let mut grants: Vec<sprite_proto::Grant> = agent.grants.into_iter().filter(|g| g.kind != "email").collect();
+        match mail.as_str() {
+            "read" => grants.push(sprite_proto::Grant {
+                kind: "email".into(),
+                access: "read".into(),
+            }),
+            "send" => grants.push(sprite_proto::Grant {
+                kind: "email".into(),
+                access: "write".into(),
+            }),
+            _ => {}
+        }
+        let _: serde_json::Value = client.put(&format!("/v1/agents/{agent_id}"), &sprite_proto::GrantsChange { grants })?;
+        Ok(())
+    }
+
+    // ---- sources ----
+
+    /// The kinds of source this box can connect.
+    pub fn connectors(&self) -> Result<Vec<ConnectorRow>> {
+        let inner = self.lock();
+        let list: Vec<sprite_proto::ConnectorInfo> = client_of(&inner)?.get("/v1/connectors")?;
+        Ok(list
+            .into_iter()
+            .map(|c| ConnectorRow {
+                id: c.id,
+                name: c.name,
+                about: c.about,
+                settings: c
+                    .settings
+                    .into_iter()
+                    .map(|f| SettingRow {
+                        required: f.default.is_none(),
+                        default_value: f.default.unwrap_or_default(),
+                        name: f.name,
+                        label: f.label,
+                        secret: f.secret,
+                    })
+                    .collect(),
+            })
+            .collect())
+    }
+
+    pub fn sources(&self) -> Result<Vec<SourceRow>> {
+        let inner = self.lock();
+        let list: Vec<sprite_proto::SourceInfo> = client_of(&inner)?.get("/v1/sources")?;
+        Ok(list.into_iter().map(source_row).collect())
+    }
+
+    /// One source, with its newest log lines.
+    pub fn source(&self, id: String) -> Result<SourceRow> {
+        let inner = self.lock();
+        Ok(source_row(client_of(&inner)?.get(&format!("/v1/sources/{id}"))?))
+    }
+
+    /// Connect a source. Its settings, secrets included, go to the box
+    /// and are kept only there.
+    pub fn add_source(&self, connector: String, name: String, settings: HashMap<String, String>) -> Result<SourceRow> {
+        let inner = self.lock();
+        let new = sprite_proto::NewSource {
+            connector,
+            name,
+            settings: settings.into_iter().collect(),
+        };
+        Ok(source_row(client_of(&inner)?.post("/v1/sources", &new)?))
+    }
+
+    pub fn pause_source(&self, id: String, paused: bool) -> Result<SourceRow> {
+        let inner = self.lock();
+        let change = sprite_proto::SourceChange {
+            paused: Some(paused),
+            refresh: false,
+        };
+        Ok(source_row(client_of(&inner)?.post(&format!("/v1/sources/{id}"), &change)?))
+    }
+
+    /// Have a source look for new items now.
+    pub fn refresh_source(&self, id: String) -> Result<SourceRow> {
+        let inner = self.lock();
+        let change = sprite_proto::SourceChange { paused: None, refresh: true };
+        Ok(source_row(client_of(&inner)?.post(&format!("/v1/sources/{id}"), &change)?))
+    }
+
+    /// Remove a source and everything it brought in. Nothing else changes.
+    pub fn remove_source(&self, id: String) -> Result<()> {
+        let inner = self.lock();
+        let _: serde_json::Value = client_of(&inner)?.delete(&format!("/v1/sources/{id}"))?;
+        Ok(())
+    }
+
+    // ---- approvals ----
+
+    /// What assistants asked to do: waiting first, then recent answers.
+    pub fn approvals(&self) -> Result<Vec<ApprovalRow>> {
+        let inner = self.lock();
+        let list: Vec<sprite_proto::ApprovalInfo> = client_of(&inner)?.get("/v1/approvals")?;
+        Ok(list.into_iter().map(approval_row).collect())
+    }
+
+    /// Approve or decline. Approving carries the action out, once.
+    pub fn answer_approval(&self, id: String, approve: bool) -> Result<ApprovalRow> {
+        let inner = self.lock();
+        Ok(approval_row(
+            client_of(&inner)?.post(&format!("/v1/approvals/{id}"), &sprite_proto::ApprovalAnswer { approve })?,
+        ))
     }
 
     /// Take an assistant's access away, at once.
