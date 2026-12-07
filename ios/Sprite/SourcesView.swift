@@ -239,7 +239,7 @@ struct PluginView: View {
                     Section {
                         Button("Remove \(plugin.name)", role: .destructive) { confirmRemove = true }
                             // On the button, so the question opens beside it and not at the top of the screen.
-                            .confirmationDialog("Remove \(plugin?.name ?? "this source")?", isPresented: $confirmRemove, titleVisibility: .visible) {
+                            .confirmationDialog("Remove \(plugin.name)?", isPresented: $confirmRemove, titleVisibility: .visible) {
                                 Button("Remove it and delete what it brought in", role: .destructive) { remove() }
                                 Button("Cancel", role: .cancel) {}
                             } message: {
