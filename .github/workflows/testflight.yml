@@ -20,6 +20,17 @@ jobs:
       - run: scripts/build-ios.sh
       - run: brew install xcodegen && xcodegen
         working-directory: ios
+      # Xcode makes a development certificate on each run, and an account
+      # holds only a few. Clear the ones earlier runs left, note what is
+      # there, and after the build revoke whatever this run added.
+      - name: Clear old CI certificates
+        env:
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+          KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          scripts/asc-certs.rb sweep
+          scripts/asc-certs.rb list "$RUNNER_TEMP/certs-before"
       - name: Archive and upload
         working-directory: ios
         env:
@@ -42,3 +53,10 @@ jobs:
             "${settings[@]}"
           xcodebuild -exportArchive -archivePath build/Sprite.xcarchive -exportOptionsPlist ExportOptions.plist \
             -exportPath build/export "${auth[@]}"
+      - name: Revoke this run's certificate
+        if: always()
+        env:
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+          KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: scripts/asc-certs.rb new "$RUNNER_TEMP/certs-before"
