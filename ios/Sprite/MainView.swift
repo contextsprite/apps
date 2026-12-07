@@ -123,12 +123,15 @@ struct DashboardView: View {
     private var boxSymbol: String { model.offline ? "wifi.slash" : model.locked ? "lock.fill" : "lock.open.fill" }
 
     private func may(_ assistant: AssistantRow) -> String {
-        let notes = assistant.canWrite ? "Reads and edits notes" : "Reads notes"
+        var parts = [assistant.canWrite ? "Reads and edits notes" : "Reads notes"]
         switch assistant.mail {
-        case "read": return notes + " · reads mail"
-        case "send": return notes + " · reads mail, drafts for you to send"
-        default: return notes
+        case "read": parts.append("reads mail")
+        case "send": parts.append("reads mail, drafts for you to send")
+        default: break
         }
+        let names = model.plugins.filter { assistant.plugins.contains($0.id) }.map { $0.name.lowercased() }
+        if !names.isEmpty { parts.append("uses " + names.joined(separator: ", ")) }
+        return parts.joined(separator: " · ")
     }
 
     /// An access-log line in words.

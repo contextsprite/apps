@@ -192,6 +192,8 @@ pub struct AssistantRow {
     /// What it may do with mail: `none`, `read`, or `send` (read, and ask
     /// to send; each message still waits for approval).
     pub mail: String,
+    /// The ids of the plugins shared with it.
+    pub plugins: Vec<String>,
     pub created_at: u64,
     pub revoked: bool,
 }
@@ -220,8 +222,12 @@ pub struct ConnectorRow {
     /// What it may reach, as `host:port`, with `{setting}` where the
     /// person's own settings decide.
     pub reaches: Vec<String>,
-    /// What it can do when asked, in words. Each waits for approval.
+    /// What it can do only with the person's OK each time, in words.
     pub actions: Vec<String>,
+    /// What assistants it is shared with can ask it, in words.
+    pub tools: Vec<String>,
+    /// What leaves the box when it is used, in a sentence; may be empty.
+    pub leaves: String,
 }
 
 /// A connected source and how it is doing.
@@ -686,7 +692,11 @@ impl Sprite {
         Ok(agents
             .into_iter()
             .map(|a| AssistantRow {
-                can_write: a.grants.iter().any(|g| g.kind != "email" && g.access == "write"),
+                can_write: a
+                    .grants
+                    .iter()
+                    .any(|g| g.kind != "email" && !g.kind.starts_with("plugin:") && g.access == "write"),
+                plugins: a.grants.iter().filter_map(|g| g.kind.strip_prefix("plugin:").map(str::to_string)).collect(),
                 mail: match a.grants.iter().find(|g| g.kind == "email").map(|g| g.access.as_str()) {
                     Some("write") => "send".into(),
                     Some(_) => "read".into(),
@@ -725,6 +735,24 @@ impl Sprite {
         Ok(())
     }
 
+    /// Share a plugin with an assistant, or stop sharing it. Its other
+    /// access stays as it is.
+    pub fn set_assistant_plugin(&self, agent_id: String, plugin: String, shared: bool) -> Result<()> {
+        let inner = self.lock();
+        let client = client_of(&inner)?;
+        let agents: Vec<sprite_proto::AgentInfo> = client.get("/v1/agents")?;
+        let agent = agents.into_iter().find(|a| a.agent_id == agent_id).ok_or(SpriteError::Invalid {
+            reason: "no such assistant".into(),
+        })?;
+        let kind = format!("plugin:{plugin}");
+        let mut grants: Vec<sprite_proto::Grant> = agent.grants.into_iter().filter(|g| g.kind != kind).collect();
+        if shared {
+            grants.push(sprite_proto::Grant { kind, access: "read".into() });
+        }
+        let _: serde_json::Value = client.put(&format!("/v1/agents/{agent_id}"), &sprite_proto::GrantsChange { grants })?;
+        Ok(())
+    }
+
     // ---- sources ----
 
     /// The kinds of source this box can connect.
@@ -740,7 +768,9 @@ impl Sprite {
                 version: c.version,
                 writes: c.writes,
                 reaches: c.hosts,
-                actions: c.actions.into_iter().map(|a| a.about).collect(),
+                tools: c.actions.iter().filter(|a| a.approval == "never").map(|a| a.about.clone()).collect(),
+                actions: c.actions.into_iter().filter(|a| a.approval != "never").map(|a| a.about).collect(),
+                leaves: c.leaves,
                 settings: c
                     .settings
                     .into_iter()

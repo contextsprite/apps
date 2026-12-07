@@ -59,6 +59,9 @@ extension ConnectorRow {
     var symbol: String {
         switch id {
         case "mail": return "envelope.fill"
+        case "weather": return "cloud.sun.fill"
+        case "calendar": return "calendar"
+        case "location": return "location.fill"
         default: return "puzzlepiece.extension.fill"
         }
     }
@@ -131,11 +134,45 @@ struct PluginView: View {
                     if !accounts.isEmpty { Text("Off, it brings nothing in and does nothing. What it already brought in stays.") }
                 }
 
-                Section(accounts.isEmpty ? "Set up" : "Accounts") {
-                    ForEach(accounts, id: \.id) { account in
-                        NavigationLink { SourceView(id: account.id) } label: { SourceLine(source: account) }
+                if plugin.settings.isEmpty {
+                    // Nothing to sign in to: it is either on your box for you, or not.
+                    if accounts.isEmpty {
+                        Section {
+                            Button { turnOn() } label: { Label("Turn on \(plugin.name)", systemImage: "power") }
+                        } footer: {
+                            Text(plugin.leaves.isEmpty ? "It needs no account." : "It needs no account. \(plugin.leaves)")
+                        }
                     }
-                    Button { adding = true } label: { Label(accounts.isEmpty ? "Connect an account" : "Add another account", systemImage: "plus") }
+                } else {
+                    Section(accounts.isEmpty ? "Set up" : "Accounts") {
+                        ForEach(accounts, id: \.id) { account in
+                            NavigationLink { SourceView(id: account.id) } label: { SourceLine(source: account) }
+                        }
+                        Button { adding = true } label: { Label(accounts.isEmpty ? "Connect an account" : "Add another account", systemImage: "plus") }
+                    }
+                }
+
+                if !accounts.isEmpty && !model.assistants.isEmpty {
+                    Section {
+                        ForEach(model.assistants, id: \.agentId) { assistant in
+                            if plugin.id == "mail" {
+                                Picker(assistant.name, selection: Binding(get: { assistant.mail }, set: { mail in share { try $0.setAssistantMail(agentId: assistant.agentId, mail: mail) } })) {
+                                    Text("Sees no mail").tag("none")
+                                    Text("Reads mail").tag("read")
+                                    Text("Reads mail, drafts for you to send").tag("send")
+                                }
+                            } else {
+                                Toggle(assistant.name, isOn: Binding(
+                                    get: { assistant.plugins.contains(plugin.id) },
+                                    set: { on in share { try $0.setAssistantPlugin(agentId: assistant.agentId, plugin: plugin.id, shared: on) } }
+                                ))
+                            }
+                        }
+                    } header: {
+                        Text("Shared with")
+                    } footer: {
+                        Text("Off until you say so. What an assistant reads or asks here goes to its maker's servers, like everything else you show it.")
+                    }
                 }
 
                 Section {
@@ -179,10 +216,34 @@ struct PluginView: View {
         if !kinds.isEmpty { out.append(Permission(symbol: "tray.and.arrow.down", text: "Brings in: \(kinds)")) }
         let servers = plugin.reaches.contains { $0.contains("{") } ? "only the servers of the accounts you connect" : plugin.reaches.joined(separator: ", ")
         if !servers.isEmpty { out.append(Permission(symbol: "network", text: "Talks to \(servers)")) }
+        for tool in plugin.tools {
+            out.append(Permission(symbol: "sparkles", text: "Assistants you share it with can ask: \(tool)"))
+        }
+        if !plugin.leaves.isEmpty { out.append(Permission(symbol: "arrow.up.right", text: plugin.leaves)) }
         for action in plugin.actions {
             out.append(Permission(symbol: "hand.raised", text: "\(action) Asks you each time."))
         }
         return out
+    }
+
+    private func turnOn() {
+        Task {
+            do {
+                _ = try await model.core { try $0.addSource(connector: id, name: "", settings: [:]) }
+                problem = nil
+            } catch { problem = model.text(error) }
+            await model.loadOverview()
+        }
+    }
+
+    private func share(_ change: @escaping @Sendable (Sprite) throws -> Void) {
+        Task {
+            do {
+                try await model.core(change)
+                problem = nil
+            } catch { problem = model.text(error) }
+            await model.loadOverview()
+        }
     }
 
     private func remove() {
