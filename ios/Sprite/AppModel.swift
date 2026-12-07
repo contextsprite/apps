@@ -20,7 +20,13 @@ final class AppModel: ObservableObject {
     /// Set by that link too: go straight to the screen where requests appear.
     @Published var approving = false
     @Published var showBox = false
-    @Published var showSources = false
+    /// The tab showing: 0 Dashboard, 1 Sources, 2 Notes.
+    @Published var tab = 0
+    /// The kinds of source this box has, and the ones this person set up.
+    @Published var plugins: [ConnectorRow] = []
+    @Published var sources: [SourceRow] = []
+    @Published var assistants: [AssistantRow] = []
+    @Published var activity: [AccessRow] = []
     @Published var showApprovals = false
     /// What assistants asked to do, waiting ones first.
     @Published var approvals: [ApprovalRow] = []
@@ -212,6 +218,23 @@ final class AppModel: ObservableObject {
 
     func loadApprovals() async {
         if let asks = try? await core({ try $0.approvals() }) { approvals = asks }
+    }
+
+    /// Switch every account of a plugin on or off.
+    func setPlugin(_ connector: String, on: Bool) async {
+        for source in sources where source.connector == connector && source.paused == on {
+            do { _ = try await core { try $0.pauseSource(id: source.id, paused: !on) } } catch { show(error) }
+        }
+        await loadOverview()
+    }
+
+    /// What the Dashboard and Sources tabs show. Quiet when the box is out of reach.
+    func loadOverview() async {
+        if let list = try? await core({ try $0.connectors() }) { plugins = list }
+        if let list = try? await core({ try $0.sources() }) { sources = list }
+        if let list = try? await core({ try $0.assistants() }) { assistants = list.filter { !$0.revoked } }
+        if let list = try? await core({ try $0.accessLog(limit: 8) }) { activity = list }
+        await loadApprovals()
     }
 
     func show(_ error: Error) {

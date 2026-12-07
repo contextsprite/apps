@@ -1,73 +1,202 @@
 import SwiftUI
 
-/// What feeds this Sprite besides the person's own notes: connected sources
-/// such as a mail account, how each is doing, and the way to add one.
-struct SourcesView: View {
+/// The Sources tab. A source is a plugin: some run on the box, some will
+/// run on this phone. Listed here is every plugin this box has, for this
+/// person: the ones set up, which can be switched off and on, and the ones
+/// that can be added.
+struct PluginsView: View {
     @EnvironmentObject var model: AppModel
-    @Environment(\.dismiss) private var dismiss
-    @State private var sources: [SourceRow] = []
-    @State private var loaded = false
-    @State private var problem: String?
-    @State private var adding = false
+
+    private func accounts(_ plugin: ConnectorRow) -> [SourceRow] { model.sources.filter { $0.connector == plugin.id } }
+    private var added: [ConnectorRow] { model.plugins.filter { !accounts($0).isEmpty } }
+    private var available: [ConnectorRow] { model.plugins.filter { accounts($0).isEmpty } }
 
     var body: some View {
         NavigationStack {
             List {
-                if let problem {
-                    Section { Label(problem, systemImage: "exclamationmark.triangle.fill").font(.footnote) }
-                }
-                if loaded && sources.isEmpty {
+                if model.locked || model.offline {
                     Section {
-                        VStack(alignment: .leading, spacing: 12) {
-                            SymbolTile(symbol: "tray.and.arrow.down.fill", tint: .spriteSky, size: 52)
-                            Text("Nothing is connected").font(.title3.bold())
-                            Text("Connect your mail and your box brings it in and keeps it, encrypted with your key. Your assistants see none of it until you share it with them.")
-                                .font(.subheadline).foregroundStyle(.secondary)
-                        }
-                        .padding(.vertical, 8)
+                        Label(model.offline ? "Your box can't be reached, so this may be out of date." : "Your box is locked. Sources rest until it is unlocked.", systemImage: model.offline ? "wifi.slash" : "lock.fill")
+                            .font(.footnote)
                     }
                 }
-                if !sources.isEmpty {
-                    Section("Connected") {
-                        ForEach(sources, id: \.id) { source in
-                            NavigationLink(value: source.id) { SourceLine(source: source) }
+                if !added.isEmpty {
+                    Section("Yours") {
+                        ForEach(added, id: \.id) { plugin in
+                            NavigationLink(value: plugin.id) {
+                                HStack(spacing: 12) {
+                                    PluginLine(plugin: plugin, accounts: accounts(plugin))
+                                    Spacer()
+                                    Toggle("On", isOn: Binding(
+                                        get: { accounts(plugin).contains { !$0.paused } },
+                                        set: { on in Task { await model.setPlugin(plugin.id, on: on) } }
+                                    )).labelsHidden()
+                                }
+                            }
                         }
                     }
                 }
-                Section {
-                    Button { adding = true } label: { Label("Connect mail", systemImage: "plus") }
-                        .buttonStyle(PrimaryButtonStyle())
-                        .listRowInsets(EdgeInsets())
-                        .listRowBackground(Color.clear)
+                if !available.isEmpty {
+                    Section(added.isEmpty ? "Add a source" : "Add another") {
+                        ForEach(available, id: \.id) { plugin in
+                            NavigationLink(value: plugin.id) { PluginLine(plugin: plugin, accounts: []) }
+                        }
+                    }
+                }
+                Section {} footer: {
+                    Text("A source brings something of yours into your box: mail today; health, calendar and places are coming. What a source brings in is encrypted with your key, and no assistant sees it until you share it.")
                 }
             }
             .navigationTitle("Sources")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-            .navigationDestination(for: String.self) { SourceView(id: $0) }
-            .navigationDestination(isPresented: $adding) { MailSetupView() }
-            .task(id: adding) { await poll() }
-            .refreshable { await load() }
-        }
-    }
-
-    private func load() async {
-        do {
-            sources = try await model.core { try $0.sources() }
-            problem = nil
-        } catch { problem = model.text(error) }
-        loaded = true
-    }
-
-    /// A source changes state on its own in its first seconds; keep looking.
-    private func poll() async {
-        while !Task.isCancelled {
-            await load()
-            try? await Task.sleep(for: .seconds(3))
+            .navigationDestination(for: String.self) { PluginView(id: $0) }
+            .refreshable { await model.loadOverview() }
+            .task { await model.loadOverview() }
         }
     }
 }
 
+extension ConnectorRow {
+    var symbol: String {
+        switch id {
+        case "mail": return "envelope.fill"
+        default: return "puzzlepiece.extension.fill"
+        }
+    }
+}
+
+/// A plugin in a list: its name and how its accounts are doing.
+struct PluginLine: View {
+    let plugin: ConnectorRow
+    let accounts: [SourceRow]
+
+    var body: some View {
+        HStack(spacing: 12) {
+            SymbolTile(symbol: plugin.symbol, tint: tint, size: 40)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(plugin.name).font(.headline)
+                Text(line).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+            }
+        }
+    }
+
+    private var tint: Color {
+        if accounts.isEmpty { return .spriteSky }
+        if accounts.contains(where: { $0.state == "trouble" }) { return .spriteCream }
+        return accounts.allSatisfy(\.paused) ? .spriteSky : .spriteAmber
+    }
+
+    private var line: String {
+        guard !accounts.isEmpty else { return plugin.about }
+        if let bad = accounts.first(where: { $0.state == "trouble" }) { return accounts.count == 1 ? bad.error : "\(bad.name): \(bad.error)" }
+        if accounts.allSatisfy(\.paused) { return "Off" }
+        let items = accounts.reduce(0) { $0 + $1.items }
+        let who = accounts.count == 1 ? accounts[0].name : "\(accounts.count) accounts"
+        return accounts.contains { $0.state == "starting" } ? "\(who) · signing in…" : "\(who) · \(items) items"
+    }
+}
+
+/// One plugin's page: what it is and may do, its accounts, switching it
+/// off and on, and removing it.
+struct PluginView: View {
+    let id: String
+    @EnvironmentObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var adding = false
+    @State private var confirmRemove = false
+    @State private var problem: String?
+
+    private var plugin: ConnectorRow? { model.plugins.first { $0.id == id } }
+    private var accounts: [SourceRow] { model.sources.filter { $0.connector == id } }
+
+    var body: some View {
+        List {
+            if let problem {
+                Section { Label(problem, systemImage: "exclamationmark.triangle.fill").font(.footnote) }
+            }
+            if let plugin {
+                Section {
+                    VStack(alignment: .leading, spacing: 10) {
+                        SymbolTile(symbol: plugin.symbol, tint: .spriteAmber, size: 56)
+                        Text(plugin.name).font(.title2.bold())
+                        Text(plugin.about).font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 6)
+                    if !accounts.isEmpty {
+                        Toggle("On", isOn: Binding(
+                            get: { accounts.contains { !$0.paused } },
+                            set: { on in Task { await model.setPlugin(id, on: on) } }
+                        ))
+                    }
+                } footer: {
+                    if !accounts.isEmpty { Text("Off, it brings nothing in and does nothing. What it already brought in stays.") }
+                }
+
+                Section(accounts.isEmpty ? "Set up" : "Accounts") {
+                    ForEach(accounts, id: \.id) { account in
+                        NavigationLink { SourceView(id: account.id) } label: { SourceLine(source: account) }
+                    }
+                    Button { adding = true } label: { Label(accounts.isEmpty ? "Connect an account" : "Add another account", systemImage: "plus") }
+                }
+
+                Section {
+                    ForEach(permissions(plugin), id: \.self) { Label($0.text, systemImage: $0.symbol).font(.subheadline) }
+                } header: {
+                    Text("What it may do")
+                } footer: {
+                    Text("It runs on your box in a sandbox and can do nothing outside this list: no files, no other servers, no other plugin's data. Version \(plugin.version).")
+                }
+
+                if !accounts.isEmpty {
+                    Section {
+                        Button("Remove \(plugin.name)", role: .destructive) { confirmRemove = true }
+                    }
+                }
+            } else {
+                Text("Your box doesn't have this source any more.").foregroundStyle(.secondary)
+            }
+        }
+        .navigationTitle(plugin?.name ?? "Source")
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(isPresented: $adding) { MailSetupView() }
+        .task(id: adding) { await model.loadOverview() }
+        .confirmationDialog("Remove \(plugin?.name ?? "this source")?", isPresented: $confirmRemove, titleVisibility: .visible) {
+            Button("Remove it and delete what it brought in", role: .destructive) { remove() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Your box forgets the passwords and deletes what this source brought in. Nothing changes at your provider, and your notes stay as they are.")
+        }
+    }
+
+    struct Permission: Hashable {
+        let symbol: String
+        let text: String
+    }
+
+    /// The plugin's manifest, in sentences.
+    private func permissions(_ plugin: ConnectorRow) -> [Permission] {
+        var out: [Permission] = []
+        let kinds = plugin.writes.map { $0 == "email" ? "email" : $0 }.joined(separator: ", ")
+        if !kinds.isEmpty { out.append(Permission(symbol: "tray.and.arrow.down", text: "Brings in: \(kinds)")) }
+        let servers = plugin.reaches.contains { $0.contains("{") } ? "only the servers of the accounts you connect" : plugin.reaches.joined(separator: ", ")
+        if !servers.isEmpty { out.append(Permission(symbol: "network", text: "Talks to \(servers)")) }
+        for action in plugin.actions {
+            out.append(Permission(symbol: "hand.raised", text: "\(action) Asks you each time."))
+        }
+        return out
+    }
+
+    private func remove() {
+        Task {
+            do {
+                for account in accounts { try await model.core { try $0.removeSource(id: account.id) } }
+                await model.loadOverview()
+                dismiss()
+            } catch { problem = model.text(error) }
+        }
+    }
+}
+
+/// One account of a source, in a list.
 struct SourceLine: View {
     let source: SourceRow
 
@@ -85,7 +214,7 @@ struct SourceLine: View {
         switch source.state {
         case "paused": return "pause.fill"
         case "trouble": return "exclamationmark.triangle.fill"
-        default: return "envelope.fill"
+        default: return source.connector == "mail" ? "envelope.fill" : "puzzlepiece.extension.fill"
         }
     }
 
@@ -93,17 +222,17 @@ struct SourceLine: View {
 
     private var line: String {
         switch source.state {
-        case "paused": return "Paused · \(count)"
+        case "paused": return "Off · \(count)"
         case "trouble": return source.error
         case "working": return "Up to date · \(count)"
         default: return "Signing in…"
         }
     }
 
-    private var count: String { source.items == 1 ? "1 message" : "\(source.items) messages" }
+    private var count: String { source.items == 1 ? "1 item" : "\(source.items) items" }
 }
 
-/// One source: how it is doing, what it has said, and pause, look now, remove.
+/// One account: how it is doing, what it has said, and look now, remove.
 struct SourceView: View {
     let id: String
     @EnvironmentObject var model: AppModel
@@ -123,17 +252,17 @@ struct SourceView: View {
                     if source.lastOk > 0 {
                         LabeledContent("Last worked", value: Date(timeIntervalSince1970: TimeInterval(source.lastOk)).formatted(date: .abbreviated, time: .shortened))
                     }
+                    Toggle("On", isOn: Binding(get: { !source.paused }, set: { on in act { try $0.pauseSource(id: id, paused: !on) } }))
                 } footer: {
                     Text(source.state == "trouble"
-                        ? "Your box keeps trying, a little less often each time. If the password was changed, remove this source and connect it again."
-                        : "Your box holds a connection to the mail server open, so new mail arrives within seconds. Mail is never changed or deleted on the server.")
+                        ? "Your box keeps trying, a little less often each time. If the password was changed, remove this account and connect it again."
+                        : "Your box holds a connection to the server open, so new items arrive within seconds. Nothing is ever changed or deleted on the server.")
                 }
                 Section {
-                    Button(source.paused ? "Resume" : "Pause") { act { try $0.pauseSource(id: id, paused: !source.paused) } }
                     if !source.paused {
-                        Button("Look for new mail now") { act { try $0.refreshSource(id: id) } }
+                        Button("Look for new items now") { act { try $0.refreshSource(id: id) } }
                     }
-                    Button("Remove this source", role: .destructive) { confirmRemove = true }
+                    Button("Remove this account", role: .destructive) { confirmRemove = true }
                 }
                 if !source.log.isEmpty {
                     Section("What it has been doing") {
@@ -144,21 +273,22 @@ struct SourceView: View {
                 ProgressView()
             }
         }
-        .navigationTitle(source?.name ?? "Source")
+        .navigationTitle(source?.name ?? "Account")
         .navigationBarTitleDisplayMode(.inline)
         .task { await poll() }
-        .confirmationDialog("Remove this source?", isPresented: $confirmRemove, titleVisibility: .visible) {
-            Button("Remove and delete its mail from the box", role: .destructive) {
+        .confirmationDialog("Remove this account?", isPresented: $confirmRemove, titleVisibility: .visible) {
+            Button("Remove and delete what it brought in", role: .destructive) {
                 Task {
                     do {
                         try await model.core { try $0.removeSource(id: id) }
+                        await model.loadOverview()
                         dismiss()
                     } catch { problem = model.text(error) }
                 }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Your box forgets the password and deletes the mail it brought in. Nothing changes at your mail provider, and your notes stay as they are.")
+            Text("Your box forgets the password and deletes what this account brought in. Nothing changes at your provider, and your notes stay as they are.")
         }
     }
 
@@ -178,10 +308,10 @@ struct SourceView: View {
                 source = try await model.core(body)
                 problem = nil
             } catch { problem = model.text(error) }
+            await model.loadOverview()
         }
     }
 }
-
 /// Connect a mail account with an app password.
 struct MailSetupView: View {
     @EnvironmentObject var model: AppModel

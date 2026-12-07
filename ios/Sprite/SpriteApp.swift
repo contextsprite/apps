@@ -22,7 +22,7 @@ struct SpriteApp: App {
             Group {
                 // Stay in setup until the person has seen the "you're paired" screen.
                 if model.paired && !model.justPaired {
-                    NotesListView()
+                    MainView()
                 } else {
                     OnboardingView()
                 }

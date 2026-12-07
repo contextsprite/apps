@@ -30,19 +30,6 @@ struct NotesListView: View {
                         }
                     }
                 }
-                if model.waitingApprovals > 0 && !model.locked {
-                    Section {
-                        Button { model.showApprovals = true } label: {
-                            HStack(spacing: 12) {
-                                SymbolTile(symbol: "paperplane.fill", tint: .spriteAmber, size: 36)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(model.waitingApprovals == 1 ? "A message is waiting for your OK" : "\(model.waitingApprovals) messages are waiting for your OK").font(.headline)
-                                    Text("An assistant wrote it. Nothing is sent until you say so.").font(.footnote).foregroundStyle(.secondary)
-                                }
-                            }
-                        }.foregroundStyle(.primary)
-                    }
-                }
                 Section {
                     HStack {
                         TextField("Quick note", text: $draft, axis: .vertical)
@@ -71,21 +58,6 @@ struct NotesListView: View {
                 }
             }
             .navigationTitle("Notes")
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button { model.showBox = true } label: { Label("Your box", systemImage: model.locked ? "lock.fill" : "shippingbox") }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { model.showSources = true } label: { Label("Sources", systemImage: "tray.and.arrow.down") }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { model.showAssistants = true } label: { Label("Assistants", systemImage: "sparkles") }
-                }
-            }
-            .sheet(isPresented: $model.showAssistants) { AssistantsView().environmentObject(model) }
-            .sheet(isPresented: $model.showBox) { BoxView().environmentObject(model) }
-            .sheet(isPresented: $model.showSources) { SourcesView().environmentObject(model) }
-            .sheet(isPresented: $model.showApprovals) { ApprovalsView().environmentObject(model) }
             .navigationDestination(for: String.self) { NoteView(id: $0) }
             .refreshable { await model.refresh() }
             .task { await model.refresh() }

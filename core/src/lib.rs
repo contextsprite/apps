@@ -213,7 +213,15 @@ pub struct ConnectorRow {
     pub id: String,
     pub name: String,
     pub about: String,
+    pub version: String,
     pub settings: Vec<SettingRow>,
+    /// The item types it brings in, such as `email`.
+    pub writes: Vec<String>,
+    /// What it may reach, as `host:port`, with `{setting}` where the
+    /// person's own settings decide.
+    pub reaches: Vec<String>,
+    /// What it can do when asked, in words. Each waits for approval.
+    pub actions: Vec<String>,
 }
 
 /// A connected source and how it is doing.
@@ -729,6 +737,10 @@ impl Sprite {
                 id: c.id,
                 name: c.name,
                 about: c.about,
+                version: c.version,
+                writes: c.writes,
+                reaches: c.hosts,
+                actions: c.actions.into_iter().map(|a| a.about).collect(),
                 settings: c
                     .settings
                     .into_iter()
