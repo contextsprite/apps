@@ -1,9 +1,10 @@
 import SwiftUI
 
-/// The Sources tab. A source is a plugin: some run on the box, some will
-/// run on this phone. Listed here is every plugin this box has, for this
-/// person: the ones set up, which can be switched off and on, and the ones
-/// that can be added.
+/// Sources, a page under Settings. A source is a plugin: some run on the
+/// box, some will run on this phone. Listed here is every plugin this box
+/// has, for this person: the ones set up, which can be switched off and
+/// on, and the ones that can be added. It is shown inside the Settings
+/// tab's navigation, so it brings none of its own.
 struct PluginsView: View {
     @EnvironmentObject var model: AppModel
 
@@ -13,7 +14,7 @@ struct PluginsView: View {
     private var toGet: [PluginOfferRow] { model.offers.filter { $0.installed.isEmpty } }
 
     var body: some View {
-        NavigationStack {
+        Group {
             List {
                 if model.locked || model.offline {
                     Section {
@@ -80,6 +81,7 @@ struct PluginsView: View {
                 }
             }
             .navigationTitle("Sources")
+            .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: String.self) { PluginView(id: $0) }
             .refreshable { await model.loadOverview() }
             .task { await model.loadOverview() }
@@ -241,7 +243,7 @@ struct PluginView: View {
                     Section {
                         Button("Remove from your box", role: .destructive) { uninstall() }
                     } footer: {
-                        Text("You can get it again from the Sources tab.")
+                        Text("You can get it again under Sources in Settings.")
                     }
                 }
             } else {

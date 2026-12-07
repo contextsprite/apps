@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The app once paired: Dashboard, Sources, Notes and Workflows along the bottom.
+/// The app once paired: Dashboard, Notes, Workflows and Settings along the bottom.
 struct MainView: View {
     @EnvironmentObject var model: AppModel
 
@@ -10,10 +10,6 @@ struct MainView: View {
                 .tabItem { Label("Dashboard", systemImage: "square.grid.2x2.fill") }
                 .badge(model.waitingApprovals + model.waitingWorkflows)
                 .tag(0)
-            PluginsView()
-                .tabItem { Label("Sources", systemImage: "puzzlepiece.extension.fill") }
-                .badge(model.sources.filter { $0.state == "trouble" }.count)
-                .tag(1)
             NotesListView()
                 .tabItem { Label("Notes", systemImage: "note.text") }
                 .tag(2)
@@ -21,6 +17,10 @@ struct MainView: View {
                 .tabItem { Label("Workflows", systemImage: "arrow.triangle.branch") }
                 .badge(model.waitingWorkflows)
                 .tag(3)
+            SettingsView()
+                .tabItem { Label("Settings", systemImage: "gearshape.fill") }
+                .badge(model.sources.filter { $0.state == "trouble" }.count)
+                .tag(1)
         }
         .sheet(isPresented: $model.showAssistants) { AssistantsView().environmentObject(model) }
         .sheet(isPresented: $model.showBox) { BoxView().environmentObject(model) }
@@ -37,8 +37,9 @@ struct MainView: View {
     }
 }
 
-/// The first tab: how the box is, what waits for the person, what is
-/// connected, who may read it, and what assistants did lately.
+/// The first tab: how the box is, what waits for the person, what the box
+/// told them, a line each for sources and assistants, and what assistants
+/// did lately.
 struct DashboardView: View {
     @EnvironmentObject var model: AppModel
 
@@ -109,30 +110,13 @@ struct DashboardView: View {
                     }
                 }
 
-                Section("Sources") {
-                    if model.sources.isEmpty {
-                        Button { model.tab = 1 } label: { Label("Nothing is connected yet. Add a source.", systemImage: "puzzlepiece.extension") }
-                    }
-                    ForEach(model.sources, id: \.id) { source in
-                        Button { model.tab = 1 } label: { SourceLine(source: source) }.foregroundStyle(.primary)
-                    }
-                }
-
-                Section("Assistants") {
-                    ForEach(model.assistants, id: \.agentId) { assistant in
-                        Button { model.showAssistants = true } label: {
-                            HStack(spacing: 12) {
-                                SymbolTile(symbol: "sparkles", tint: assistant.canWrite ? .spriteAmber : .spriteSky, size: 36)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(assistant.name).font(.headline)
-                                    Text(may(assistant)).font(.footnote).foregroundStyle(.secondary)
-                                }
-                            }
-                        }.foregroundStyle(.primary)
-                    }
+                Section {
+                    Button { model.openSettings(.sources) } label: {
+                        SummaryLine(title: "Sources", symbol: "puzzlepiece.extension.fill", value: sourcesLine, trouble: model.sources.contains { $0.state == "trouble" })
+                    }.foregroundStyle(.primary)
                     Button { model.showAssistants = true } label: {
-                        Label(model.assistants.isEmpty ? "Connect an assistant" : "Manage assistants", systemImage: model.assistants.isEmpty ? "plus" : "slider.horizontal.3")
-                    }
+                        SummaryLine(title: "Assistants", symbol: "sparkles", value: assistantsLine, trouble: false)
+                    }.foregroundStyle(.primary)
                 }
 
                 if !model.activity.isEmpty {
@@ -146,11 +130,8 @@ struct DashboardView: View {
                                 }.font(.caption).foregroundStyle(.secondary)
                             }
                         }
-                        NavigationLink { AuditView() } label: { Label("Everything they were given", systemImage: "list.bullet.rectangle") }
                     } header: {
                         Text("What assistants did lately")
-                    } footer: {
-                        Text("Every call by an assistant is logged on your box, next to the data, with the answer it was sent word for word.")
                     }
                 }
             }
@@ -162,20 +143,37 @@ struct DashboardView: View {
 
     private var boxSymbol: String { model.offline ? "wifi.slash" : model.locked ? "lock.fill" : "lock.open.fill" }
 
-    private func may(_ assistant: AssistantRow) -> String {
-        var parts = [assistant.canWrite ? "Reads and edits notes" : "Reads notes"]
-        switch assistant.mail {
-        case "read": parts.append("reads mail")
-        case "send": parts.append("reads mail, drafts for you to send")
-        default: break
-        }
-        let names = model.plugins.filter { assistant.plugins.contains($0.id) }.map { $0.name.lowercased() }
-        if !names.isEmpty { parts.append("uses " + names.joined(separator: ", ")) }
-        return parts.joined(separator: " · ")
+    /// The names of what is connected, or that nothing is.
+    private var sourcesLine: String {
+        let names = model.plugins.filter { plugin in model.sources.contains { $0.connector == plugin.id } }.map(\.name)
+        return names.isEmpty ? "None yet" : names.joined(separator: ", ")
+    }
+
+    private var assistantsLine: String {
+        model.assistants.isEmpty ? "None yet" : model.assistants.map(\.name).joined(separator: ", ")
     }
 
     /// A notice still asks for an answer while it is the last one its run sent.
     private func answerable(_ notice: NoticeRow) -> Bool {
         !notice.choices.isEmpty && !notice.run.isEmpty && model.notices.first { $0.run == notice.run }?.seq == notice.seq
+    }
+}
+
+/// One line that stands for a whole page: its name, and in a few words
+/// what is there.
+struct SummaryLine: View {
+    let title: String
+    let symbol: String
+    let value: String
+    let trouble: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Label(title, systemImage: symbol)
+            Spacer()
+            if trouble { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.spriteAmber) }
+            Text(value).foregroundStyle(.secondary).lineLimit(1)
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+        }
     }
 }

@@ -20,8 +20,10 @@ final class AppModel: ObservableObject {
     /// Set by that link too: go straight to the screen where requests appear.
     @Published var approving = false
     @Published var showBox = false
-    /// The tab showing: 0 Dashboard, 1 Sources, 2 Notes, 3 Workflows.
+    /// The tab showing: 0 Dashboard, 1 Settings, 2 Notes, 3 Workflows.
     @Published var tab = 0
+    /// The pages open under Settings, so other screens can lead into one.
+    @Published var settingsPath = NavigationPath()
     /// The kinds of source this box has, and the ones this person set up.
     @Published var plugins: [ConnectorRow] = []
     /// What the box's index of plugins offers, and why it couldn't be read.
@@ -298,7 +300,7 @@ final class AppModel: ObservableObject {
         await loadOverview()
     }
 
-    /// What the Dashboard and Sources tabs show. Quiet when the box is out of reach.
+    /// What the Dashboard and Settings show. Quiet when the box is out of reach.
     func loadOverview() async {
         if let list = try? await core({ try $0.connectors() }) { plugins = list }
         if let found = try? await core({ try $0.pluginOffers() }) { offers = found.plugins; offersProblem = found.problem }
@@ -318,6 +320,14 @@ final class AppModel: ObservableObject {
 
     func text(_ error: Error) -> String {
         (error as? SpriteError)?.text ?? error.localizedDescription
+    }
+
+    /// Show a page under Settings, from anywhere in the app.
+    func openSettings(_ page: SettingsPage) {
+        var path = NavigationPath()
+        path.append(page)
+        settingsPath = path
+        tab = 1
     }
 
     /// A `sprite://` link opened from outside the app.
