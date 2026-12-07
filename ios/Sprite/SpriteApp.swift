@@ -1,7 +1,21 @@
 import SwiftUI
+import UserNotifications
 
-/// Only here to receive the push token, which SwiftUI has no hook for.
-final class AppDelegate: NSObject, UIApplicationDelegate {
+/// Here to receive the push token, which SwiftUI has no hook for, and to
+/// let what the box tells the person show while the app is open.
+final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        UNUserNotificationCenter.current().delegate = self
+        return true
+    }
+
+    /// iOS shows no banner for an app that is open unless asked. A restart
+    /// or a check-in needs none then; news from a workflow does.
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        let info = notification.request.content.userInfo["sprite"] as? [String: Any]
+        completionHandler(info?["kind"] as? String == "news" ? [.banner, .list, .sound] : [])
+    }
+
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
         let hex = deviceToken.map { String(format: "%02x", $0) }.joined()
         NotificationCenter.default.post(name: .spritePushToken, object: hex)

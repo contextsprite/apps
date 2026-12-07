@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The app once paired: Dashboard, Sources and Notes along the bottom.
+/// The app once paired: Dashboard, Sources, Notes and Workflows along the bottom.
 struct MainView: View {
     @EnvironmentObject var model: AppModel
 
@@ -17,6 +17,9 @@ struct MainView: View {
             NotesListView()
                 .tabItem { Label("Notes", systemImage: "note.text") }
                 .tag(2)
+            WorkflowsView()
+                .tabItem { Label("Workflows", systemImage: "arrow.triangle.branch") }
+                .tag(3)
         }
         .sheet(isPresented: $model.showAssistants) { AssistantsView().environmentObject(model) }
         .sheet(isPresented: $model.showBox) { BoxView().environmentObject(model) }
@@ -67,6 +70,23 @@ struct DashboardView: View {
                                 }
                             }
                         }.foregroundStyle(.primary)
+                    }
+                }
+
+                if !model.notices.isEmpty {
+                    Section("Your box told you") {
+                        ForEach(model.notices, id: \.seq) { notice in
+                            Button { if !notice.workflowId.isEmpty { model.tab = 3 } } label: {
+                                HStack(alignment: .top, spacing: 12) {
+                                    SymbolTile(symbol: "bell.fill", tint: .spriteSky, size: 36)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(notice.title).font(.headline)
+                                        if !notice.text.isEmpty { Text(notice.text).font(.footnote).foregroundStyle(.secondary).lineLimit(3) }
+                                        Text(Date(timeIntervalSince1970: TimeInterval(notice.at)), style: .relative).font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }
+                            }.foregroundStyle(.primary)
+                        }
                     }
                 }
 

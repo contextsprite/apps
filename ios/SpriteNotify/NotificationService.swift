@@ -6,6 +6,7 @@ import UserNotifications
 /// content, only its kind and a tag for the network the box was seen on.
 /// For a restart, this answers the lease so the box unlocks without anyone
 /// touching the phone, then rewrites the notification to say what happened.
+/// For news, it asks the box for the words and shows those.
 final class NotificationService: UNNotificationServiceExtension {
     private let lock = NSLock()
     private var handler: ((UNNotificationContent) -> Void)?
@@ -17,6 +18,20 @@ final class NotificationService: UNNotificationServiceExtension {
         let info = request.content.userInfo["sprite"] as? [String: Any]
         let kind = info?["kind"] as? String ?? ""
         let net = info?["net"] as? String ?? ""
+        if kind == "news" {
+            // The push names a notice by number; its words are on the box.
+            let number = (info?["ref"] as? NSNumber)?.uint64Value ?? 0
+            DispatchQueue.global(qos: .userInitiated).async {
+                if number > 0, let notice = noticeText(secrets: KeychainSecrets(), number: number) {
+                    self.lock.lock()
+                    self.content?.title = notice.title
+                    self.content?.body = notice.text
+                    self.lock.unlock()
+                }
+                self.deliver()
+            }
+            return
+        }
         guard kind == "restart" || kind == "checkin" else {
             deliver()
             return

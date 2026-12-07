@@ -20,7 +20,7 @@ final class AppModel: ObservableObject {
     /// Set by that link too: go straight to the screen where requests appear.
     @Published var approving = false
     @Published var showBox = false
-    /// The tab showing: 0 Dashboard, 1 Sources, 2 Notes.
+    /// The tab showing: 0 Dashboard, 1 Sources, 2 Notes, 3 Workflows.
     @Published var tab = 0
     /// The kinds of source this box has, and the ones this person set up.
     @Published var plugins: [ConnectorRow] = []
@@ -33,6 +33,14 @@ final class AppModel: ObservableObject {
     @Published var assistants: [AssistantRow] = []
     @Published var activity: [AccessRow] = []
     @Published var showApprovals = false
+    @Published var workflows: [WorkflowRow] = []
+    /// The latest things the box told this person, newest first.
+    @Published var notices: [NoticeRow] = []
+    /// A workflow tells this person things, so this phone takes pushes for
+    /// them, whether or not it also unlocks the box.
+    @Published var takesNotices = UserDefaults.standard.bool(forKey: "takesNotices") {
+        didSet { UserDefaults.standard.set(takesNotices, forKey: "takesNotices") }
+    }
     /// What assistants asked to do, waiting ones first.
     @Published var approvals: [ApprovalRow] = []
     var waitingApprovals: Int { approvals.filter { $0.state == "waiting" }.count }
@@ -64,7 +72,7 @@ final class AppModel: ObservableObject {
             Task { @MainActor in await self?.gotPushToken(token) }
         }
         // The token can change between launches; ask for it each time.
-        if paired && backgroundUnlock { Task { await registerForPushes(asking: false) } }
+        if paired && (backgroundUnlock || takesNotices) { Task { await registerForPushes(asking: false) } }
     }
 
     // MARK: Unlocking by itself after a restart
@@ -77,12 +85,20 @@ final class AppModel: ObservableObject {
         await keepLease()
     }
 
+    /// A workflow that tells the person something was saved: ask for
+    /// notifications if need be, and give the box this phone's push token.
+    func enableNotices() async {
+        takesNotices = true
+        await registerForPushes(asking: true)
+    }
+
     func disableBackgroundUnlock() async {
         backgroundUnlock = false
         notificationsDenied = false
         do {
             try await core { try $0.leaseDrop() }
-            try await core { try $0.setPushToken(platform: "apns", token: "", sandbox: false) }
+            // Workflows may still have things to tell this phone.
+            if !takesNotices { try await core { try $0.setPushToken(platform: "apns", token: "", sandbox: false) } }
         } catch SpriteError.Offline {
             // The lease is already gone from this phone, which is what counts.
         } catch SpriteError.Locked {
@@ -100,7 +116,7 @@ final class AppModel: ObservableObject {
     }
 
     private func gotPushToken(_ token: String?) async {
-        guard let token, backgroundUnlock else { return }
+        guard let token, backgroundUnlock || takesNotices else { return }
         pushToken = token
         await sendPushToken()
     }
@@ -237,6 +253,41 @@ final class AppModel: ObservableObject {
         await loadOverview()
     }
 
+    func setWorkflow(_ id: String, on: Bool) async {
+        do { _ = try await core { try $0.enableWorkflow(id: id, enabled: on) } } catch { show(error) }
+        await loadOverview()
+    }
+
+    /// The item types this person's sources bring in: what a workflow can start from.
+    var itemKinds: [String] {
+        let mine = Set(sources.map(\.connector))
+        var seen: [String] = []
+        for plugin in plugins where mine.contains(plugin.id) {
+            // A named place is a setting, not something that happens.
+            for kind in plugin.writes where kind != "place" && !seen.contains(kind) { seen.append(kind) }
+        }
+        return seen
+    }
+
+    static func kindName(_ kind: String) -> String {
+        switch kind {
+        case "location": return "Position"
+        case "email": return "Email"
+        case "event": return "Calendar event"
+        default: return kind.replacingOccurrences(of: "_", with: " ").capitalized
+        }
+    }
+
+    /// The details of an item a condition or a step's text can use.
+    static func fields(of kind: String) -> [String] {
+        switch kind {
+        case "location": return ["arrived", "left", "place", "title", "speed_kmh"]
+        case "email": return ["from", "subject", "text", "to", "folder", "title"]
+        case "event": return ["title", "location", "calendar", "start"]
+        default: return ["title", "text"]
+        }
+    }
+
     /// Switch every account of a plugin on or off.
     func setPlugin(_ connector: String, on: Bool) async {
         for source in sources where source.connector == connector && source.paused == on {
@@ -254,6 +305,8 @@ final class AppModel: ObservableObject {
         if let list = try? await core({ try $0.sources() }) { sources = list }
         if let list = try? await core({ try $0.assistants() }) { assistants = list.filter { !$0.revoked } }
         if let list = try? await core({ try $0.accessLog(limit: 8) }) { activity = list }
+        if let list = try? await core({ try $0.workflows() }) { workflows = list }
+        if let list = try? await core({ try $0.notices(limit: 5) }) { notices = list }
         await loadApprovals()
         location.flush()
     }

@@ -13,6 +13,7 @@ mod client;
 mod lease;
 mod lines;
 mod local;
+mod workflows;
 
 pub use lease::{LeaseOutcome, answer_lease};
 
@@ -34,6 +35,9 @@ uniffi::setup_scaffolding!();
 const SECRET_DEVICE: &str = "device_key";
 const SECRET_DATA: &str = "data_key";
 const SECRET_HOUSEHOLD: &str = "household_key";
+/// Which box this phone is paired with, where the notification extension
+/// can read it: it has no access to the app's folder.
+const SECRET_BOX: &str = "box";
 
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum SpriteError {
@@ -420,6 +424,11 @@ impl Sprite {
             Some(p) => Some(connect(p, &secrets)?),
             None => None,
         };
+        if let Some(p) = &paired
+            && secrets.get(SECRET_BOX.into()).is_none()
+        {
+            secrets.set(SECRET_BOX.into(), serde_json::to_vec(p).unwrap_or_default());
+        }
         let seq = index.seq;
         Ok(Arc::new(Sprite {
             dir,
@@ -973,7 +982,7 @@ impl Sprite {
     /// Forget the box on this device: pairing, keys and local copies.
     pub fn forget(&self) -> Result<()> {
         let mut inner = self.lock();
-        for name in [SECRET_DEVICE, SECRET_DATA, SECRET_HOUSEHOLD, lease::SECRET_LEASE] {
+        for name in [SECRET_DEVICE, SECRET_DATA, SECRET_HOUSEHOLD, SECRET_BOX, lease::SECRET_LEASE] {
             self.secrets.remove(name.into());
         }
         local::wipe(&self.dir)?;
@@ -1037,6 +1046,7 @@ impl Sprite {
             person_id: done.person_id,
         };
         local::save_paired(&self.dir, &paired)?;
+        self.secrets.set(SECRET_BOX.into(), serde_json::to_vec(&paired).unwrap_or_default());
         inner.client = Some(connect(&paired, &self.secrets)?);
         inner.paired = Some(paired);
         Ok(())

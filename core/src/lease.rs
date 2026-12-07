@@ -184,3 +184,26 @@ pub fn answer_lease(secrets: Arc<dyn SecretStore>, net: String) -> LeaseOutcome 
     }
     LeaseOutcome::Offline
 }
+
+/// The words of a notice a push named by number.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct NoticeText {
+    pub title: String,
+    pub text: String,
+}
+
+/// The phone was woken with news from its box: ask the box what it is.
+/// None when the box cannot be reached, is locked, or no longer has it.
+/// Like `answer_lease`, this runs in the notification extension, which
+/// reads the keychain and not the app's folder. It needs no lease.
+#[uniffi::export]
+pub fn notice_text(secrets: Arc<dyn SecretStore>, number: u64) -> Option<NoticeText> {
+    let paired: Paired = serde_json::from_slice(&secrets.get(crate::SECRET_BOX.into())?).ok()?;
+    let key = secrets.get(SECRET_DEVICE.into()).and_then(|s| DeviceKey::from_secret(&s).ok())?;
+    let client = Client::pinned(&paired.addr, &paired.cert_pem, paired.device_id.clone(), key).ok()?;
+    let notice: sprite_proto::Notice = client.get(&format!("/v1/notices/{number}")).ok()?;
+    Some(NoticeText {
+        title: notice.title,
+        text: notice.text,
+    })
+}
