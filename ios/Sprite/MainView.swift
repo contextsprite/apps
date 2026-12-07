@@ -91,16 +91,20 @@ struct DashboardView: View {
                 if !model.notices.isEmpty {
                     Section("Your box told you") {
                         ForEach(model.notices, id: \.seq) { notice in
-                            Button { if !notice.workflowId.isEmpty { model.tab = 3 } } label: {
-                                HStack(alignment: .top, spacing: 12) {
-                                    SymbolTile(symbol: "bell.fill", tint: .spriteSky, size: 36)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(notice.title).font(.headline)
-                                        if !notice.text.isEmpty { Text(notice.text).font(.footnote).foregroundStyle(.secondary).lineLimit(3) }
-                                        Text(Date(timeIntervalSince1970: TimeInterval(notice.at)), style: .relative).font(.caption).foregroundStyle(.secondary)
+                            VStack(alignment: .leading, spacing: 8) {
+                                Button { if !notice.workflowId.isEmpty { model.tab = 3 } } label: {
+                                    HStack(alignment: .top, spacing: 12) {
+                                        SymbolTile(symbol: answerable(notice) ? "questionmark.bubble.fill" : "bell.fill", tint: .spriteSky, size: 36)
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(notice.title).font(.headline)
+                                            if !notice.text.isEmpty { Text(notice.text).font(.footnote).foregroundStyle(.secondary).lineLimit(3) }
+                                            Text(Date(timeIntervalSince1970: TimeInterval(notice.at)), style: .relative).font(.caption).foregroundStyle(.secondary)
+                                        }
                                     }
-                                }
-                            }.foregroundStyle(.primary)
+                                }.foregroundStyle(.primary)
+                                // Only the latest thing a run said can still be answered.
+                                if answerable(notice) { AnswerButtons(run: notice.run, choices: notice.choices) }
+                            }
                         }
                     }
                 }
@@ -135,17 +139,18 @@ struct DashboardView: View {
                     Section {
                         ForEach(Array(model.activity.enumerated()), id: \.offset) { _, entry in
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("\(entry.agent) \(did(entry))").font(.subheadline)
+                                Text("\(entry.agent) \(entry.did)").font(.subheadline)
                                 HStack(spacing: 6) {
                                     Text(Date(timeIntervalSince1970: TimeInterval(entry.at)), style: .relative)
                                     if !entry.ok { Text("refused").foregroundStyle(Color.spriteAmber) }
                                 }.font(.caption).foregroundStyle(.secondary)
                             }
                         }
+                        NavigationLink { AuditView() } label: { Label("Everything they were given", systemImage: "list.bullet.rectangle") }
                     } header: {
                         Text("What assistants did lately")
                     } footer: {
-                        Text("Every read and change by an assistant is logged on your box, next to the data.")
+                        Text("Every call by an assistant is logged on your box, next to the data, with the answer it was sent word for word.")
                     }
                 }
             }
@@ -169,20 +174,8 @@ struct DashboardView: View {
         return parts.joined(separator: " · ")
     }
 
-    /// An access-log line in words.
-    private func did(_ entry: AccessRow) -> String {
-        let detail = entry.detail.isEmpty ? "" : ": \(entry.detail)"
-        switch entry.tool {
-        case "search": return "searched" + (entry.detail.isEmpty ? "" : " (\(entry.detail.replacingOccurrences(of: "query: ", with: "")))")
-        case "get": return "read an item"
-        case "save": return "saved" + detail
-        case "update": return "edited a note"
-        case "send_email": return "asked to send an email" + detail.replacingOccurrences(of: ": to ", with: " to ")
-        case "schema": return "looked at what is here"
-        case "sources": return "looked at your sources"
-        case "refresh": return "asked a source to look for new items"
-        case "request_status": return "checked on a request"
-        default: return "used \(entry.tool)"
-        }
+    /// A notice still asks for an answer while it is the last one its run sent.
+    private func answerable(_ notice: NoticeRow) -> Bool {
+        !notice.choices.isEmpty && !notice.run.isEmpty && model.notices.first { $0.run == notice.run }?.seq == notice.seq
     }
 }

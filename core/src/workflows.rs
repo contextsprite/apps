@@ -1,29 +1,190 @@
 //! Workflows as the app shows them.
 //!
-//! The box runs a workflow as states (see `sprite_proto::WorkflowDef`), and
-//! an assistant writes them. The app shows any workflow in words, one line
-//! per thing a state does or waits for, so the person can read what they
-//! are switching on.
+//! The box runs a workflow as a statechart an assistant wrote. For each
+//! one it sends the workflow in words and its diagram already laid out:
+//! boxes, arrows and labels with their places. The app draws that on a
+//! canvas the person can zoom and pan, so nothing here works out a layout.
 
-use sprite_proto::{WfAction, WfCheck, WfInput, WorkflowChange, WorkflowDef, WorkflowInfo};
+use serde::Deserialize;
+use sprite_proto::{RunReply, WfRun, WorkflowChange, WorkflowInfo, Zone};
 
 use crate::{Result, Sprite, client_of};
 
-/// A state in words, for showing a workflow whatever its shape.
+/// A line of the workflow in words. `kind` picks its picture; `depth` is
+/// 0 for a state and 1 for what belongs to it.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct StateLine {
-    pub id: String,
-    /// `start`, `notify`, `note`, `wait` or `item`: which picture to show.
-    pub symbol: String,
+pub struct FlowLine {
+    pub kind: String,
     pub text: String,
-    /// Where it leads when that is not simply the next line; else empty.
-    pub leads: String,
+    pub depth: u8,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct FlowPoint {
+    pub x: f64,
+    pub y: f64,
+}
+
+/// One line inside a state's box: a picture, or none, and words.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FlowNodeLine {
+    pub kind: String,
+    pub text: String,
+}
+
+/// A state's box.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct FlowNode {
+    pub id: String,
+    /// `wait`, `poll`, `gate`, `think`, `action` or `end`.
+    pub kind: String,
+    pub title: String,
+    pub waits: String,
+    pub lines: Vec<FlowNodeLine>,
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+    /// How many runs are in this state now.
+    pub live: u32,
+}
+
+/// An arrow from one state to another, with its label.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct FlowEdge {
+    pub from: String,
+    pub to: String,
+    /// `item`, `reply`, `time`, `timer`, `check`, `always`, `yes`, `no`,
+    /// `stale` or `think`.
+    pub kind: String,
+    /// A line that starts with ⚡ is something done on the way.
+    pub label: Vec<String>,
+    /// The curve: a start point, then three points for each bend.
+    pub points: Vec<FlowPoint>,
+    /// The middle of the label, and its size.
+    pub lx: f64,
+    pub ly: f64,
+    pub lw: f64,
+    pub lh: f64,
+    /// The arrow stops at a small end mark of its own.
+    pub stub: bool,
+}
+
+/// The diagram, laid out by the box. Everything inside a box or a label
+/// sits on a grid of 8: pictures at 16 from the left, words at 40, a
+/// line every 16.
+#[derive(Debug, Clone, PartialEq, Default, uniffi::Record)]
+pub struct FlowGraph {
+    pub width: f64,
+    pub height: f64,
+    /// The "starts" box: its lines and where it sits.
+    pub start: Vec<String>,
+    pub start_x: f64,
+    pub start_y: f64,
+    pub start_w: f64,
+    pub start_h: f64,
+    pub nodes: Vec<FlowNode>,
+    pub edges: Vec<FlowEdge>,
+}
+
+/// The diagram as the box sends it.
+#[derive(Deserialize)]
+struct WireGraph {
+    width: f64,
+    height: f64,
+    start: Vec<String>,
+    start_box: (f64, f64, f64, f64),
+    nodes: Vec<WireNode>,
+    edges: Vec<WireEdge>,
+}
+
+#[derive(Deserialize)]
+struct WireNode {
+    id: String,
+    kind: String,
+    title: String,
+    waits: String,
+    lines: Vec<(String, String)>,
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    live: u32,
+}
+
+#[derive(Deserialize)]
+struct WireEdge {
+    from: String,
+    to: String,
+    kind: String,
+    label: Vec<String>,
+    points: Vec<(f64, f64)>,
+    lx: f64,
+    ly: f64,
+    lw: f64,
+    lh: f64,
+    #[serde(default)]
+    stub: bool,
+}
+
+fn graph(wire: serde_json::Value) -> FlowGraph {
+    let Ok(g) = serde_json::from_value::<WireGraph>(wire) else {
+        return FlowGraph::default();
+    };
+    FlowGraph {
+        width: g.width,
+        height: g.height,
+        start: g.start,
+        start_x: g.start_box.0,
+        start_y: g.start_box.1,
+        start_w: g.start_box.2,
+        start_h: g.start_box.3,
+        nodes: g
+            .nodes
+            .into_iter()
+            .map(|n| FlowNode {
+                id: n.id,
+                kind: n.kind,
+                title: n.title,
+                waits: n.waits,
+                lines: n.lines.into_iter().map(|(kind, text)| FlowNodeLine { kind, text }).collect(),
+                x: n.x,
+                y: n.y,
+                w: n.w,
+                h: n.h,
+                live: n.live,
+            })
+            .collect(),
+        edges: g
+            .edges
+            .into_iter()
+            .map(|e| FlowEdge {
+                from: e.from,
+                to: e.to,
+                kind: e.kind,
+                label: e.label,
+                points: e.points.into_iter().map(|(x, y)| FlowPoint { x, y }).collect(),
+                lx: e.lx,
+                ly: e.ly,
+                lw: e.lw,
+                lh: e.lh,
+                stub: e.stub,
+            })
+            .collect(),
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct RunStepRow {
     pub at: u64,
     pub text: String,
+}
+
+/// Something a run remembers.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct RunVar {
+    pub name: String,
+    pub value: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -35,32 +196,45 @@ pub struct RunRow {
     pub ended_at: u64,
     /// `done`, `stopped` or `failed`; empty while under way.
     pub outcome: String,
-    /// When its wait ends; 0 when it waits for no time.
+    /// The state it is in, in words; empty once ended.
+    pub state: String,
+    /// When it next does something by itself; 0 when no time is set.
     pub wake_at: u64,
+    /// The version of the workflow it follows.
+    pub version: u32,
+    /// The question it waits on an answer to; empty when it asked none.
+    pub question: String,
+    /// The words the person can answer with now.
+    pub choices: Vec<String>,
+    pub vars: Vec<RunVar>,
     pub steps: Vec<RunStepRow>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct WorkflowRow {
     pub id: String,
     pub name: String,
     pub enabled: bool,
+    pub version: u32,
     pub runs: u64,
     pub active: u64,
-    pub lines: Vec<StateLine>,
     /// The assistant that wrote it; empty when no assistant did.
     pub written_by: String,
     /// An assistant wrote it and the person has not said yes: it is off.
     pub waiting: bool,
     /// While waiting: the id of the workflow it would take the place of.
     pub replaces: String,
-    /// Only filled in by `workflow`: of the latest `looked_at` items of
-    /// the type that starts it, how many its checks catch, and up to five
-    /// of their titles.
+    /// The rest is only filled in by `workflow`.
+    pub lines: Vec<FlowLine>,
+    pub graph: FlowGraph,
+    /// What in it needs a model on the box; empty when nothing does.
+    pub needs_model: Vec<String>,
+    /// Of the latest `looked_at` items of the type that starts it, how
+    /// many it would have started on, and up to five of their titles.
     pub would_start: Vec<String>,
     pub would_start_count: u64,
     pub looked_at: u64,
-    /// Newest first. Only filled in by `workflow`.
+    /// Newest first.
     pub recent: Vec<RunRow>,
 }
 
@@ -73,130 +247,76 @@ pub struct NoticeRow {
     pub text: String,
     /// The workflow that said it; empty when it was not one.
     pub workflow_id: String,
+    /// The run to answer, and the words to answer with; empty when it
+    /// asks for no answer.
+    pub run: String,
+    pub choices: Vec<String>,
 }
 
-pub(crate) fn span(secs: u64) -> String {
-    let say = |n: u64, unit: &str| format!("{n} {unit}{}", if n == 1 { "" } else { "s" });
-    match secs {
-        s if s < 60 => say(s, "second"),
-        s if s < 3600 => say(s / 60, "minute"),
-        s if s < 86_400 => say(s / 3600, "hour"),
-        s => say(s / 86_400, "day"),
-    }
+/// `WAIT_PAID` is "Wait paid".
+fn title(id: &str) -> String {
+    let s = id.replace('_', " ").to_lowercase();
+    let mut c = s.chars();
+    c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
 }
 
-fn check_words(check: &WfCheck) -> String {
-    let field = check.field.replace('_', " ");
-    match check.op.as_str() {
-        "is" => format!("{field} is {}", check.value),
-        "is_not" => format!("{field} is not {}", check.value),
-        "contains" => format!("{field} contains \"{}\"", check.value),
-        "has" => format!("it has {field}"),
-        "above" => format!("{field} is above {}", check.value),
-        "below" => format!("{field} is below {}", check.value),
-        other => format!("{field} {other} {}", check.value),
+fn show(v: &serde_json::Value) -> String {
+    match v {
+        serde_json::Value::String(s) => s.clone(),
+        other => other.to_string(),
     }
 }
 
-fn input_words(input: &WfInput, first: bool) -> String {
-    let mut text = match (input.on.as_str(), first) {
-        ("time", _) => return format!("Wait {}", span(input.after_secs)),
-        (_, true) => format!("When a new {} item comes in", input.kind.replace('_', " ")),
-        (_, false) => format!("Wait for a new {} item", input.kind.replace('_', " ")),
-    };
-    if !input.checks.is_empty() {
-        text += " where ";
-        text += &input.checks.iter().map(check_words).collect::<Vec<_>>().join(" and ");
+fn run_row(r: WfRun) -> RunRow {
+    RunRow {
+        id: r.id,
+        started_by: r.started_by,
+        started_at: r.started_at,
+        ended_at: r.ended_at,
+        outcome: r.outcome,
+        state: title(&r.state),
+        wake_at: r.wake_at,
+        version: r.version,
+        question: r.question,
+        choices: r.choices,
+        vars: r
+            .vars
+            .iter()
+            .map(|(name, value)| RunVar {
+                name: name.replace(['_', '.'], " "),
+                value: show(value),
+            })
+            .collect(),
+        steps: r.steps.into_iter().map(|s| RunStepRow { at: s.at, text: s.text }).collect(),
     }
-    if !first && input.within_secs > 0 {
-        text += &format!(", for at most {}", span(input.within_secs));
-    }
-    text
-}
-
-fn action_words(action: &WfAction) -> String {
-    match action.act.as_str() {
-        "notify" => format!("Tell me: {}", action.title),
-        "note" => format!("Write a note: {}", action.title),
-        other => format!("{other}: {}", action.title),
-    }
-}
-
-fn lines(def: &WorkflowDef) -> Vec<StateLine> {
-    let mut out = Vec::new();
-    for (i, state) in def.states.iter().enumerate() {
-        let first = state.id == def.start;
-        let next = def.states.get(i + 1).map(|s| s.id.as_str()).unwrap_or("");
-        let mut leads = Vec::new();
-        if state.then != next {
-            leads.push(if state.then.is_empty() {
-                "then it ends".to_string()
-            } else {
-                format!("then to {}", state.then)
-            });
-        }
-        let limited = state.waits.as_ref().is_some_and(|i| i.on == "item" && i.within_secs > 0 && !first);
-        if limited {
-            leads.push(if state.otherwise.is_empty() {
-                "if nothing comes, it ends".to_string()
-            } else {
-                format!("if nothing comes, to {}", state.otherwise)
-            });
-        }
-        let leads = leads.join("; ");
-        let waits = state.waits.as_ref().map(|input| StateLine {
-            id: state.id.clone(),
-            symbol: if first {
-                "start"
-            } else if input.on == "time" {
-                "wait"
-            } else {
-                "item"
-            }
-            .to_string(),
-            text: input_words(input, first),
-            leads: leads.clone(),
-        });
-        if let Some(action) = &state.does {
-            out.push(StateLine {
-                id: state.id.clone(),
-                symbol: action.act.clone(),
-                text: action_words(action),
-                leads: if waits.is_some() { String::new() } else { leads.clone() },
-            });
-        }
-        out.extend(waits);
-    }
-    out
 }
 
 fn row(info: WorkflowInfo) -> WorkflowRow {
     WorkflowRow {
-        lines: lines(&info.def),
+        id: info.id,
+        name: info.name,
+        enabled: info.enabled,
+        version: info.version,
+        runs: info.runs,
+        active: info.active,
         written_by: info.written_by,
         waiting: info.waiting,
         replaces: info.replaces,
+        lines: info
+            .lines
+            .into_iter()
+            .map(|l| FlowLine {
+                kind: l.kind,
+                text: l.text,
+                depth: l.depth,
+            })
+            .collect(),
+        graph: graph(info.graph),
+        needs_model: info.needs_model,
         would_start: info.would_start,
         would_start_count: info.would_start_count,
         looked_at: info.looked_at,
-        name: info.def.name,
-        id: info.id,
-        enabled: info.enabled,
-        runs: info.runs,
-        active: info.active,
-        recent: info
-            .recent
-            .into_iter()
-            .map(|r| RunRow {
-                id: r.id,
-                started_by: r.started_by,
-                started_at: r.started_at,
-                ended_at: r.ended_at,
-                outcome: r.outcome,
-                wake_at: r.wake_at,
-                steps: r.steps.into_iter().map(|s| RunStepRow { at: s.at, text: s.text }).collect(),
-            })
-            .collect(),
+        recent: info.recent.into_iter().map(run_row).collect(),
     }
 }
 
@@ -208,7 +328,7 @@ impl Sprite {
         Ok(list.into_iter().map(row).collect())
     }
 
-    /// One workflow with its latest runs.
+    /// One workflow in words, as a diagram, and with its latest runs.
     pub fn workflow(&self, id: String) -> Result<WorkflowRow> {
         let inner = self.lock();
         Ok(row(client_of(&inner)?.get(&format!("/v1/workflows/{id}"))?))
@@ -231,6 +351,21 @@ impl Sprite {
         Ok(())
     }
 
+    /// Answer a run: yes or no to its question, or one of the words its
+    /// message offered.
+    pub fn reply_run(&self, run: String, word: String) -> Result<RunRow> {
+        let inner = self.lock();
+        Ok(run_row(client_of(&inner)?.post(&format!("/v1/runs/{run}/reply"), &RunReply { word })?))
+    }
+
+    /// Tell the box what time zone this phone is in, in minutes east of
+    /// UTC: what "every day at 09:00" means there.
+    pub fn set_zone(&self, utc_offset_min: i32) -> Result<()> {
+        let inner = self.lock();
+        let _: Zone = client_of(&inner)?.put("/v1/zone", &Zone { utc_offset_min })?;
+        Ok(())
+    }
+
     /// The latest things the box told this person, newest first.
     pub fn notices(&self, limit: u32) -> Result<Vec<NoticeRow>> {
         let inner = self.lock();
@@ -243,6 +378,8 @@ impl Sprite {
                 title: n.title,
                 text: n.text,
                 workflow_id: n.by.strip_prefix("workflow:").unwrap_or("").to_string(),
+                run: n.run,
+                choices: n.choices,
             })
             .collect())
     }
@@ -251,63 +388,42 @@ impl Sprite {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sprite_proto::WfState;
-
-    fn gym() -> WorkflowDef {
-        let wait = |on: &str, kind: &str, secs: u64| {
-            Some(WfInput {
-                on: on.into(),
-                kind: kind.into(),
-                after_secs: if on == "time" { secs } else { 0 },
-                within_secs: if on == "item" { secs } else { 0 },
-                ..Default::default()
-            })
-        };
-        let mut start = wait("item", "location", 0);
-        start.as_mut().unwrap().checks = vec![WfCheck {
-            field: "arrived".into(),
-            op: "is".into(),
-            value: "Gym".into(),
-        }];
-        let does = |act: &str, title: &str| {
-            Some(WfAction {
-                act: act.into(),
-                title: title.into(),
-                text: String::new(),
-            })
-        };
-        let state = |id: &str, does: Option<WfAction>, waits: Option<WfInput>, then: &str, otherwise: &str| WfState {
-            id: id.into(),
-            does,
-            waits,
-            then: then.into(),
-            otherwise: otherwise.into(),
-        };
-        WorkflowDef {
-            name: "At the gym".into(),
-            start: "arrive".into(),
-            states: vec![
-                state("arrive", None, start, "tell", ""),
-                state("tell", does("notify", "You're at {arrived}"), wait("time", "", 5400), "out", ""),
-                state("out", None, wait("item", "location", 7200), "log", "tell"),
-                state("log", does("note", "Gym visit"), None, "", ""),
-            ],
-        }
-    }
+    use serde_json::json;
 
     #[test]
-    fn any_workflow_is_put_in_words() {
-        let said: Vec<(String, String, String)> = lines(&gym()).into_iter().map(|l| (l.symbol, l.text, l.leads)).collect();
-        let line = |symbol: &str, text: &str, leads: &str| (symbol.to_string(), text.to_string(), leads.to_string());
+    fn the_diagram_and_a_run_come_through() {
+        let wire = json!({
+            "name": "At the gym", "width": 400.0, "height": 300.0,
+            "start": ["Starts when a location item comes in"], "start_box": [10.0, 40.0, 380.0, 64.0],
+            "nodes": [{ "id": "THERE", "kind": "wait", "title": "There", "waits": "waits for location",
+                "lines": [["tell", "Tell you: “You're at ‹place›”"], ["", "and more"]], "x": 80.0, "y": 170.0, "w": 240.0, "h": 120.0, "live": 1 }],
+            "edges": [{ "from": "THERE", "to": "END", "kind": "reply", "label": ["you answer “done”", "⚡ keep a note"],
+                "points": [[200.0, 290.0], [200.0, 300.0], [210.0, 310.0], [220.0, 320.0]], "lx": 200.0, "ly": 300.0, "lw": 120.0, "lh": 48.0, "stub": true }],
+        });
+        let g = graph(wire);
+        assert_eq!((g.width, g.start_w, g.nodes.len(), g.edges.len()), (400.0, 380.0, 1, 1));
         assert_eq!(
-            said,
-            [
-                line("start", "When a new location item comes in where arrived is Gym", ""),
-                line("notify", "Tell me: You're at {arrived}", ""),
-                line("wait", "Wait 1 hour", ""),
-                line("item", "Wait for a new location item, for at most 2 hours", "if nothing comes, to tell"),
-                line("note", "Write a note: Gym visit", ""),
-            ]
+            (g.nodes[0].lines[0].kind.as_str(), g.nodes[0].lines[1].text.as_str(), g.nodes[0].live),
+            ("tell", "and more", 1)
         );
+        assert_eq!((g.edges[0].points.len(), g.edges[0].points[3].y, g.edges[0].stub), (4, 320.0, true));
+        // A graph the app cannot read draws nothing, and breaks nothing.
+        assert_eq!(graph(json!({ "boxes": [] })), FlowGraph::default());
+
+        let run: WfRun = serde_json::from_value(json!({
+            "id": "run_1", "workflow_id": "wf_1", "started_by": "Arrived at Gym", "started_at": 5, "state": "WAIT_PAID",
+            "version": 2, "vars": { "trip.leave_by": "18:00", "amount": 82.4 }, "question": "Still pay it?", "choices": ["yes", "no"],
+        }))
+        .unwrap();
+        let row = run_row(run);
+        assert_eq!((row.state.as_str(), row.version, row.question.as_str()), ("Wait paid", 2, "Still pay it?"));
+        assert!(row.vars.contains(&RunVar {
+            name: "trip leave by".into(),
+            value: "18:00".into()
+        }));
+        assert!(row.vars.contains(&RunVar {
+            name: "amount".into(),
+            value: "82.4".into()
+        }));
     }
 }

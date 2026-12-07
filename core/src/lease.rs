@@ -190,6 +190,10 @@ pub fn answer_lease(secrets: Arc<dyn SecretStore>, net: String) -> LeaseOutcome 
 pub struct NoticeText {
     pub title: String,
     pub text: String,
+    /// The run to answer and the words to answer with; empty when the
+    /// notice asks for no answer.
+    pub run: String,
+    pub choices: Vec<String>,
 }
 
 /// The phone was woken with news from its box: ask the box what it is.
@@ -205,5 +209,23 @@ pub fn notice_text(secrets: Arc<dyn SecretStore>, number: u64) -> Option<NoticeT
     Some(NoticeText {
         title: notice.title,
         text: notice.text,
+        run: notice.run,
+        choices: notice.choices,
     })
+}
+
+/// Answer a run from a notification's button, without opening the app.
+/// Like `notice_text`, it works from the keychain alone. False when the
+/// box could not be reached or would not take the answer.
+#[uniffi::export]
+pub fn answer_run(secrets: Arc<dyn SecretStore>, run: String, word: String) -> bool {
+    let answer = || {
+        let paired: Paired = serde_json::from_slice(&secrets.get(crate::SECRET_BOX.into())?).ok()?;
+        let key = secrets.get(SECRET_DEVICE.into()).and_then(|s| DeviceKey::from_secret(&s).ok())?;
+        let client = Client::pinned(&paired.addr, &paired.cert_pem, paired.device_id.clone(), key).ok()?;
+        client
+            .post::<sprite_proto::WfRun>(&format!("/v1/runs/{run}/reply"), &sprite_proto::RunReply { word: word.clone() })
+            .ok()
+    };
+    answer().is_some()
 }

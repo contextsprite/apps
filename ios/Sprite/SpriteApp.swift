@@ -16,6 +16,26 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         completionHandler(info?["kind"] as? String == "news" ? [.banner, .list, .sound] : [])
     }
 
+    /// A button on a notification was tapped: give the run its answer
+    /// without opening the app. A plain tap opens the app as usual.
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
+        let info = response.notification.request.content.userInfo
+        let word = response.actionIdentifier
+        guard let run = info["sprite-run"] as? String, !run.isEmpty, word != UNNotificationDefaultActionIdentifier, word != UNNotificationDismissActionIdentifier else {
+            completionHandler()
+            return
+        }
+        DispatchQueue.global(qos: .userInitiated).async {
+            if !answerRun(secrets: KeychainSecrets(), run: run, word: word) {
+                let content = UNMutableNotificationContent()
+                content.title = "Your answer did not get through"
+                content.body = "Open Sprite to answer again."
+                center.add(UNNotificationRequest(identifier: "sprite-answer-\(run)", content: content, trigger: nil))
+            }
+            completionHandler()
+        }
+    }
+
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
         let hex = deviceToken.map { String(format: "%02x", $0) }.joined()
         NotificationCenter.default.post(name: .spritePushToken, object: hex)

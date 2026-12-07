@@ -255,6 +255,23 @@ final class AppModel: ObservableObject {
         await loadOverview()
     }
 
+    /// Answer a run: yes or no to its question, or a word its message offered.
+    func reply(run: String, word: String) async {
+        do { _ = try await core { try $0.replyRun(run: run, word: word) } } catch { show(error) }
+        await loadOverview()
+    }
+
+    /// The zone this phone last told the box it is in, in minutes east of UTC.
+    private var zoneSent: Int32?
+
+    /// Tell the box what "every day at 09:00" means here. Sent again when
+    /// the clocks change or the person travels.
+    private func sendZone() async {
+        let minutes = Int32(TimeZone.current.secondsFromGMT() / 60)
+        guard zoneSent != minutes else { return }
+        if (try? await core({ try $0.setZone(utcOffsetMin: minutes) })) != nil { zoneSent = minutes }
+    }
+
     func setWorkflow(_ id: String, on: Bool) async {
         do { _ = try await core { try $0.enableWorkflow(id: id, enabled: on) } } catch { show(error) }
         await loadOverview()
@@ -291,6 +308,7 @@ final class AppModel: ObservableObject {
         if let list = try? await core({ try $0.workflows() }) { workflows = list }
         if let list = try? await core({ try $0.notices(limit: 5) }) { notices = list }
         await loadApprovals()
+        await sendZone()
         location.flush()
     }
 

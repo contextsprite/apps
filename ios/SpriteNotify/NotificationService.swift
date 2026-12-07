@@ -26,6 +26,12 @@ final class NotificationService: UNNotificationServiceExtension {
                     self.lock.lock()
                     self.content?.title = notice.title
                     self.content?.body = notice.text
+                    if !notice.run.isEmpty && !notice.choices.isEmpty {
+                        // The words to answer with become buttons; the app
+                        // gives the run the one that was tapped.
+                        self.content?.userInfo["sprite-run"] = notice.run
+                        self.content?.categoryIdentifier = Self.category(for: notice.choices)
+                    }
                     self.lock.unlock()
                 }
                 self.deliver()
@@ -48,6 +54,25 @@ final class NotificationService: UNNotificationServiceExtension {
             self.lock.unlock()
             self.deliver()
         }
+    }
+
+    /// A notification category whose buttons are these words, registered
+    /// before the notification is shown. Returns its name.
+    private static func category(for choices: [String]) -> String {
+        let name = "sprite-answer-" + choices.joined(separator: "-")
+        let actions = choices.prefix(4).map { word in
+            UNNotificationAction(identifier: word, title: word.prefix(1).uppercased() + word.dropFirst(), options: word == "no" ? [.destructive] : [])
+        }
+        let center = UNUserNotificationCenter.current()
+        let done = DispatchSemaphore(value: 0)
+        center.getNotificationCategories { known in
+            var all = known.filter { $0.identifier != name }
+            all.insert(UNNotificationCategory(identifier: name, actions: actions, intentIdentifiers: []))
+            center.setNotificationCategories(all)
+            done.signal()
+        }
+        _ = done.wait(timeout: .now() + 2)
+        return name
     }
 
     /// The system is about to stop this extension: show what there is.

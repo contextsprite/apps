@@ -164,6 +164,12 @@ pub struct AccessRow {
     pub tool: String,
     pub detail: String,
     pub ok: bool,
+    /// The entry's number, for `access_sent`.
+    pub id: u64,
+    /// What the answer held, by title.
+    pub gave: Vec<String>,
+    /// How much was sent to the assistant, in bytes.
+    pub bytes: u64,
 }
 
 /// The "Connect an assistant" screen: the address to give the assistant, and
@@ -705,8 +711,18 @@ impl Sprite {
                 tool: e.tool,
                 detail: e.detail,
                 ok: e.ok,
+                id: e.id,
+                gave: e.gave,
+                bytes: e.bytes,
             })
             .collect())
+    }
+
+    /// Everything one call of an assistant was sent, word for word.
+    pub fn access_sent(&self, id: u64) -> Result<String> {
+        let inner = self.lock();
+        let sent: sprite_proto::AccessSent = client_of(&inner)?.get(&format!("/v1/access_log/{id}"))?;
+        Ok(sent.sent)
     }
 
     /// "Connect an assistant" was tapped: for ten minutes the box lets an

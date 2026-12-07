@@ -109,27 +109,49 @@ extension WorkflowRow {
     }
 }
 
-extension StateLine {
-    /// Pictures and colour tell the kinds of state apart, not shapes.
-    var picture: (String, Color) {
-        switch symbol {
-        case "start": return ("bolt.fill", .spriteAmber)
-        case "notify": return ("bell.fill", .spriteSky)
-        case "note": return ("note.text", .spriteSky)
-        case "wait": return ("clock.fill", .spriteCream)
-        case "item": return ("tray.and.arrow.down.fill", .spriteCream)
-        default: return ("circle.fill", .spriteSky)
+extension FlowLine {
+    /// Pictures and colour tell the kinds of line apart.
+    var tint: Color {
+        switch kind {
+        case "start", "action", "always", "timer": return .spriteAmber
+        case "yes": return .green
+        case "no": return .red
+        default: return .spriteSky
         }
     }
 }
 
-/// One workflow: what it does, in words, and what its runs did.
+/// The words a person can answer a run with, as buttons.
+struct AnswerButtons: View {
+    let run: String
+    let choices: [String]
+    @EnvironmentObject var model: AppModel
+    var after: () async -> Void = {}
+
+    var body: some View {
+        HStack(spacing: 10) {
+            ForEach(choices, id: \.self) { word in
+                Button(word.prefix(1).uppercased() + word.dropFirst()) {
+                    Task {
+                        await model.reply(run: run, word: word)
+                        await after()
+                    }
+                }
+                .buttonStyle(.bordered)
+                .tint(word == "no" ? .red : word == "yes" ? .green : .accentColor)
+            }
+        }
+    }
+}
+
+/// One workflow: its diagram, what it does in words, and what its runs did.
 struct WorkflowView: View {
     let id: String
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
     @State private var workflow: WorkflowRow?
     @State private var removing = false
+    @State private var width: CGFloat = 340
 
     var body: some View {
         List {
@@ -148,15 +170,43 @@ struct WorkflowView: View {
                         Text(workflow.enabled ? "Running on your box." : "Off. Nothing starts it, and what it had under way was stopped.")
                     }
                 }
-                Section("What it does") {
-                    ForEach(Array(workflow.lines.enumerated()), id: \.offset) { _, line in
-                        HStack(alignment: .top, spacing: 12) {
-                            SymbolTile(symbol: line.picture.0, tint: line.picture.1, size: 32)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(line.text)
-                                if !line.leads.isEmpty { Text(line.leads).font(.footnote).foregroundStyle(.secondary) }
-                            }
+                if !workflow.graph.nodes.isEmpty {
+                    Section {
+                        NavigationLink { FlowScreen(name: workflow.name, graph: workflow.graph) } label: {
+                            FlowCanvas(graph: workflow.graph, interactive: false)
+                                .frame(height: min(FlowCanvas.height(of: workflow.graph, width: width), 460))
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .background(GeometryReader { geo in
+                                    Color.clear.onAppear { width = geo.size.width }.onChange(of: geo.size.width) { _, now in width = now }
+                                })
                         }
+                    } header: {
+                        Text("Diagram")
+                    } footer: {
+                        Text("Tap to open it. There you can zoom with two fingers and drag to move about." + (workflow.active > 0 ? " The number on a state is how many runs are there now." : ""))
+                    }
+                }
+                Section("In words") {
+                    ForEach(Array(workflow.lines.enumerated()), id: \.offset) { _, line in
+                        if line.depth == 0 {
+                            Label { Text(line.text).font(.headline) } icon: {
+                                Image(systemName: FlowCanvas.symbol(line.kind)).foregroundStyle(line.tint)
+                            }
+                        } else {
+                            Label { Text(line.text).font(.callout) } icon: {
+                                Image(systemName: FlowCanvas.symbol(line.kind)).font(.footnote).foregroundStyle(.secondary)
+                            }
+                            .padding(.leading, 24)
+                        }
+                    }
+                }
+                if !workflow.needsModel.isEmpty {
+                    Section {
+                        ForEach(workflow.needsModel, id: \.self) { Label($0, systemImage: "sparkle") }
+                    } header: {
+                        Text("Needs a model")
+                    } footer: {
+                        Text("These steps take judgement that plain rules cannot give. Your box has no model yet, so this workflow cannot be switched on.")
                     }
                 }
                 if workflow.lookedAt > 0 {
@@ -173,10 +223,11 @@ struct WorkflowView: View {
                 }
                 if workflow.waiting {
                     Section {
-                        Button { answer(yes: true, tells: workflow.lines.contains { $0.symbol == "notify" }) } label: {
+                        Button { answer(yes: true) } label: {
                             Label(workflow.replaces.isEmpty ? "Switch it on" : "Switch it on in place of the old one", systemImage: "checkmark.circle.fill")
                         }
-                        Button(role: .destructive) { answer(yes: false, tells: false) } label: { Label("Decline", systemImage: "xmark.circle") }
+                        .disabled(!workflow.needsModel.isEmpty)
+                        Button(role: .destructive) { answer(yes: false) } label: { Label("Decline", systemImage: "xmark.circle") }
                     } footer: {
                         Text("If it isn't what you meant, decline it and tell \(workflow.writtenBy) what to change.")
                     }
@@ -186,21 +237,26 @@ struct WorkflowView: View {
                             Text("Nothing has started it yet.").foregroundStyle(.secondary)
                         }
                         ForEach(workflow.recent, id: \.id) { run in
-                            NavigationLink { RunView(run: run) } label: {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(run.startedBy)
-                                    HStack(spacing: 6) {
-                                        Text(Date(timeIntervalSince1970: TimeInterval(run.startedAt)).formatted(date: .abbreviated, time: .shortened))
-                                        Text("·")
-                                        Text(run.state).foregroundStyle(run.outcome == "failed" ? Color.spriteAmber : .secondary)
-                                    }.font(.caption).foregroundStyle(.secondary)
+                            VStack(alignment: .leading, spacing: 8) {
+                                NavigationLink { RunView(run: run) } label: {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(run.question.isEmpty ? run.startedBy : run.question)
+                                        HStack(spacing: 6) {
+                                            Text(Date(timeIntervalSince1970: TimeInterval(run.startedAt)).formatted(date: .abbreviated, time: .shortened))
+                                            Text("·")
+                                            Text(run.standing).foregroundStyle(run.outcome == "failed" ? Color.spriteAmber : .secondary)
+                                        }.font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }
+                                if run.endedAt == 0 && !run.choices.isEmpty {
+                                    AnswerButtons(run: run.id, choices: run.choices) { await load() }
                                 }
                             }
                         }
                     } header: {
                         Text("Runs")
                     } footer: {
-                        Text("Each thing that starts the workflow gets a run of its own. Your box keeps the last 200.")
+                        Text("Your box keeps the last 200. This is version \(workflow.version); a run follows the version it started under.")
                     }
                     Section {
                         Button("Remove", role: .destructive) { removing = true }
@@ -245,13 +301,13 @@ struct WorkflowView: View {
     }
 
     /// The person's yes or no to a workflow an assistant wrote.
-    private func answer(yes: Bool, tells: Bool) {
+    private func answer(yes: Bool) {
         Task {
             do {
                 if yes {
                     _ = try await model.core { try $0.enableWorkflow(id: id, enabled: true) }
-                    // "Tell me" reaches this phone as a notification.
-                    if tells { await model.enableNotices() }
+                    // What it tells and asks reaches this phone as notifications.
+                    await model.enableNotices()
                     await load()
                 } else {
                     try await model.core { try $0.removeWorkflow(id: id) }
@@ -268,26 +324,36 @@ struct WorkflowView: View {
 }
 
 extension RunRow {
-    /// Where the run stands, in a word or two.
-    var state: String {
+    /// Where the run stands, in a few words.
+    var standing: String {
         switch outcome {
         case "done": return "Done"
         case "stopped": return "Stopped"
         case "failed": return "Went wrong"
         default:
-            guard wakeAt > 0 else { return "Waiting" }
+            if !question.isEmpty { return "Waiting for your answer" }
+            guard wakeAt > 0 else { return state.isEmpty ? "Under way" : "In “\(state)”" }
             let until = Date(timeIntervalSince1970: TimeInterval(wakeAt))
-            return "Waiting until \(until.formatted(date: .omitted, time: .shortened))"
+            let day = Calendar.current.isDateInToday(until) ? Date.FormatStyle.DateStyle.omitted : .abbreviated
+            return "In “\(state)” until \(until.formatted(date: day, time: .shortened))"
         }
     }
 }
 
-/// What one run did, step by step.
+/// What one run did, step by step, and what it remembers.
 struct RunView: View {
     let run: RunRow
 
     var body: some View {
         List {
+            if run.endedAt == 0 && !run.choices.isEmpty {
+                Section {
+                    if !run.question.isEmpty { Text(run.question).font(.headline) }
+                    AnswerButtons(run: run.id, choices: run.choices)
+                } footer: {
+                    Text("Your answer moves this run on.")
+                }
+            }
             Section {
                 ForEach(Array(run.steps.enumerated()), id: \.offset) { _, step in
                     VStack(alignment: .leading, spacing: 2) {
@@ -296,8 +362,17 @@ struct RunView: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
+            } header: {
+                Text("What happened")
             } footer: {
-                Text(run.state)
+                Text(run.standing)
+            }
+            if !run.vars.isEmpty {
+                Section("What it remembers") {
+                    ForEach(run.vars, id: \.name) { item in
+                        LabeledContent(item.name.prefix(1).uppercased() + item.name.dropFirst(), value: item.value)
+                    }
+                }
             }
         }
         .navigationTitle(run.startedBy)
