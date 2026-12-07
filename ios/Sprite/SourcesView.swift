@@ -194,7 +194,9 @@ struct PluginView: View {
         }
         .navigationTitle(plugin?.name ?? "Source")
         .navigationBarTitleDisplayMode(.inline)
-        .navigationDestination(isPresented: $adding) { MailSetupView() }
+        .navigationDestination(isPresented: $adding) {
+            if id == "mail" { MailSetupView() } else if let plugin { PluginSetupView(plugin: plugin) }
+        }
         .task(id: adding) { await model.loadOverview() }
         .confirmationDialog("Remove \(plugin?.name ?? "this source")?", isPresented: $confirmRemove, titleVisibility: .visible) {
             Button("Remove it and delete what it brought in", role: .destructive) { remove() }
@@ -212,7 +214,7 @@ struct PluginView: View {
     /// The plugin's manifest, in sentences.
     private func permissions(_ plugin: ConnectorRow) -> [Permission] {
         var out: [Permission] = []
-        let kinds = plugin.writes.map { $0 == "email" ? "email" : $0 }.joined(separator: ", ")
+        let kinds = plugin.writes.map { $0 == "event" ? "calendar events" : $0 }.joined(separator: ", ")
         if !kinds.isEmpty { out.append(Permission(symbol: "tray.and.arrow.down", text: "Brings in: \(kinds)")) }
         let servers = plugin.reaches.contains { $0.contains("{") } ? "only the servers of the accounts you connect" : plugin.reaches.joined(separator: ", ")
         if !servers.isEmpty { out.append(Permission(symbol: "network", text: "Talks to \(servers)")) }
@@ -275,7 +277,10 @@ struct SourceLine: View {
         switch source.state {
         case "paused": return "pause.fill"
         case "trouble": return "exclamationmark.triangle.fill"
-        default: return source.connector == "mail" ? "envelope.fill" : "puzzlepiece.extension.fill"
+        case _ where source.connector == "mail": return "envelope.fill"
+        case _ where source.connector == "calendar": return "calendar"
+        case _ where source.connector == "weather": return "cloud.sun.fill"
+        default: return "puzzlepiece.extension.fill"
         }
     }
 
@@ -286,7 +291,7 @@ struct SourceLine: View {
         case "paused": return "Off · \(count)"
         case "trouble": return source.error
         case "working": return "Up to date · \(count)"
-        default: return "Signing in…"
+        default: return "Starting…"
         }
     }
 
@@ -373,6 +378,79 @@ struct SourceView: View {
         }
     }
 }
+/// Set up a plugin by filling in what its manifest asks for.
+struct PluginSetupView: View {
+    let plugin: ConnectorRow
+    @EnvironmentObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var values: [String: String] = [:]
+    @State private var busy = false
+    @State private var problem: String?
+
+    private var asked: [SettingRow] { plugin.settings.filter(\.required) }
+    private var ready: Bool { asked.allSatisfy { !(values[$0.name] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } }
+
+    var body: some View {
+        Form {
+            if let problem {
+                Section { Label(problem, systemImage: "exclamationmark.triangle.fill").font(.footnote) }
+            }
+            Section {
+                TextField(plugin.id == "calendar" ? "Name, such as Home or Work" : "Name", text: $name)
+            }
+            Section {
+                ForEach(asked, id: \.name) { field in
+                    let text = Binding(get: { values[field.name] ?? "" }, set: { values[field.name] = $0 })
+                    Group {
+                        if field.secret && plugin.id != "calendar" {
+                            SecureField(field.label, text: text)
+                        } else {
+                            TextField(field.label, text: text, axis: .vertical).lineLimit(1...4)
+                        }
+                    }
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                }
+                if plugin.id == "calendar" {
+                    PasteButton(payloadType: String.self) { found in
+                        if let link = found.first { values["url"] = link.trimmingCharacters(in: .whitespacesAndNewlines) }
+                    }
+                }
+            } footer: {
+                if plugin.id == "calendar" {
+                    Text("Google Calendar, on the web: Settings, pick the calendar, \"Secret address in iCal format\". iCloud: share the calendar as a public calendar and copy its link. Anyone who has the link can read the calendar, so your box keeps it as a secret and only ever reads from it.")
+                } else {
+                    Text("Kept on your box, encrypted with your key.")
+                }
+            }
+            Section {
+                Button { connect() } label: {
+                    HStack {
+                        Text(busy ? "Setting up…" : "Connect")
+                        if busy { Spacer(); ProgressView() }
+                    }
+                }.disabled(!ready || busy)
+            }
+        }
+        .navigationTitle(plugin.name)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func connect() {
+        busy = true
+        let (id, label, settings) = (plugin.id, name.trimmingCharacters(in: .whitespacesAndNewlines), values)
+        Task {
+            do {
+                _ = try await model.core { try $0.addSource(connector: id, name: label, settings: settings) }
+                await model.loadOverview()
+                dismiss()
+            } catch { problem = model.text(error) }
+            busy = false
+        }
+    }
+}
+
 /// Connect a mail account with an app password.
 struct MailSetupView: View {
     @EnvironmentObject var model: AppModel
