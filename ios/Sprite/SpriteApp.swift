@@ -32,7 +32,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
                 content.body = "Open Sprite to answer again."
                 center.add(UNNotificationRequest(identifier: "sprite-answer-\(run)", content: content, trigger: nil))
             }
-            completionHandler()
+            // UIKit takes its snapshot of the app from this call, and stops
+            // the app if it comes from any thread but the main one.
+            DispatchQueue.main.async { completionHandler() }
         }
     }
 
