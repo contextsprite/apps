@@ -38,6 +38,7 @@ final class AppModel: ObservableObject {
     @Published var workflows: [WorkflowRow] = []
     /// The latest things the box told this person, newest first.
     @Published var notices: [NoticeRow] = []
+    @Published var cards: [CardRow] = []
     /// A workflow tells this person things, so this phone takes pushes for
     /// them, whether or not it also unlocks the box.
     @Published var takesNotices = UserDefaults.standard.bool(forKey: "takesNotices") {
@@ -308,7 +309,8 @@ final class AppModel: ObservableObject {
         if let list = try? await core({ try $0.assistants() }) { assistants = list.filter { !$0.revoked } }
         if let list = try? await core({ try $0.accessLog(limit: 8) }) { activity = list }
         if let list = try? await core({ try $0.workflows() }) { workflows = list }
-        if let list = try? await core({ try $0.notices(limit: 5) }) { notices = list }
+        if let list = try? await core({ try $0.notices(limit: 20) }) { notices = list }
+        if let list = try? await core({ try $0.cards() }) { cards = list }
         await loadApprovals()
         await sendZone()
         location.flush()

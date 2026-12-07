@@ -253,6 +253,86 @@ pub struct NoticeRow {
     pub choices: Vec<String>,
 }
 
+/// A place on a card's map.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct MapPoint {
+    pub lat: f64,
+    pub lon: f64,
+}
+
+/// A place marked on a card's map.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct MapMark {
+    pub lat: f64,
+    pub lon: f64,
+    pub label: String,
+    /// What it is, such as `accident` or `slow`; empty for a plain place.
+    pub kind: String,
+}
+
+/// What a workflow shows on the dashboard.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct CardRow {
+    pub workflow_id: String,
+    /// What the card is, such as "Leave on time".
+    pub name: String,
+    pub headline: String,
+    pub text: String,
+    /// About something that needs the person now.
+    pub urgent: bool,
+    /// When it was last shown, in seconds since 1970.
+    pub at: u64,
+    /// The run to answer and the words to answer with; empty when it
+    /// asks for no answer.
+    pub run: String,
+    pub choices: Vec<String>,
+    /// The route to draw, as its points in order; empty for no route.
+    pub route: Vec<MapPoint>,
+    /// What to call the route's two ends; either may be empty.
+    pub route_from: String,
+    pub route_to: String,
+    pub marks: Vec<MapMark>,
+}
+
+/// A line as route services encode it (Google's polyline format).
+pub fn decode_line(text: &str, precision: u32) -> Vec<MapPoint> {
+    let factor = 10f64.powi(precision.min(9) as i32);
+    let bytes = text.as_bytes();
+    let (mut at, mut lat, mut lon) = (0, 0i64, 0i64);
+    let mut out = Vec::new();
+    while at < bytes.len() {
+        let mut pair = [0i64; 2];
+        for value in &mut pair {
+            let (mut shift, mut result) = (0u32, 0i64);
+            loop {
+                let Some(&byte) = bytes.get(at) else { return out };
+                at += 1;
+                let b = byte as i64 - 63;
+                if !(0..64).contains(&b) || shift > 60 {
+                    return out;
+                }
+                result |= (b & 0x1f) << shift;
+                shift += 5;
+                if b < 0x20 {
+                    break;
+                }
+            }
+            *value = if result & 1 == 1 { !(result >> 1) } else { result >> 1 };
+        }
+        lat += pair[0];
+        lon += pair[1];
+        let point = MapPoint {
+            lat: lat as f64 / factor,
+            lon: lon as f64 / factor,
+        };
+        if point.lat.abs() > 90.0 || point.lon.abs() > 180.0 {
+            return Vec::new();
+        }
+        out.push(point);
+    }
+    out
+}
+
 /// `WAIT_PAID` is "Wait paid".
 fn title(id: &str) -> String {
     let s = id.replace('_', " ").to_lowercase();
@@ -366,6 +446,42 @@ impl Sprite {
         Ok(())
     }
 
+    /// What this person's workflows show on the dashboard now: what
+    /// needs them first, then the newest.
+    pub fn cards(&self) -> Result<Vec<CardRow>> {
+        let inner = self.lock();
+        let list: Vec<sprite_proto::Card> = client_of(&inner)?.get("/v1/cards")?;
+        Ok(list
+            .into_iter()
+            .map(|c| {
+                let map = c.map.unwrap_or_default();
+                CardRow {
+                    workflow_id: c.workflow_id,
+                    name: c.name,
+                    headline: c.headline,
+                    text: c.text,
+                    urgent: c.urgent,
+                    at: c.at,
+                    run: c.run,
+                    choices: c.choices,
+                    route: decode_line(&map.line, map.precision),
+                    route_from: map.from,
+                    route_to: map.to,
+                    marks: map
+                        .marks
+                        .into_iter()
+                        .map(|m| MapMark {
+                            lat: m.lat,
+                            lon: m.lon,
+                            label: m.label,
+                            kind: m.kind,
+                        })
+                        .collect(),
+                }
+            })
+            .collect())
+    }
+
     /// The latest things the box told this person, newest first.
     pub fn notices(&self, limit: u32) -> Result<Vec<NoticeRow>> {
         let inner = self.lock();
@@ -388,6 +504,16 @@ impl Sprite {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_route_line_is_decoded_to_its_points() {
+        // Google's own example, at precision 5.
+        let points = decode_line("_p~iF~ps|U_ulLnnqC_mqNvxq`@", 5);
+        let pairs: Vec<(f64, f64)> = points.iter().map(|p| (p.lat, p.lon)).collect();
+        assert_eq!(pairs, vec![(38.5, -120.2), (40.7, -120.95), (43.252, -126.453)]);
+        assert!(decode_line("", 7).is_empty());
+        assert!(decode_line("not a line \u{1}", 7).len() <= 2);
+    }
     use serde_json::json;
 
     #[test]
