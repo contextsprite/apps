@@ -142,6 +142,7 @@ struct PluginView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var adding = false
     @State private var confirmRemove = false
+    @State private var askRoom = false
     @State private var problem: String?
 
     private var plugin: ConnectorRow? { model.plugins.first { $0.id == id } }
@@ -177,7 +178,14 @@ struct PluginView: View {
                     // Nothing to sign in to: it is either on your box for you, or not.
                     if accounts.isEmpty {
                         Section {
-                            Button { turnOn() } label: { Label("Turn on \(plugin.name)", systemImage: "power") }
+                            Button { if plugin.moreRoom.isEmpty { turnOn(room: false) } else { askRoom = true } } label: { Label("Turn on \(plugin.name)", systemImage: "power") }
+                                // On the button, so the question opens beside it.
+                                .confirmationDialog("Let \(plugin.name) use more room?", isPresented: $askRoom, titleVisibility: .visible) {
+                                    Button("Allow and turn on") { turnOn(room: true) }
+                                    Button("Cancel", role: .cancel) {}
+                                } message: {
+                                    Text("It asks for more than plugins usually get: \(plugin.moreRoom).")
+                                }
                         } footer: {
                             Text(plugin.leaves.isEmpty ? "It needs no account." : "It needs no account. \(plugin.leaves)")
                         }
@@ -282,6 +290,7 @@ struct PluginView: View {
             out.append(Permission(symbol: "sparkles", text: "Assistants you share it with can ask: \(tool)"))
         }
         if !plugin.leaves.isEmpty { out.append(Permission(symbol: "arrow.up.right", text: plugin.leaves)) }
+        if !plugin.moreRoom.isEmpty { out.append(Permission(symbol: "externaldrive", text: "Asks for more room than usual: \(plugin.moreRoom)")) }
         for action in plugin.actions {
             out.append(Permission(symbol: "hand.raised", text: "\(action) Asks you each time."))
         }
@@ -298,10 +307,10 @@ struct PluginView: View {
         }
     }
 
-    private func turnOn() {
+    private func turnOn(room: Bool) {
         Task {
             do {
-                _ = try await model.core { try $0.addSource(connector: id, name: "", settings: [:]) }
+                _ = try await model.core { room ? try $0.addSourceWithRoom(connector: id, name: "", settings: [:]) : try $0.addSource(connector: id, name: "", settings: [:]) }
                 problem = nil
             } catch { problem = model.text(error) }
             await model.loadOverview()
@@ -459,6 +468,7 @@ struct PluginSetupView: View {
     @State private var name = ""
     @State private var values: [String: String] = [:]
     @State private var busy = false
+    @State private var askRoom = false
     @State private var problem: String?
 
     private var asked: [SettingRow] { plugin.settings.filter(\.required) }
@@ -498,24 +508,31 @@ struct PluginSetupView: View {
                 }
             }
             Section {
-                Button { connect() } label: {
+                Button { if plugin.moreRoom.isEmpty { connect(room: false) } else { askRoom = true } } label: {
                     HStack {
                         Text(busy ? "Setting up…" : "Connect")
                         if busy { Spacer(); ProgressView() }
                     }
                 }.disabled(!ready || busy)
+                // On the button, so the question opens beside it.
+                .confirmationDialog("Let \(plugin.name) use more room?", isPresented: $askRoom, titleVisibility: .visible) {
+                    Button("Allow and connect") { connect(room: true) }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("It asks for more than plugins usually get: \(plugin.moreRoom).")
+                }
             }
         }
         .navigationTitle(plugin.name)
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    private func connect() {
+    private func connect(room: Bool) {
         busy = true
         let (id, label, settings) = (plugin.id, name.trimmingCharacters(in: .whitespacesAndNewlines), values)
         Task {
             do {
-                _ = try await model.core { try $0.addSource(connector: id, name: label, settings: settings) }
+                _ = try await model.core { room ? try $0.addSourceWithRoom(connector: id, name: label, settings: settings) : try $0.addSource(connector: id, name: label, settings: settings) }
                 await model.loadOverview()
                 dismiss()
             } catch { problem = model.text(error) }

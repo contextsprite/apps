@@ -273,6 +273,9 @@ pub struct ConnectorRow {
     pub leaves: String,
     /// `phone` when this app sends its items in, such as where the phone is.
     pub fed_by: String,
+    /// What it asks for above the room plugins usually get, in words, such
+    /// as "downloads of up to 16 MB at a time"; empty when it asks for none.
+    pub more_room: String,
 }
 
 /// A connected source and how it is doing.
@@ -311,6 +314,22 @@ pub struct ApprovalRow {
     pub body: String,
     /// The action's whole input as JSON, for actions the app has no screen for.
     pub input_json: String,
+}
+
+/// What is above the usual in the room a plugin asks for, in words.
+fn more_room(asks: &sprite_proto::Room) -> String {
+    let usual = sprite_proto::Room::USUAL;
+    let mut parts = Vec::new();
+    if asks.download_mb > usual.download_mb {
+        parts.push(format!("downloads of up to {} MB at a time", asks.download_mb));
+    }
+    if asks.keep_mb > usual.keep_mb {
+        parts.push(format!("up to {} MB kept on your box", asks.keep_mb));
+    }
+    if asks.memory_mb > usual.memory_mb {
+        parts.push(format!("up to {} MB of memory while it works", asks.memory_mb));
+    }
+    parts.join(", ")
 }
 
 fn source_row(s: sprite_proto::SourceInfo) -> SourceRow {
@@ -822,6 +841,7 @@ impl Sprite {
         Ok(list
             .into_iter()
             .map(|c| ConnectorRow {
+                more_room: more_room(&c.asks()),
                 id: c.id,
                 name: c.name,
                 about: c.about,
@@ -867,8 +887,25 @@ impl Sprite {
             connector,
             name,
             settings: settings.into_iter().collect(),
+            room: Default::default(),
         };
         Ok(source_row(client_of(&inner)?.post("/v1/sources", &new)?))
+    }
+
+    /// Connect a source whose plugin asks for more room than plugins
+    /// usually get, after the person said yes to what it asks.
+    pub fn add_source_with_room(&self, connector: String, name: String, settings: HashMap<String, String>) -> Result<SourceRow> {
+        let inner = self.lock();
+        let client = client_of(&inner)?;
+        let list: Vec<sprite_proto::ConnectorInfo> = client.get("/v1/connectors")?;
+        let room = list.iter().find(|c| c.id == connector).map(|c| c.asks()).unwrap_or_default();
+        let new = sprite_proto::NewSource {
+            connector,
+            name,
+            settings: settings.into_iter().collect(),
+            room,
+        };
+        Ok(source_row(client.post("/v1/sources", &new)?))
     }
 
     pub fn pause_source(&self, id: String, paused: bool) -> Result<SourceRow> {
@@ -876,6 +913,7 @@ impl Sprite {
         let change = sprite_proto::SourceChange {
             paused: Some(paused),
             refresh: false,
+            room: None,
         };
         Ok(source_row(client_of(&inner)?.post(&format!("/v1/sources/{id}"), &change)?))
     }
@@ -883,7 +921,11 @@ impl Sprite {
     /// Have a source look for new items now.
     pub fn refresh_source(&self, id: String) -> Result<SourceRow> {
         let inner = self.lock();
-        let change = sprite_proto::SourceChange { paused: None, refresh: true };
+        let change = sprite_proto::SourceChange {
+            paused: None,
+            refresh: true,
+            room: None,
+        };
         Ok(source_row(client_of(&inner)?.post(&format!("/v1/sources/{id}"), &change)?))
     }
 
