@@ -24,6 +24,11 @@ final class AppModel: ObservableObject {
     @Published var tab = 0
     /// The kinds of source this box has, and the ones this person set up.
     @Published var plugins: [ConnectorRow] = []
+    /// What the box's index of plugins offers, and why it couldn't be read.
+    @Published var offers: [PluginOfferRow] = []
+    @Published var offersProblem = ""
+    /// The ids of plugins being installed right now.
+    @Published var installing: Set<String> = []
     @Published var sources: [SourceRow] = []
     @Published var assistants: [AssistantRow] = []
     @Published var activity: [AccessRow] = []
@@ -220,6 +225,14 @@ final class AppModel: ObservableObject {
         if let asks = try? await core({ try $0.approvals() }) { approvals = asks }
     }
 
+    /// Have the box install a plugin from its index, or update it.
+    func install(_ plugin: String) async {
+        installing.insert(plugin)
+        do { try await core { try $0.installPlugin(id: plugin) } } catch { show(error) }
+        installing.remove(plugin)
+        await loadOverview()
+    }
+
     /// Switch every account of a plugin on or off.
     func setPlugin(_ connector: String, on: Bool) async {
         for source in sources where source.connector == connector && source.paused == on {
@@ -231,6 +244,7 @@ final class AppModel: ObservableObject {
     /// What the Dashboard and Sources tabs show. Quiet when the box is out of reach.
     func loadOverview() async {
         if let list = try? await core({ try $0.connectors() }) { plugins = list }
+        if let found = try? await core({ try $0.pluginOffers() }) { offers = found.plugins; offersProblem = found.problem }
         if let list = try? await core({ try $0.sources() }) { sources = list }
         if let list = try? await core({ try $0.assistants() }) { assistants = list.filter { !$0.revoked } }
         if let list = try? await core({ try $0.accessLog(limit: 8) }) { activity = list }

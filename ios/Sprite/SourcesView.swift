@@ -10,6 +10,7 @@ struct PluginsView: View {
     private func accounts(_ plugin: ConnectorRow) -> [SourceRow] { model.sources.filter { $0.connector == plugin.id } }
     private var added: [ConnectorRow] { model.plugins.filter { !accounts($0).isEmpty } }
     private var available: [ConnectorRow] { model.plugins.filter { accounts($0).isEmpty } }
+    private var toGet: [PluginOfferRow] { model.offers.filter { $0.installed.isEmpty } }
 
     var body: some View {
         NavigationStack {
@@ -37,14 +38,45 @@ struct PluginsView: View {
                     }
                 }
                 if !available.isEmpty {
-                    Section(added.isEmpty ? "Add a source" : "Add another") {
+                    Section {
                         ForEach(available, id: \.id) { plugin in
                             NavigationLink(value: plugin.id) { PluginLine(plugin: plugin, accounts: []) }
                         }
+                    } header: {
+                        Text("On your box")
+                    } footer: {
+                        Text("Installed, not set up yet.")
+                    }
+                }
+                if !toGet.isEmpty || !model.offersProblem.isEmpty {
+                    Section {
+                        ForEach(toGet, id: \.id) { offer in
+                            HStack(spacing: 12) {
+                                SymbolTile(symbol: ConnectorRow.symbol(for: offer.id), tint: .spriteSky, size: 40)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(offer.name).font(.headline)
+                                    Text(offer.about).font(.footnote).foregroundStyle(.secondary).lineLimit(3)
+                                }
+                                Spacer()
+                                if model.installing.contains(offer.id) {
+                                    ProgressView()
+                                } else {
+                                    Button("Get") { Task { await model.install(offer.id) } }
+                                        .buttonStyle(.bordered).buttonBorderShape(.capsule)
+                                        .disabled(model.locked || model.offline)
+                                }
+                            }
+                        }
+                    } header: {
+                        Text("Get more")
+                    } footer: {
+                        Text(model.offersProblem.isEmpty
+                            ? "Your box downloads a plugin, checks it is the file its index names, and keeps it. Getting one shares nothing: it does nothing until you set it up."
+                            : "Your box couldn't read the list of plugins: \(model.offersProblem)")
                     }
                 }
                 Section {} footer: {
-                    Text("A source brings something of yours into your box: mail today; health, calendar and places are coming. What a source brings in is encrypted with your key, and no assistant sees it until you share it.")
+                    Text("A source brings something of yours into your box: mail, a calendar, and more as plugins are written. What a source brings in is encrypted with your key, and no assistant sees it until you share it.")
                 }
             }
             .navigationTitle("Sources")
@@ -56,7 +88,9 @@ struct PluginsView: View {
 }
 
 extension ConnectorRow {
-    var symbol: String {
+    var symbol: String { Self.symbol(for: id) }
+
+    static func symbol(for id: String) -> String {
         switch id {
         case "mail": return "envelope.fill"
         case "weather": return "cloud.sun.fill"
@@ -110,6 +144,7 @@ struct PluginView: View {
 
     private var plugin: ConnectorRow? { model.plugins.first { $0.id == id } }
     private var accounts: [SourceRow] { model.sources.filter { $0.connector == id } }
+    private var offer: PluginOfferRow? { model.offers.first { $0.id == id } }
 
     var body: some View {
         List {
@@ -183,9 +218,28 @@ struct PluginView: View {
                     Text("It runs on your box in a sandbox and can do nothing outside this list: no files, no other servers, no other plugin's data. Version \(plugin.version).")
                 }
 
+                if let offer, !offer.available.isEmpty, offer.available != offer.installed {
+                    Section {
+                        Button { Task { await model.install(id) } } label: {
+                            HStack {
+                                Label("Update to version \(offer.available)", systemImage: "arrow.down.circle")
+                                if model.installing.contains(id) { Spacer(); ProgressView() }
+                            }
+                        }.disabled(model.installing.contains(id))
+                    } footer: {
+                        Text("Your box has version \(offer.installed). Updating keeps your accounts and what they brought in.")
+                    }
+                }
+
                 if !accounts.isEmpty {
                     Section {
                         Button("Remove \(plugin.name)", role: .destructive) { confirmRemove = true }
+                    }
+                } else if offer?.removable == true {
+                    Section {
+                        Button("Remove from your box", role: .destructive) { uninstall() }
+                    } footer: {
+                        Text("You can get it again from the Sources tab.")
                     }
                 }
             } else {
@@ -226,6 +280,16 @@ struct PluginView: View {
             out.append(Permission(symbol: "hand.raised", text: "\(action) Asks you each time."))
         }
         return out
+    }
+
+    private func uninstall() {
+        Task {
+            do {
+                try await model.core { try $0.uninstallPlugin(id: id) }
+                await model.loadOverview()
+                dismiss()
+            } catch { problem = model.text(error) }
+        }
     }
 
     private func turnOn() {

@@ -209,6 +209,26 @@ pub struct SettingRow {
     pub required: bool,
 }
 
+/// A plugin the box has or could get from its index.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct PluginOfferRow {
+    pub id: String,
+    pub name: String,
+    pub about: String,
+    /// The version on the box; empty when it is not installed.
+    pub installed: String,
+    /// The version the index offers; empty when it lists none.
+    pub available: String,
+    pub removable: bool,
+}
+
+/// The plugins on offer, and why the index could not be read if it could not.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct PluginOffers {
+    pub plugins: Vec<PluginOfferRow>,
+    pub problem: String,
+}
+
 /// A kind of source this box can connect.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct ConnectorRow {
@@ -830,6 +850,43 @@ impl Sprite {
     pub fn remove_source(&self, id: String) -> Result<()> {
         let inner = self.lock();
         let _: serde_json::Value = client_of(&inner)?.delete(&format!("/v1/sources/{id}"))?;
+        Ok(())
+    }
+
+    // ---- plugins ----
+
+    /// What the box has installed and what its index offers.
+    pub fn plugin_offers(&self) -> Result<PluginOffers> {
+        let inner = self.lock();
+        let list: sprite_proto::PluginList = client_of(&inner)?.get_slow("/v1/plugins", 30)?;
+        Ok(PluginOffers {
+            problem: list.problem,
+            plugins: list
+                .plugins
+                .into_iter()
+                .map(|p| PluginOfferRow {
+                    id: p.id,
+                    name: p.name,
+                    about: p.about,
+                    installed: p.installed,
+                    available: p.available,
+                    removable: p.removable,
+                })
+                .collect(),
+        })
+    }
+
+    /// Have the box install a plugin from its index, or update it.
+    pub fn install_plugin(&self, id: String) -> Result<()> {
+        let inner = self.lock();
+        let _: serde_json::Value = client_of(&inner)?.post_slow(&format!("/v1/plugins/{id}"), &serde_json::json!({}), 180)?;
+        Ok(())
+    }
+
+    /// Remove an installed plugin from the box.
+    pub fn uninstall_plugin(&self, id: String) -> Result<()> {
+        let inner = self.lock();
+        let _: serde_json::Value = client_of(&inner)?.delete(&format!("/v1/plugins/{id}"))?;
         Ok(())
     }
 
