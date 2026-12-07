@@ -44,6 +44,8 @@ final class AppModel: ObservableObject {
     /// What assistants asked to do, waiting ones first.
     @Published var approvals: [ApprovalRow] = []
     var waitingApprovals: Int { approvals.filter { $0.state == "waiting" }.count }
+    /// Workflows an assistant wrote that wait for the person's yes.
+    var waitingWorkflows: Int { workflows.filter(\.waiting).count }
     /// The person chose to let this phone unlock the box after a restart.
     @Published var backgroundUnlock = UserDefaults.standard.bool(forKey: "backgroundUnlock") {
         didSet { UserDefaults.standard.set(backgroundUnlock, forKey: "backgroundUnlock") }
@@ -267,25 +269,6 @@ final class AppModel: ObservableObject {
             for kind in plugin.writes where kind != "place" && !seen.contains(kind) { seen.append(kind) }
         }
         return seen
-    }
-
-    static func kindName(_ kind: String) -> String {
-        switch kind {
-        case "location": return "Position"
-        case "email": return "Email"
-        case "event": return "Calendar event"
-        default: return kind.replacingOccurrences(of: "_", with: " ").capitalized
-        }
-    }
-
-    /// The details of an item a condition or a step's text can use.
-    static func fields(of kind: String) -> [String] {
-        switch kind {
-        case "location": return ["arrived", "left", "place", "title", "speed_kmh"]
-        case "email": return ["from", "subject", "text", "to", "folder", "title"]
-        case "event": return ["title", "location", "calendar", "start"]
-        default: return ["title", "text"]
-        }
     }
 
     /// Switch every account of a plugin on or off.

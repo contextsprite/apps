@@ -1,45 +1,13 @@
-//! Workflows as the app shows and edits them.
+//! Workflows as the app shows them.
 //!
-//! The box runs a workflow as states (see `sprite_proto::WorkflowDef`). The
-//! app's editor makes the plain kind: one thing to wait for, then steps in
-//! a row. `Recipe` is that plain kind; it is turned into states here, and
-//! states are turned back when they have that shape.
+//! The box runs a workflow as states (see `sprite_proto::WorkflowDef`), and
+//! an assistant writes them. The app shows any workflow in words, one line
+//! per thing a state does or waits for, so the person can read what they
+//! are switching on.
 
-use sprite_proto::{WfAction, WfCheck, WfInput, WfState, WorkflowChange, WorkflowDef, WorkflowInfo};
+use sprite_proto::{WfAction, WfCheck, WfInput, WorkflowChange, WorkflowDef, WorkflowInfo};
 
-use crate::{Result, Sprite, SpriteError, client_of};
-
-/// One check on the item, such as `arrived` `is` `Gym`.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct CheckRow {
-    pub field: String,
-    /// `is`, `is_not`, `contains`, `has`, `above` or `below`.
-    pub op: String,
-    pub value: String,
-}
-
-/// One step after the start.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct StepRow {
-    /// `notify`, `note` or `wait`.
-    pub what: String,
-    /// For `notify` and `note`. May hold `{title}`, `{text}` or `{field}`.
-    pub title: String,
-    pub text: String,
-    /// For `wait`.
-    pub secs: u64,
-}
-
-/// A workflow of the plain kind: when an item like this comes in, do these
-/// steps one after the other.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct Recipe {
-    pub name: String,
-    /// The item type that starts it, such as `location`.
-    pub kind: String,
-    pub checks: Vec<CheckRow>,
-    pub steps: Vec<StepRow>,
-}
+use crate::{Result, Sprite, client_of};
 
 /// A state in words, for showing a workflow whatever its shape.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -80,9 +48,18 @@ pub struct WorkflowRow {
     pub runs: u64,
     pub active: u64,
     pub lines: Vec<StateLine>,
-    /// The workflow as the editor takes it; none when it has branches the
-    /// editor cannot show.
-    pub recipe: Option<Recipe>,
+    /// The assistant that wrote it; empty when no assistant did.
+    pub written_by: String,
+    /// An assistant wrote it and the person has not said yes: it is off.
+    pub waiting: bool,
+    /// While waiting: the id of the workflow it would take the place of.
+    pub replaces: String,
+    /// Only filled in by `workflow`: of the latest `looked_at` items of
+    /// the type that starts it, how many its checks catch, and up to five
+    /// of their titles.
+    pub would_start: Vec<String>,
+    pub would_start_count: u64,
+    pub looked_at: u64,
     /// Newest first. Only filled in by `workflow`.
     pub recent: Vec<RunRow>,
 }
@@ -193,116 +170,15 @@ fn lines(def: &WorkflowDef) -> Vec<StateLine> {
     out
 }
 
-/// States in the plain shape, as a recipe; none for any other shape.
-fn recipe(def: &WorkflowDef) -> Option<Recipe> {
-    let start = def.state(&def.start)?;
-    let input = start.waits.as_ref()?;
-    if input.on != "item" || start.does.is_some() || input.within_secs > 0 {
-        return None;
-    }
-    let mut steps = Vec::new();
-    let mut next = start.then.clone();
-    let mut seen = vec![start.id.clone()];
-    while !next.is_empty() {
-        let state = def.state(&next)?;
-        if seen.contains(&state.id) {
-            return None;
-        }
-        seen.push(state.id.clone());
-        if let Some(action) = &state.does {
-            steps.push(StepRow {
-                what: action.act.clone(),
-                title: action.title.clone(),
-                text: action.text.clone(),
-                secs: 0,
-            });
-        }
-        match &state.waits {
-            None => {}
-            Some(wait) if wait.on == "time" => steps.push(StepRow {
-                what: "wait".into(),
-                title: String::new(),
-                text: String::new(),
-                secs: wait.after_secs,
-            }),
-            Some(_) => return None,
-        }
-        next = state.then.clone();
-    }
-    if seen.len() != def.states.len() {
-        return None;
-    }
-    Some(Recipe {
-        name: def.name.clone(),
-        kind: input.kind.clone(),
-        checks: input
-            .checks
-            .iter()
-            .map(|c| CheckRow {
-                field: c.field.clone(),
-                op: c.op.clone(),
-                value: c.value.clone(),
-            })
-            .collect(),
-        steps,
-    })
-}
-
-fn states(recipe: &Recipe) -> WorkflowDef {
-    let id = |i: usize| if i == 0 { "start".to_string() } else { format!("step{i}") };
-    let mut states = vec![WfState {
-        id: id(0),
-        waits: Some(WfInput {
-            on: "item".into(),
-            kind: recipe.kind.trim().to_string(),
-            checks: recipe
-                .checks
-                .iter()
-                .filter(|c| !c.field.trim().is_empty())
-                .map(|c| WfCheck {
-                    field: c.field.trim().to_lowercase().replace(' ', "_"),
-                    op: c.op.clone(),
-                    value: c.value.trim().to_string(),
-                })
-                .collect(),
-            ..Default::default()
-        }),
-        ..Default::default()
-    }];
-    for (i, step) in recipe.steps.iter().enumerate() {
-        let mut state = WfState {
-            id: id(i + 1),
-            ..Default::default()
-        };
-        if step.what == "wait" {
-            state.waits = Some(WfInput {
-                on: "time".into(),
-                after_secs: step.secs,
-                ..Default::default()
-            });
-        } else {
-            state.does = Some(WfAction {
-                act: step.what.clone(),
-                title: step.title.trim().to_string(),
-                text: step.text.trim().to_string(),
-            });
-        }
-        states.push(state);
-    }
-    for i in 0..states.len() - 1 {
-        states[i].then = states[i + 1].id.clone();
-    }
-    WorkflowDef {
-        name: recipe.name.trim().to_string(),
-        start: id(0),
-        states,
-    }
-}
-
 fn row(info: WorkflowInfo) -> WorkflowRow {
     WorkflowRow {
         lines: lines(&info.def),
-        recipe: recipe(&info.def),
+        written_by: info.written_by,
+        waiting: info.waiting,
+        replaces: info.replaces,
+        would_start: info.would_start,
+        would_start_count: info.would_start_count,
+        looked_at: info.looked_at,
         name: info.def.name,
         id: info.id,
         enabled: info.enabled,
@@ -324,15 +200,6 @@ fn row(info: WorkflowInfo) -> WorkflowRow {
     }
 }
 
-fn checked(recipe: &Recipe) -> Result<WorkflowDef> {
-    if recipe.steps.is_empty() {
-        return Err(SpriteError::invalid("Add at least one step"));
-    }
-    let def = states(recipe);
-    def.check().map_err(SpriteError::invalid)?;
-    Ok(def)
-}
-
 #[uniffi::export]
 impl Sprite {
     pub fn workflows(&self) -> Result<Vec<WorkflowRow>> {
@@ -347,23 +214,8 @@ impl Sprite {
         Ok(row(client_of(&inner)?.get(&format!("/v1/workflows/{id}"))?))
     }
 
-    pub fn add_workflow(&self, recipe: Recipe) -> Result<WorkflowRow> {
-        let def = checked(&recipe)?;
-        let inner = self.lock();
-        Ok(row(client_of(&inner)?.post("/v1/workflows", &def)?))
-    }
-
-    /// Rewrite a workflow. The runs it has under way stop.
-    pub fn change_workflow(&self, id: String, recipe: Recipe) -> Result<WorkflowRow> {
-        let change = WorkflowChange {
-            enabled: None,
-            def: Some(checked(&recipe)?),
-        };
-        let inner = self.lock();
-        Ok(row(client_of(&inner)?.post(&format!("/v1/workflows/{id}"), &change)?))
-    }
-
     /// Switch a workflow on or off. Off, the runs it has under way stop.
+    /// On is also the person's yes to a workflow an assistant wrote.
     pub fn enable_workflow(&self, id: String, enabled: bool) -> Result<WorkflowRow> {
         let change = WorkflowChange {
             enabled: Some(enabled),
@@ -399,98 +251,63 @@ impl Sprite {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sprite_proto::WfState;
 
-    fn gym() -> Recipe {
-        Recipe {
-            name: " At the gym ".into(),
-            kind: "location".into(),
-            checks: vec![
-                CheckRow {
-                    field: "Arrived".into(),
-                    op: "is".into(),
-                    value: " Gym".into(),
-                },
-                CheckRow {
-                    field: " ".into(),
-                    op: "is".into(),
-                    value: "left blank".into(),
-                },
-            ],
-            steps: vec![
-                StepRow {
-                    what: "notify".into(),
-                    title: "You're at {arrived}".into(),
-                    text: String::new(),
-                    secs: 0,
-                },
-                StepRow {
-                    what: "wait".into(),
-                    title: String::new(),
-                    text: String::new(),
-                    secs: 5400,
-                },
-                StepRow {
-                    what: "note".into(),
-                    title: "Gym visit".into(),
-                    text: "{title}".into(),
-                    secs: 0,
-                },
+    fn gym() -> WorkflowDef {
+        let wait = |on: &str, kind: &str, secs: u64| {
+            Some(WfInput {
+                on: on.into(),
+                kind: kind.into(),
+                after_secs: if on == "time" { secs } else { 0 },
+                within_secs: if on == "item" { secs } else { 0 },
+                ..Default::default()
+            })
+        };
+        let mut start = wait("item", "location", 0);
+        start.as_mut().unwrap().checks = vec![WfCheck {
+            field: "arrived".into(),
+            op: "is".into(),
+            value: "Gym".into(),
+        }];
+        let does = |act: &str, title: &str| {
+            Some(WfAction {
+                act: act.into(),
+                title: title.into(),
+                text: String::new(),
+            })
+        };
+        let state = |id: &str, does: Option<WfAction>, waits: Option<WfInput>, then: &str, otherwise: &str| WfState {
+            id: id.into(),
+            does,
+            waits,
+            then: then.into(),
+            otherwise: otherwise.into(),
+        };
+        WorkflowDef {
+            name: "At the gym".into(),
+            start: "arrive".into(),
+            states: vec![
+                state("arrive", None, start, "tell", ""),
+                state("tell", does("notify", "You're at {arrived}"), wait("time", "", 5400), "out", ""),
+                state("out", None, wait("item", "location", 7200), "log", "tell"),
+                state("log", does("note", "Gym visit"), None, "", ""),
             ],
         }
     }
 
     #[test]
-    fn a_recipe_becomes_states_and_comes_back() {
-        let def = checked(&gym()).unwrap();
-        assert_eq!(def.name, "At the gym");
-        assert_eq!(
-            def.states.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
-            ["start", "step1", "step2", "step3"]
-        );
-        assert_eq!((def.states[0].then.as_str(), def.states[3].then.as_str()), ("step1", ""));
-        let back = recipe(&def).unwrap();
-        assert_eq!(
-            back.checks,
-            [CheckRow {
-                field: "arrived".into(),
-                op: "is".into(),
-                value: "Gym".into()
-            }]
-        );
-        assert_eq!(back.steps, gym().steps);
-
-        let said: Vec<String> = lines(&def).into_iter().map(|l| l.text).collect();
+    fn any_workflow_is_put_in_words() {
+        let said: Vec<(String, String, String)> = lines(&gym()).into_iter().map(|l| (l.symbol, l.text, l.leads)).collect();
+        let line = |symbol: &str, text: &str, leads: &str| (symbol.to_string(), text.to_string(), leads.to_string());
         assert_eq!(
             said,
             [
-                "When a new location item comes in where arrived is Gym",
-                "Tell me: You're at {arrived}",
-                "Wait 1 hour",
-                "Write a note: Gym visit",
+                line("start", "When a new location item comes in where arrived is Gym", ""),
+                line("notify", "Tell me: You're at {arrived}", ""),
+                line("wait", "Wait 1 hour", ""),
+                line("item", "Wait for a new location item, for at most 2 hours", "if nothing comes, to tell"),
+                line("note", "Write a note: Gym visit", ""),
             ]
         );
-    }
-
-    #[test]
-    fn what_the_editor_cannot_show_is_still_put_in_words() {
-        let mut def = checked(&gym()).unwrap();
-        def.states[2].waits = Some(WfInput {
-            on: "item".into(),
-            kind: "location".into(),
-            within_secs: 7200,
-            ..Default::default()
-        });
-        def.states[2].otherwise = "step1".into();
-        assert!(recipe(&def).is_none());
-        let line = &lines(&def)[2];
-        assert_eq!(
-            (line.symbol.as_str(), line.text.as_str()),
-            ("item", "Wait for a new location item, for at most 2 hours")
-        );
-        assert_eq!(line.leads, "if nothing comes, to step1");
-
-        let mut none = gym();
-        none.steps.clear();
-        assert!(checked(&none).is_err());
     }
 }

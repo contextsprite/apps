@@ -8,7 +8,7 @@ struct MainView: View {
         TabView(selection: $model.tab) {
             DashboardView()
                 .tabItem { Label("Dashboard", systemImage: "square.grid.2x2.fill") }
-                .badge(model.waitingApprovals)
+                .badge(model.waitingApprovals + model.waitingWorkflows)
                 .tag(0)
             PluginsView()
                 .tabItem { Label("Sources", systemImage: "puzzlepiece.extension.fill") }
@@ -19,6 +19,7 @@ struct MainView: View {
                 .tag(2)
             WorkflowsView()
                 .tabItem { Label("Workflows", systemImage: "arrow.triangle.branch") }
+                .badge(model.waitingWorkflows)
                 .tag(3)
         }
         .sheet(isPresented: $model.showAssistants) { AssistantsView().environmentObject(model) }
@@ -67,6 +68,20 @@ struct DashboardView: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(model.waitingApprovals == 1 ? "A message is waiting for your OK" : "\(model.waitingApprovals) messages are waiting for your OK").font(.headline)
                                     Text("An assistant wrote it. Nothing is sent until you say so.").font(.footnote).foregroundStyle(.secondary)
+                                }
+                            }
+                        }.foregroundStyle(.primary)
+                    }
+                }
+
+                if model.waitingWorkflows > 0 && !model.locked {
+                    Section(model.waitingApprovals > 0 ? "" : "Waiting for you") {
+                        Button { model.tab = 3 } label: {
+                            HStack(spacing: 12) {
+                                SymbolTile(symbol: "arrow.triangle.branch", tint: .spriteAmber, size: 36)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(model.waitingWorkflows == 1 ? "A workflow is waiting for your yes" : "\(model.waitingWorkflows) workflows are waiting for your yes").font(.headline)
+                                    Text("An assistant wrote it. It does nothing until you switch it on.").font(.footnote).foregroundStyle(.secondary)
                                 }
                             }
                         }.foregroundStyle(.primary)

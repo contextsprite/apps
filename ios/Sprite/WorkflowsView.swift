@@ -1,11 +1,14 @@
 import SwiftUI
 
 /// The Workflows tab. A workflow waits for something a source brings in,
-/// such as arriving somewhere or a new email, and then does its steps one
-/// after the other on the box.
+/// such as arriving somewhere or a new email, and then does its steps on
+/// the box. An assistant writes it; here the person reads it in words,
+/// says yes, switches it off and on, and sees what its runs did.
 struct WorkflowsView: View {
     @EnvironmentObject var model: AppModel
-    @State private var adding: WorkflowDraft?
+
+    private var waiting: [WorkflowRow] { model.workflows.filter(\.waiting) }
+    private var mine: [WorkflowRow] { model.workflows.filter { !$0.waiting } }
 
     var body: some View {
         NavigationStack {
@@ -16,9 +19,29 @@ struct WorkflowsView: View {
                             .font(.footnote)
                     }
                 }
-                if !model.workflows.isEmpty {
+                if !waiting.isEmpty {
                     Section {
-                        ForEach(model.workflows, id: \.id) { workflow in
+                        ForEach(waiting, id: \.id) { workflow in
+                            NavigationLink(value: workflow.id) {
+                                HStack(spacing: 12) {
+                                    SymbolTile(symbol: "sparkles", tint: .spriteAmber, size: 40)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(workflow.name).font(.headline)
+                                        Text(workflow.replaces.isEmpty ? "Written by \(workflow.writtenBy)" : "A change by \(workflow.writtenBy)")
+                                            .font(.footnote).foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
+                        }
+                    } header: {
+                        Text("Waiting for your yes")
+                    } footer: {
+                        Text("An assistant wrote these. They do nothing until you read them and switch them on.")
+                    }
+                }
+                if !mine.isEmpty {
+                    Section(waiting.isEmpty ? "" : "Yours") {
+                        ForEach(mine, id: \.id) { workflow in
                             NavigationLink(value: workflow.id) {
                                 HStack(spacing: 12) {
                                     SymbolTile(symbol: "arrow.triangle.branch", tint: workflow.enabled ? .spriteAmber : .spriteSky, size: 40)
@@ -37,60 +60,42 @@ struct WorkflowsView: View {
                     }
                 }
                 Section {
-                    ForEach(starters, id: \.name) { starter in
-                        Button { adding = starter } label: {
-                            Label(starter.name, systemImage: starter.symbol)
-                        }
+                    ForEach(asks, id: \.self) { ask in
+                        Label(ask, systemImage: "quote.opening").font(.callout)
                     }
-                    Button { adding = WorkflowDraft(kind: model.itemKinds.first ?? "") } label: {
-                        Label("Start from nothing", systemImage: "plus")
+                    if model.assistants.isEmpty {
+                        Button { model.showAssistants = true } label: { Label("Connect an assistant", systemImage: "plus") }
                     }
                 } header: {
                     Text("New workflow")
                 } footer: {
-                    Text(model.itemKinds.isEmpty
-                        ? "A workflow starts from something a source brings in. Set up a source first, such as Location or Mail."
-                        : "A workflow waits for something a source brings in, then does its steps on your box: tell you, wait, write a note. It runs while your box is unlocked, whether or not this app is open.")
+                    Text(model.assistants.isEmpty
+                        ? "Workflows are written by an assistant you connect to your box, in a conversation with you. Connect one first."
+                        : "Ask \(assistantNames) in your own words. It writes the workflow from what your sources bring in, and it shows up here for you to read and switch on. It can only build on sources you share with it. Once on, a workflow runs on your box whether or not this app or the assistant is open.")
                 }
             }
             .navigationTitle("Workflows")
             .navigationDestination(for: String.self) { WorkflowView(id: $0) }
-            .sheet(item: $adding) { draft in
-                NavigationStack { WorkflowEditor(id: nil, draft: draft) }.environmentObject(model)
-            }
             .refreshable { await model.loadOverview() }
             .task { await model.loadOverview() }
         }
     }
 
-    /// Ready-made beginnings for the sources this person has.
-    private var starters: [WorkflowDraft] {
-        var out: [WorkflowDraft] = []
-        if model.itemKinds.contains("location") {
-            let place = model.location.places.first?.name ?? ""
-            var arrive = WorkflowDraft(kind: "location")
-            arrive.name = "Tell me when I arrive"
-            arrive.symbol = "location.fill"
-            arrive.moment = "arrived"
-            arrive.place = place
-            arrive.steps = [StepDraft(what: "notify", title: "You're at {arrived}")]
-            out.append(arrive)
-            var visit = WorkflowDraft(kind: "location")
-            visit.name = "Keep a note of my visits"
-            visit.symbol = "note.text"
-            visit.moment = "arrived"
-            visit.place = place
-            visit.steps = [StepDraft(what: "note", title: "Visit to {arrived}", text: "{title}")]
-            out.append(visit)
+    private var assistantNames: String {
+        let names = model.assistants.map(\.name)
+        return names.count == 1 ? names[0] : "an assistant"
+    }
+
+    /// Things to say to an assistant, for the sources this person has.
+    private var asks: [String] {
+        var out: [String] = []
+        let kinds = model.itemKinds
+        if kinds.contains("location") {
+            let place = model.location.places.first?.name ?? "the gym"
+            out.append("When I arrive at \(place), tell me. If I'm still there two hours later, tell me again.")
         }
-        if model.itemKinds.contains("email") {
-            var mail = WorkflowDraft(kind: "email")
-            mail.name = "Tell me about mail from someone"
-            mail.symbol = "envelope.fill"
-            mail.checks = [CheckDraft(field: "from", op: "contains", value: "")]
-            mail.steps = [StepDraft(what: "notify", title: "Mail: {subject}")]
-            out.append(mail)
-        }
+        if kinds.contains("email") { out.append("Whenever my landlord emails me, tell me and keep a note of what it was about.") }
+        if out.isEmpty { out.append("When I arrive at the gym, tell me.") }
         return out
     }
 }
@@ -124,19 +129,24 @@ struct WorkflowView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
     @State private var workflow: WorkflowRow?
-    @State private var editing: WorkflowDraft?
     @State private var removing = false
 
     var body: some View {
         List {
             if let workflow {
-                Section {
-                    Toggle("On", isOn: Binding(
-                        get: { workflow.enabled },
-                        set: { on in Task { await model.setWorkflow(id, on: on); await load() } }
-                    ))
-                } footer: {
-                    Text(workflow.enabled ? "Running on your box." : "Off. Nothing starts it, and what it had under way was stopped.")
+                if workflow.waiting {
+                    Section {
+                        Label(waitingLine(workflow), systemImage: "sparkles")
+                    }
+                } else {
+                    Section {
+                        Toggle("On", isOn: Binding(
+                            get: { workflow.enabled },
+                            set: { on in Task { await model.setWorkflow(id, on: on); await load() } }
+                        ))
+                    } footer: {
+                        Text(workflow.enabled ? "Running on your box." : "Off. Nothing starts it, and what it had under way was stopped.")
+                    }
                 }
                 Section("What it does") {
                     ForEach(Array(workflow.lines.enumerated()), id: \.offset) { _, line in
@@ -149,34 +159,54 @@ struct WorkflowView: View {
                         }
                     }
                 }
-                Section {
-                    if workflow.recent.isEmpty {
-                        Text("Nothing has started it yet.").foregroundStyle(.secondary)
+                if workflow.lookedAt > 0 {
+                    Section {
+                        if workflow.wouldStart.isEmpty {
+                            Text("Nothing among your latest \(workflow.lookedAt).").foregroundStyle(.secondary)
+                        }
+                        ForEach(workflow.wouldStart, id: \.self) { Text($0) }
+                    } header: {
+                        Text("What would have started it")
+                    } footer: {
+                        Text("\(workflow.wouldStartCount) of the latest \(workflow.lookedAt) that came in. Only what comes in from now on starts it.")
                     }
-                    ForEach(workflow.recent, id: \.id) { run in
-                        NavigationLink { RunView(run: run) } label: {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(run.startedBy)
-                                HStack(spacing: 6) {
-                                    Text(Date(timeIntervalSince1970: TimeInterval(run.startedAt)).formatted(date: .abbreviated, time: .shortened))
-                                    Text("·")
-                                    Text(run.state).foregroundStyle(run.outcome == "failed" ? Color.spriteAmber : .secondary)
-                                }.font(.caption).foregroundStyle(.secondary)
+                }
+                if workflow.waiting {
+                    Section {
+                        Button { answer(yes: true, tells: workflow.lines.contains { $0.symbol == "notify" }) } label: {
+                            Label(workflow.replaces.isEmpty ? "Switch it on" : "Switch it on in place of the old one", systemImage: "checkmark.circle.fill")
+                        }
+                        Button(role: .destructive) { answer(yes: false, tells: false) } label: { Label("Decline", systemImage: "xmark.circle") }
+                    } footer: {
+                        Text("If it isn't what you meant, decline it and tell \(workflow.writtenBy) what to change.")
+                    }
+                } else {
+                    Section {
+                        if workflow.recent.isEmpty {
+                            Text("Nothing has started it yet.").foregroundStyle(.secondary)
+                        }
+                        ForEach(workflow.recent, id: \.id) { run in
+                            NavigationLink { RunView(run: run) } label: {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(run.startedBy)
+                                    HStack(spacing: 6) {
+                                        Text(Date(timeIntervalSince1970: TimeInterval(run.startedAt)).formatted(date: .abbreviated, time: .shortened))
+                                        Text("·")
+                                        Text(run.state).foregroundStyle(run.outcome == "failed" ? Color.spriteAmber : .secondary)
+                                    }.font(.caption).foregroundStyle(.secondary)
+                                }
                             }
                         }
+                    } header: {
+                        Text("Runs")
+                    } footer: {
+                        Text("Each thing that starts the workflow gets a run of its own. Your box keeps the last 200.")
                     }
-                } header: {
-                    Text("Runs")
-                } footer: {
-                    Text("Each thing that starts the workflow gets a run of its own. Your box keeps the last 200.")
-                }
-                Section {
-                    if let recipe = workflow.recipe {
-                        Button("Change") { editing = WorkflowDraft(recipe) }
-                    } else {
-                        Text("This workflow has branches, which this app can show but not change yet.").font(.footnote).foregroundStyle(.secondary)
+                    Section {
+                        Button("Remove", role: .destructive) { removing = true }
+                    } footer: {
+                        Text("To change what it does, ask an assistant. The change shows up here for your yes, and this one keeps running until then.")
                     }
-                    Button("Remove", role: .destructive) { removing = true }
                 }
             } else {
                 ProgressView()
@@ -184,9 +214,6 @@ struct WorkflowView: View {
         }
         .navigationTitle(workflow?.name ?? "Workflow")
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(item: $editing, onDismiss: { Task { await load() } }) { draft in
-            NavigationStack { WorkflowEditor(id: id, draft: draft) }.environmentObject(model)
-        }
         .confirmationDialog("Remove this workflow and the record of its runs?", isPresented: $removing, titleVisibility: .visible) {
             Button("Remove", role: .destructive) {
                 Task {
@@ -204,6 +231,34 @@ struct WorkflowView: View {
                 await load()
                 try? await Task.sleep(for: .seconds(5))
             }
+        }
+    }
+
+    private func waitingLine(_ workflow: WorkflowRow) -> String {
+        let place = workflow.replaces.isEmpty ? "" : " to take the place of " + replacedName
+        return workflow.writtenBy + " wrote this" + place + ". It is off until you say yes."
+    }
+
+    private var replacedName: String {
+        guard let old = workflow?.replaces else { return "" }
+        return model.workflows.first { $0.id == old }.map { "\"\($0.name)\"" } ?? "another workflow"
+    }
+
+    /// The person's yes or no to a workflow an assistant wrote.
+    private func answer(yes: Bool, tells: Bool) {
+        Task {
+            do {
+                if yes {
+                    _ = try await model.core { try $0.enableWorkflow(id: id, enabled: true) }
+                    // "Tell me" reaches this phone as a notification.
+                    if tells { await model.enableNotices() }
+                    await load()
+                } else {
+                    try await model.core { try $0.removeWorkflow(id: id) }
+                    dismiss()
+                }
+                await model.loadOverview()
+            } catch { model.show(error) }
         }
     }
 
@@ -247,265 +302,5 @@ struct RunView: View {
         }
         .navigationTitle(run.startedBy)
         .navigationBarTitleDisplayMode(.inline)
-    }
-}
-
-// MARK: Writing a workflow
-
-struct CheckDraft: Identifiable, Hashable {
-    let id = UUID()
-    var field = ""
-    var op = "is"
-    var value = ""
-}
-
-struct StepDraft: Identifiable, Hashable {
-    let id = UUID()
-    var what = "notify"
-    var title = ""
-    var text = ""
-    /// For a wait: how many of `unit`.
-    var amount = 10
-    /// Seconds in the unit: 60, 3600 or 86400.
-    var unit = 60
-}
-
-/// A workflow while it is being written.
-struct WorkflowDraft: Identifiable, Hashable {
-    let id = UUID()
-    var name = ""
-    var symbol = "plus"
-    var kind: String
-    /// For a position: `arrived`, `left`, or empty for any position.
-    var moment = "arrived"
-    /// For arriving and leaving: the place's name; empty for anywhere.
-    var place = ""
-    /// For every other type.
-    var checks: [CheckDraft] = []
-    var steps: [StepDraft] = []
-
-    init(kind: String) {
-        self.kind = kind
-    }
-
-    init(_ recipe: Recipe) {
-        name = recipe.name
-        kind = recipe.kind
-        moment = ""
-        checks = recipe.checks.map { CheckDraft(field: $0.field, op: $0.op, value: $0.value) }
-        // "Arrived is Gym" and "it has arrived" are what the place picker makes.
-        if kind == "location", checks.count == 1, ["arrived", "left"].contains(checks[0].field), ["is", "has"].contains(checks[0].op) {
-            moment = checks[0].field
-            place = checks[0].op == "is" ? checks[0].value : ""
-            checks = []
-        }
-        steps = recipe.steps.map { step in
-            var draft = StepDraft(what: step.what, title: step.title, text: step.text)
-            if step.what == "wait" {
-                let unit = step.secs % 86_400 == 0 ? 86_400 : step.secs % 3600 == 0 ? 3600 : 60
-                draft.unit = unit
-                draft.amount = max(1, Int(step.secs) / unit)
-            }
-            return draft
-        }
-    }
-
-    var recipe: Recipe {
-        var all = checks.map { CheckRow(field: $0.field, op: $0.op, value: $0.value) }
-        if kind == "location", !moment.isEmpty {
-            all.insert(CheckRow(field: moment, op: place.isEmpty ? "has" : "is", value: place), at: 0)
-        }
-        return Recipe(
-            name: name,
-            kind: kind,
-            checks: all,
-            steps: steps.map { StepRow(what: $0.what, title: $0.title, text: $0.text, secs: $0.what == "wait" ? UInt64($0.amount * $0.unit) : 0) }
-        )
-    }
-
-    var ready: Bool {
-        let filled = { (s: String) in !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-        return filled(name) && !kind.isEmpty && !steps.isEmpty
-            && steps.allSatisfy { $0.what == "wait" || filled($0.title) }
-            && checks.allSatisfy { filled($0.field) && ($0.op == "has" || filled($0.value)) }
-    }
-}
-
-/// The form a workflow is written in: when, then.
-struct WorkflowEditor: View {
-    /// The workflow being changed; nil for a new one.
-    let id: String?
-    @State var draft: WorkflowDraft
-    @EnvironmentObject var model: AppModel
-    @Environment(\.dismiss) private var dismiss
-    @State private var busy = false
-    @State private var problem: String?
-
-    private static let ops = [("is", "is"), ("is_not", "is not"), ("contains", "contains"), ("has", "is there"), ("above", "is above"), ("below", "is below")]
-
-    var body: some View {
-        Form {
-            if let problem {
-                Section { Label(problem, systemImage: "exclamationmark.triangle.fill").font(.footnote) }
-            }
-            Section { TextField("Name", text: $draft.name) }
-
-            Section {
-                Picker("A new", selection: $draft.kind) {
-                    ForEach(kinds, id: \.self) { Text(AppModel.kindName($0)).tag($0) }
-                }
-                if draft.kind == "location" {
-                    Picker("When I", selection: $draft.moment) {
-                        Text("Arrive").tag("arrived")
-                        Text("Leave").tag("left")
-                        Text("Move at all").tag("")
-                    }
-                    if !draft.moment.isEmpty {
-                        Picker("Where", selection: $draft.place) {
-                            Text("Any place I named").tag("")
-                            ForEach(placeNames, id: \.self) { Text($0).tag($0) }
-                        }
-                    }
-                }
-                ForEach($draft.checks) { $check in
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack {
-                            TextField("Field", text: $check.field)
-                                .textInputAutocapitalization(.never).autocorrectionDisabled()
-                            Menu {
-                                ForEach(AppModel.fields(of: draft.kind), id: \.self) { field in
-                                    Button(field) { check.field = field }
-                                }
-                            } label: { Image(systemName: "list.bullet") }
-                        }
-                        HStack {
-                            Picker("", selection: $check.op) {
-                                ForEach(Self.ops, id: \.0) { Text($0.1).tag($0.0) }
-                            }.labelsHidden().fixedSize()
-                            if check.op != "has" {
-                                TextField("Value", text: $check.value)
-                                    .textInputAutocapitalization(.never).autocorrectionDisabled()
-                            }
-                        }
-                    }
-                }
-                .onDelete { draft.checks.remove(atOffsets: $0) }
-                Button { draft.checks.append(CheckDraft(field: AppModel.fields(of: draft.kind).first ?? "title", op: "contains")) } label: {
-                    Label(draft.kind == "location" ? "Add another condition" : "Add a condition", systemImage: "line.3.horizontal.decrease")
-                }
-            } header: {
-                Text("When")
-            } footer: {
-                Text(whenFooter)
-            }
-
-            Section {
-                ForEach($draft.steps) { $step in
-                    VStack(alignment: .leading, spacing: 6) {
-                        Label(Self.stepName(step.what), systemImage: Self.stepSymbol(step.what)).font(.subheadline.weight(.semibold))
-                        if step.what == "wait" {
-                            HStack {
-                                Stepper("\(step.amount)", value: $step.amount, in: 1...999)
-                                Picker("", selection: $step.unit) {
-                                    Text("minutes").tag(60)
-                                    Text("hours").tag(3600)
-                                    Text("days").tag(86_400)
-                                }.labelsHidden().fixedSize()
-                            }
-                        } else {
-                            TextField(step.what == "notify" ? "What to say" : "The note's title", text: $step.title)
-                            TextField("More text, if you like", text: $step.text, axis: .vertical).lineLimit(1...4)
-                        }
-                    }
-                }
-                .onDelete { draft.steps.remove(atOffsets: $0) }
-                .onMove { draft.steps.move(fromOffsets: $0, toOffset: $1) }
-                Menu {
-                    Button { draft.steps.append(StepDraft(what: "notify")) } label: { Label("Tell me", systemImage: "bell") }
-                    Button { draft.steps.append(StepDraft(what: "note")) } label: { Label("Write a note", systemImage: "note.text") }
-                    Button { draft.steps.append(StepDraft(what: "wait")) } label: { Label("Wait", systemImage: "clock") }
-                } label: {
-                    Label("Add a step", systemImage: "plus")
-                }
-            } header: {
-                HStack {
-                    Text("Then")
-                    Spacer()
-                    if draft.steps.count > 1 { EditButton().font(.footnote).textCase(nil) }
-                }
-            } footer: {
-                Text("Steps happen in this order. In what a step says, {title} stands for the title of what started the workflow, and \(fieldHint) for its other details.")
-            }
-        }
-        .navigationTitle(id == nil ? "New workflow" : "Change workflow")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-            ToolbarItem(placement: .confirmationAction) {
-                Button(busy ? "Saving…" : "Save") { save() }.disabled(!draft.ready || busy)
-            }
-        }
-    }
-
-    private var kinds: [String] {
-        model.itemKinds.contains(draft.kind) || draft.kind.isEmpty ? model.itemKinds : model.itemKinds + [draft.kind]
-    }
-
-    private var placeNames: [String] {
-        let names = model.location.places.map(\.name)
-        return draft.place.isEmpty || names.contains(draft.place) ? names : names + [draft.place]
-    }
-
-    private var fieldHint: String {
-        AppModel.fields(of: draft.kind).filter { $0 != "title" }.prefix(2).map { "{\($0)}" }.joined(separator: " or ")
-    }
-
-    private var whenFooter: String {
-        switch draft.kind {
-        case "location":
-            return placeNames.isEmpty
-                ? "Arriving and leaving go by the places you named. Name one first: Sources, Location, \"Name where I am now\"."
-                : "Arriving and leaving go by the places you named under Sources, Location. A position this phone could only send an hour or more late starts nothing."
-        case "email":
-            return "Each new message that passes every condition starts the workflow. Mail older than an hour when your box first sees it starts nothing."
-        default:
-            return "Each new one that passes every condition starts the workflow."
-        }
-    }
-
-    private static func stepName(_ what: String) -> String {
-        switch what {
-        case "notify": return "Tell me"
-        case "note": return "Write a note"
-        default: return "Wait"
-        }
-    }
-
-    private static func stepSymbol(_ what: String) -> String {
-        switch what {
-        case "notify": return "bell.fill"
-        case "note": return "note.text"
-        default: return "clock.fill"
-        }
-    }
-
-    private func save() {
-        busy = true
-        let (id, recipe) = (id, draft.recipe)
-        let tells = recipe.steps.contains { $0.what == "notify" }
-        Task {
-            do {
-                if let id {
-                    _ = try await model.core { try $0.changeWorkflow(id: id, recipe: recipe) }
-                } else {
-                    _ = try await model.core { try $0.addWorkflow(recipe: recipe) }
-                }
-                // "Tell me" reaches this phone as a notification.
-                if tells { await model.enableNotices() }
-                await model.loadOverview()
-                dismiss()
-            } catch { problem = model.text(error) }
-            busy = false
-        }
     }
 }
