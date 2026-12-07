@@ -44,6 +44,17 @@ struct AssistantsView: View {
                             .swipeActions {
                                 Button("Disconnect", role: .destructive) { leaving = assistant }
                             }
+                            // On the row, so the question opens beside the assistant it is about.
+                            .confirmationDialog(
+                                "Disconnect \(assistant.name)?",
+                                isPresented: Binding(get: { leaving?.agentId == assistant.agentId }, set: { if !$0 { leaving = nil } }),
+                                titleVisibility: .visible
+                            ) {
+                                Button("Disconnect", role: .destructive) { disconnect(assistant) }
+                                Button("Cancel", role: .cancel) { leaving = nil }
+                            } message: {
+                                Text("It loses access at once. You can connect it again later.")
+                            }
                             if hasMail {
                                 Picker("Mail", selection: Binding(get: { assistant.mail }, set: { share(assistant, $0) })) {
                                     Text("Sees no mail").tag("none")
@@ -72,14 +83,6 @@ struct AssistantsView: View {
             .navigationDestination(isPresented: $connecting) { ConnectView() }
             .task(id: connecting) { await load() }
             .refreshable { await load() }
-            .confirmationDialog(
-                "Disconnect \(leaving?.name ?? "this assistant")?", isPresented: .constant(leaving != nil), titleVisibility: .visible, presenting: leaving
-            ) { assistant in
-                Button("Disconnect", role: .destructive) { disconnect(assistant) }
-                Button("Cancel", role: .cancel) { leaving = nil }
-            } message: { _ in
-                Text("It loses access at once. You can connect it again later.")
-            }
         }
         .onAppear { if model.approving { connecting = true } }
     }

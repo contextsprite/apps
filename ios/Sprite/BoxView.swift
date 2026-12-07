@@ -88,7 +88,21 @@ struct BoxView: View {
 
                 Section {
                     Button("Lock now") { confirmLock = true }.disabled(model.locked || model.offline)
+                        // On the button, so the question opens beside it and not at the top of the screen.
+                        .confirmationDialog("Lock your box now?", isPresented: $confirmLock, titleVisibility: .visible) {
+                            Button("Lock now", role: .destructive) { lockNow() }
+                            Button("Cancel", role: .cancel) {}
+                        } message: {
+                            Text("Your box forgets your key until you unlock it from this device. Assistants can't read anything meanwhile, and it won't unlock by itself.")
+                        }
                     Button("Forget this box on this device", role: .destructive) { confirmForget = true }
+                        // On the button, so the question opens beside it and not at the top of the screen.
+                        .confirmationDialog("Forget this box?", isPresented: $confirmForget, titleVisibility: .visible) {
+                            Button("Forget this box", role: .destructive) { Task { await model.forgetBox(); dismiss() } }
+                            Button("Cancel", role: .cancel) {}
+                        } message: {
+                            Text("This removes the pairing, the keys and the notes saved on this device. If this is the only device with the key, nothing can open the box's data afterwards.")
+                        }
                 }
             }
             .navigationTitle("Your box")
@@ -96,18 +110,6 @@ struct BoxView: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .task { await load() }
             .refreshable { await load() }
-            .confirmationDialog("Lock your box now?", isPresented: $confirmLock, titleVisibility: .visible) {
-                Button("Lock now", role: .destructive) { lockNow() }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("Your box forgets your key until you unlock it from this device. Assistants can't read anything meanwhile, and it won't unlock by itself.")
-            }
-            .confirmationDialog("Forget this box?", isPresented: $confirmForget, titleVisibility: .visible) {
-                Button("Forget this box", role: .destructive) { Task { await model.forgetBox(); dismiss() } }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("This removes the pairing, the keys and the notes saved on this device. If this is the only device with the key, nothing can open the box's data afterwards.")
-            }
         }
     }
 

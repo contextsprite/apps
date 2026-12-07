@@ -260,6 +260,18 @@ struct WorkflowView: View {
                     }
                     Section {
                         Button("Remove", role: .destructive) { removing = true }
+                            // On the button, so the question opens beside it and not at the top of the screen.
+                            .confirmationDialog("Remove this workflow and the record of its runs?", isPresented: $removing, titleVisibility: .visible) {
+                                Button("Remove", role: .destructive) {
+                                    Task {
+                                        do {
+                                            try await model.core { try $0.removeWorkflow(id: id) }
+                                            await model.loadOverview()
+                                            dismiss()
+                                        } catch { model.show(error) }
+                                    }
+                                }
+                            }
                     } footer: {
                         Text("To change what it does, ask an assistant. The change shows up here for your yes, and this one keeps running until then.")
                     }
@@ -270,17 +282,6 @@ struct WorkflowView: View {
         }
         .navigationTitle(workflow?.name ?? "Workflow")
         .navigationBarTitleDisplayMode(.inline)
-        .confirmationDialog("Remove this workflow and the record of its runs?", isPresented: $removing, titleVisibility: .visible) {
-            Button("Remove", role: .destructive) {
-                Task {
-                    do {
-                        try await model.core { try $0.removeWorkflow(id: id) }
-                        await model.loadOverview()
-                        dismiss()
-                    } catch { model.show(error) }
-                }
-            }
-        }
         .refreshable { await load() }
         .task {
             while !Task.isCancelled {

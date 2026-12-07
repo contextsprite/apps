@@ -238,6 +238,13 @@ struct PluginView: View {
                 if !accounts.isEmpty {
                     Section {
                         Button("Remove \(plugin.name)", role: .destructive) { confirmRemove = true }
+                            // On the button, so the question opens beside it and not at the top of the screen.
+                            .confirmationDialog("Remove \(plugin?.name ?? "this source")?", isPresented: $confirmRemove, titleVisibility: .visible) {
+                                Button("Remove it and delete what it brought in", role: .destructive) { remove() }
+                                Button("Cancel", role: .cancel) {}
+                            } message: {
+                                Text("Your box forgets the passwords and deletes what this source brought in. Nothing changes at your provider, and your notes stay as they are.")
+                            }
                     }
                 } else if offer?.removable == true {
                     Section {
@@ -256,12 +263,6 @@ struct PluginView: View {
             if id == "mail" { MailSetupView() } else if let plugin { PluginSetupView(plugin: plugin) }
         }
         .task(id: adding) { await model.loadOverview() }
-        .confirmationDialog("Remove \(plugin?.name ?? "this source")?", isPresented: $confirmRemove, titleVisibility: .visible) {
-            Button("Remove it and delete what it brought in", role: .destructive) { remove() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Your box forgets the passwords and deletes what this source brought in. Nothing changes at your provider, and your notes stay as they are.")
-        }
     }
 
     struct Permission: Hashable {
@@ -400,6 +401,21 @@ struct SourceView: View {
                         Button("Look for new items now") { act { try $0.refreshSource(id: id) } }
                     }
                     Button("Remove this account", role: .destructive) { confirmRemove = true }
+                        // On the button, so the question opens beside it and not at the top of the screen.
+                        .confirmationDialog("Remove this account?", isPresented: $confirmRemove, titleVisibility: .visible) {
+                            Button("Remove and delete what it brought in", role: .destructive) {
+                                Task {
+                                    do {
+                                        try await model.core { try $0.removeSource(id: id) }
+                                        await model.loadOverview()
+                                        dismiss()
+                                    } catch { problem = model.text(error) }
+                                }
+                            }
+                            Button("Cancel", role: .cancel) {}
+                        } message: {
+                            Text("Your box forgets the password and deletes what this account brought in. Nothing changes at your provider, and your notes stay as they are.")
+                        }
                 }
                 if !source.log.isEmpty {
                     Section("What it has been doing") {
@@ -413,20 +429,6 @@ struct SourceView: View {
         .navigationTitle(source?.name ?? "Account")
         .navigationBarTitleDisplayMode(.inline)
         .task { await poll() }
-        .confirmationDialog("Remove this account?", isPresented: $confirmRemove, titleVisibility: .visible) {
-            Button("Remove and delete what it brought in", role: .destructive) {
-                Task {
-                    do {
-                        try await model.core { try $0.removeSource(id: id) }
-                        await model.loadOverview()
-                        dismiss()
-                    } catch { problem = model.text(error) }
-                }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Your box forgets the password and deletes what this account brought in. Nothing changes at your provider, and your notes stay as they are.")
-        }
     }
 
     private func poll() async {
