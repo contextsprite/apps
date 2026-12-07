@@ -20,7 +20,7 @@ struct LocationSection: View {
             Section {
                 Button { turnOn() } label: { Label("Turn on Location", systemImage: "location.fill") }
             } footer: {
-                Text("This phone will send where it is to your box, also while the app is closed. It uses the low-power location services, so it updates when you move a few hundred metres or arrive somewhere, not every second. iOS will ask for permission; choose \"Always\" when it offers.")
+                Text("This phone will send where it is to your box, also while the app is closed. It uses the low-power location services, so it updates when you move a few hundred metres or arrive somewhere, not every second. iOS will ask for permission, but its first question doesn't offer \"Always\": choose \"Allow While Using App\", and this page then shows how to switch to \"Always\".")
             }
         } else if !feeder.feeding {
             Section {
@@ -29,17 +29,22 @@ struct LocationSection: View {
                 Text("Location is on for you, but this phone isn't sending its position.")
             }
         } else {
+            if feeder.authorization != .authorizedAlways && feeder.authorization != .notDetermined {
+                Section {
+                    Label(permissionHint, systemImage: "exclamationmark.triangle.fill")
+                    Button("Open Settings") { if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) } }
+                } header: {
+                    Text("One more step")
+                } footer: {
+                    Text("In Settings, tap Location, choose \"Always\" and leave Precise Location on. iOS only offers \"Always\" there, not in its first question.")
+                }
+            }
             Section {
                 LabeledContent("Last sent", value: feeder.lastAt > 0 ? "\(feeder.lastTitle) · \(Date(timeIntervalSince1970: feeder.lastAt).formatted(.relative(presentation: .named)))" : "Nothing yet")
                 if feeder.waiting > 0 {
                     LabeledContent("Waiting to reach your box", value: "\(feeder.waiting)")
                 }
                 Button("Send where I am now") { feeder.sendNow(); feeder.flush() }
-                if feeder.authorization != .authorizedAlways {
-                    Button { if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) } } label: {
-                        Label(permissionHint, systemImage: "exclamationmark.triangle")
-                    }
-                }
             } header: {
                 Text("This phone")
             } footer: {
@@ -76,8 +81,8 @@ struct LocationSection: View {
 
     private var permissionHint: String {
         switch feeder.authorization {
-        case .denied, .restricted: return "Location is switched off for Sprite. Open Settings."
-        case .authorizedWhenInUse: return "Only while the app is open. Set Location to \"Always\" in Settings."
+        case .denied, .restricted: return "Location is switched off for Sprite, so nothing is sent."
+        case .authorizedWhenInUse: return "Sprite can only see where this phone is while the app is open. Nothing is sent once you close it."
         default: return "Waiting for permission."
         }
     }
