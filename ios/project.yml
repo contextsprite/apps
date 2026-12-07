@@ -57,6 +57,9 @@ targets:
         LSApplicationCategoryType: public.app-category.productivity
         NSCameraUsageDescription: Sprite uses the camera to scan the code your Sprite box shows when you set it up.
         NSLocalNetworkUsageDescription: Sprite talks to your Sprite box on your home network.
+        NSLocationWhenInUseUsageDescription: With the Location plugin on, Sprite sends where this phone is to your own Sprite box, and nowhere else.
+        NSLocationAlwaysAndWhenInUseUsageDescription: With the Location plugin on, Sprite sends where this phone is to your own Sprite box, also while the app is closed, so assistants and workflows you allow can know when you arrive or leave. It goes nowhere else.
+        UIBackgroundModes: [location]
         CFBundleURLTypes:
           - CFBundleURLName: app.contextsprite
             CFBundleURLSchemes: [sprite]

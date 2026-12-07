@@ -209,6 +209,19 @@ pub struct SettingRow {
     pub required: bool,
 }
 
+/// One item this phone sends into a source it feeds, or reads back.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct FedRow {
+    pub id: String,
+    /// Seconds since 1970.
+    pub at: u64,
+    pub title: String,
+    /// What a search should find it by.
+    pub text: String,
+    /// The item's fields, as a JSON object.
+    pub fields_json: String,
+}
+
 /// A plugin the box has or could get from its index.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct PluginOfferRow {
@@ -248,6 +261,8 @@ pub struct ConnectorRow {
     pub tools: Vec<String>,
     /// What leaves the box when it is used, in a sentence; may be empty.
     pub leaves: String,
+    /// `phone` when this app sends its items in, such as where the phone is.
+    pub fed_by: String,
 }
 
 /// A connected source and how it is doing.
@@ -791,6 +806,7 @@ impl Sprite {
                 tools: c.actions.iter().filter(|a| a.approval == "never").map(|a| a.about.clone()).collect(),
                 actions: c.actions.into_iter().filter(|a| a.approval != "never").map(|a| a.about).collect(),
                 leaves: c.leaves,
+                fed_by: c.fed_by,
                 settings: c
                     .settings
                     .into_iter()
@@ -851,6 +867,46 @@ impl Sprite {
         let inner = self.lock();
         let _: serde_json::Value = client_of(&inner)?.delete(&format!("/v1/sources/{id}"))?;
         Ok(())
+    }
+
+    // ---- sources this phone feeds ----
+
+    /// Send items of one type into a source this phone feeds. With `keep`,
+    /// the source's other items of that type are dropped.
+    pub fn feed_items(&self, source_id: String, kind: String, items: Vec<FedRow>, keep: Option<Vec<String>>) -> Result<()> {
+        let inner = self.lock();
+        let body = sprite_proto::FedItems {
+            kind,
+            items: items
+                .into_iter()
+                .map(|i| sprite_proto::FedItem {
+                    id: i.id,
+                    at: i.at,
+                    title: i.title,
+                    text: i.text,
+                    fields: serde_json::from_str(&i.fields_json).unwrap_or_else(|_| serde_json::json!({})),
+                })
+                .collect(),
+            keep,
+        };
+        let _: serde_json::Value = client_of(&inner)?.post(&format!("/v1/sources/{source_id}/items"), &body)?;
+        Ok(())
+    }
+
+    /// What a source this phone feeds holds of one type, latest first.
+    pub fn fed_items(&self, source_id: String, kind: String, limit: u32) -> Result<Vec<FedRow>> {
+        let inner = self.lock();
+        let list: Vec<sprite_proto::FedItem> = client_of(&inner)?.get(&format!("/v1/sources/{source_id}/items?kind={kind}&limit={limit}"))?;
+        Ok(list
+            .into_iter()
+            .map(|i| FedRow {
+                id: i.id,
+                at: i.at,
+                title: i.title,
+                text: i.text,
+                fields_json: i.fields.to_string(),
+            })
+            .collect())
     }
 
     // ---- plugins ----

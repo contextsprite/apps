@@ -169,7 +169,9 @@ struct PluginView: View {
                     if !accounts.isEmpty { Text("Off, it brings nothing in and does nothing. What it already brought in stays.") }
                 }
 
-                if plugin.settings.isEmpty {
+                if plugin.fedBy == "phone" {
+                    LocationSection(plugin: plugin, accounts: accounts, feeder: model.location)
+                } else if plugin.settings.isEmpty {
                     // Nothing to sign in to: it is either on your box for you, or not.
                     if accounts.isEmpty {
                         Section {
@@ -268,9 +270,10 @@ struct PluginView: View {
     /// The plugin's manifest, in sentences.
     private func permissions(_ plugin: ConnectorRow) -> [Permission] {
         var out: [Permission] = []
-        let kinds = plugin.writes.map { $0 == "event" ? "calendar events" : $0 }.joined(separator: ", ")
+        let kinds = plugin.writes.map { ["event": "calendar events", "location": "where you are", "place": "places you name"][$0] ?? $0 }.joined(separator: ", ")
         if !kinds.isEmpty { out.append(Permission(symbol: "tray.and.arrow.down", text: "Brings in: \(kinds)")) }
         let servers = plugin.reaches.contains { $0.contains("{") } ? "only the servers of the accounts you connect" : plugin.reaches.joined(separator: ", ")
+        if plugin.fedBy == "phone" { out.append(Permission(symbol: "iphone", text: "Fed by your phone; it reaches no server")) }
         if !servers.isEmpty { out.append(Permission(symbol: "network", text: "Talks to \(servers)")) }
         for tool in plugin.tools {
             out.append(Permission(symbol: "sparkles", text: "Assistants you share it with can ask: \(tool)"))
@@ -316,6 +319,7 @@ struct PluginView: View {
         Task {
             do {
                 for account in accounts { try await model.core { try $0.removeSource(id: account.id) } }
+                if id == "location" { model.location.stop() }
                 await model.loadOverview()
                 dismiss()
             } catch { problem = model.text(error) }
@@ -344,6 +348,7 @@ struct SourceLine: View {
         case _ where source.connector == "mail": return "envelope.fill"
         case _ where source.connector == "calendar": return "calendar"
         case _ where source.connector == "weather": return "cloud.sun.fill"
+        case _ where source.connector == "location": return "location.fill"
         default: return "puzzlepiece.extension.fill"
         }
     }

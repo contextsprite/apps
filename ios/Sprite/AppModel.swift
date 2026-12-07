@@ -46,6 +46,8 @@ final class AppModel: ObservableObject {
     private var pushToken: String?
 
     let sprite: Sprite
+    /// Sends this phone's position to the box, when the person turned that on.
+    let location: LocationFeeder
     private let work = DispatchQueue(label: "sprite.core", qos: .userInitiated)
     private var watching = false
 
@@ -53,6 +55,7 @@ final class AppModel: ObservableObject {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("sprite")
         // The core cannot start without its folder; nothing useful can run if this fails.
         sprite = try! Sprite.open(dir: dir.path, secrets: KeychainSecrets())
+        location = LocationFeeder(sprite: sprite)
         paired = sprite.isPaired()
         notes = sprite.notes()
         if paired { startWatching() }
@@ -125,6 +128,7 @@ final class AppModel: ObservableObject {
 
     func forgetBox() async {
         if backgroundUnlock { await disableBackgroundUnlock() }
+        location.stop()
         do { try await core { try $0.forget() } } catch { show(error) }
         paired = false
         justPaired = false
@@ -237,6 +241,8 @@ final class AppModel: ObservableObject {
     func setPlugin(_ connector: String, on: Bool) async {
         for source in sources where source.connector == connector && source.paused == on {
             do { _ = try await core { try $0.pauseSource(id: source.id, paused: !on) } } catch { show(error) }
+            // Off means this phone stops watching where it is, too.
+            if connector == "location" { if on { location.start(source: source.id) } else { location.stop() } }
         }
         await loadOverview()
     }
@@ -249,6 +255,7 @@ final class AppModel: ObservableObject {
         if let list = try? await core({ try $0.assistants() }) { assistants = list.filter { !$0.revoked } }
         if let list = try? await core({ try $0.accessLog(limit: 8) }) { activity = list }
         await loadApprovals()
+        location.flush()
     }
 
     func show(_ error: Error) {
