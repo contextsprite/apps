@@ -150,7 +150,9 @@ struct RouteMap: View {
         let line = card.route.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) }
         Map(initialPosition: .rect(area), interactionModes: []) {
             if line.count > 1 {
-                MapPolyline(coordinates: line).stroke(Color.spriteSky, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+                // A white edge under a strong blue: a pale line is lost on the map's own roads and traffic.
+                MapPolyline(coordinates: line).stroke(.white, style: StrokeStyle(lineWidth: 9, lineCap: .round, lineJoin: .round))
+                MapPolyline(coordinates: line).stroke(.blue, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
             }
             if let first = line.first, line.count > 1 {
                 Marker(card.routeFrom.isEmpty ? "Start" : card.routeFrom, systemImage: "circle.fill", coordinate: first).tint(Color.spriteNavy)
