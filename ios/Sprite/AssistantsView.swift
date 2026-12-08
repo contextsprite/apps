@@ -65,10 +65,22 @@ struct AssistantsView: View {
                             }
                             // Each plugin that is set up, apart from mail, which has its own line above.
                             ForEach(shareable, id: \.id) { plugin in
-                                Toggle(plugin.tools.isEmpty ? "Sees \(plugin.name)" : "Can use \(plugin.name)", isOn: Binding(
-                                    get: { assistant.plugins.contains(plugin.id) },
-                                    set: { on in share(assistant, plugin: plugin.id, on) }
-                                ))
+                                if plugin.actions.isEmpty {
+                                    Toggle(plugin.tools.isEmpty ? "Sees \(plugin.name)" : "Can use \(plugin.name)", isOn: Binding(
+                                        get: { assistant.plugins.contains(plugin.id) },
+                                        set: { on in share(assistant, plugin: plugin.id, on ? "use" : "none") }
+                                    ))
+                                } else {
+                                    // A plugin that can do things: reading it and acting with it are told apart.
+                                    Picker(plugin.name, selection: Binding(
+                                        get: { assistant.pluginsAct.contains(plugin.id) ? "act" : assistant.plugins.contains(plugin.id) ? "use" : "none" },
+                                        set: { level in share(assistant, plugin: plugin.id, level) }
+                                    )) {
+                                        Text("Not shared").tag("none")
+                                        Text("Reads").tag("use")
+                                        Text("Reads and does things").tag("act")
+                                    }
+                                }
                             }
                             // What the person's workflows keep, such as bills and parcels.
                             ForEach(records, id: \.kind) { record in
@@ -83,8 +95,8 @@ struct AssistantsView: View {
                 if !active.isEmpty {
                     Section {} footer: {
                         Text(hasMail
-                            ? "Everything is off until you say so. One that drafts mail still can't send: each message waits for your OK in this app."
-                            : "Everything is off until you say so.")
+                            ? "Everything is off until you say so. One that drafts mail still can't send: each message waits for your OK in this app. One that does things does the everyday ones at once; the rest wait for your OK too."
+                            : "Everything is off until you say so. One that does things does the everyday ones at once; the rest wait for your OK.")
                     }
                 }
                 Section {
@@ -119,9 +131,9 @@ struct AssistantsView: View {
         model.plugins.filter { plugin in plugin.id != "mail" && model.sources.contains { $0.connector == plugin.id } }
     }
 
-    private func share(_ assistant: AssistantRow, plugin: String, _ on: Bool) {
+    private func share(_ assistant: AssistantRow, plugin: String, _ level: String) {
         Task {
-            do { try await model.core { try $0.setAssistantPlugin(agentId: assistant.agentId, plugin: plugin, shared: on) } } catch { problem = model.text(error) }
+            do { try await model.core { try $0.setAssistantPluginLevel(agentId: assistant.agentId, plugin: plugin, level: level) } } catch { problem = model.text(error) }
             await load()
         }
     }

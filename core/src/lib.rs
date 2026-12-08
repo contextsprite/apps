@@ -204,6 +204,9 @@ pub struct AssistantRow {
     pub mail: String,
     /// The ids of the plugins shared with it.
     pub plugins: Vec<String>,
+    /// Those of them it may also do things with: small things at once,
+    /// others after the person's yes.
+    pub plugins_act: Vec<String>,
     /// The kinds of record shared with it, such as `bill`.
     pub records: Vec<String>,
     pub created_at: u64,
@@ -827,6 +830,12 @@ impl Sprite {
                     .iter()
                     .any(|g| g.kind != "email" && !g.kind.starts_with("plugin:") && !kinds.iter().any(|k| k.kind == g.kind) && g.access == "write"),
                 plugins: a.grants.iter().filter_map(|g| g.kind.strip_prefix("plugin:").map(str::to_string)).collect(),
+                plugins_act: a
+                    .grants
+                    .iter()
+                    .filter(|g| g.access == "write")
+                    .filter_map(|g| g.kind.strip_prefix("plugin:").map(str::to_string))
+                    .collect(),
                 mail: match a.grants.iter().find(|g| g.kind == "email").map(|g| g.access.as_str()) {
                     Some("write") => "send".into(),
                     Some(_) => "read".into(),
@@ -868,6 +877,15 @@ impl Sprite {
     /// Share a plugin with an assistant, or stop sharing it. Its other
     /// access stays as it is.
     pub fn set_assistant_plugin(&self, agent_id: String, plugin: String, shared: bool) -> Result<()> {
+        self.set_assistant_plugin_level(agent_id, plugin, if shared { "use".into() } else { "none".into() })
+    }
+
+    /// What an assistant may do with a plugin: `none`, `use` (read what
+    /// it brings in and use the tools that only read) or `act` (also do
+    /// things with it). Its other access stays as it is.
+    pub fn set_assistant_plugin_level(&self, agent_id: String, plugin: String, level: String) -> Result<()> {
+        let shared = level != "none";
+        let access = if level == "act" { "write" } else { "read" };
         let inner = self.lock();
         let client = client_of(&inner)?;
         let agents: Vec<sprite_proto::AgentInfo> = client.get("/v1/agents")?;
@@ -877,7 +895,7 @@ impl Sprite {
         let kind = format!("plugin:{plugin}");
         let mut grants: Vec<sprite_proto::Grant> = agent.grants.into_iter().filter(|g| g.kind != kind).collect();
         if shared {
-            grants.push(sprite_proto::Grant { kind, access: "read".into() });
+            grants.push(sprite_proto::Grant { kind, access: access.into() });
         }
         let _: serde_json::Value = client.put(&format!("/v1/agents/{agent_id}"), &sprite_proto::GrantsChange { grants })?;
         Ok(())
