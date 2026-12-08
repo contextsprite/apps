@@ -121,6 +121,7 @@ private struct WaitingLine: View {
 /// One card: its main line, its text, its map, and the words to answer with.
 struct CardView: View {
     let card: CardRow
+    @State private var large = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -134,6 +135,9 @@ struct CardView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                     // Shown again with a new route, the map looks at the new one.
                     .id(card.at)
+                    .contentShape(Rectangle())
+                    .onTapGesture { large = true }
+                    .fullScreenCover(isPresented: $large) { LargeMap(card: card) }
             }
             if !card.choices.isEmpty && !card.run.isEmpty { AnswerButtons(run: card.run, choices: card.choices) }
             Text(Date(timeIntervalSince1970: TimeInterval(card.at)).formatted(.relative(presentation: .named))).font(.caption).foregroundStyle(.secondary)
@@ -143,51 +147,118 @@ struct CardView: View {
 }
 
 /// A route and the places marked on it, on Apple's map with its traffic.
-struct RouteMap: View {
+/// The small one on a card stays still; opened, it can be moved and zoomed.
+struct RouteMap: UIViewRepresentable {
     let card: CardRow
+    var moves = false
 
-    var body: some View {
-        let line = card.route.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) }
-        Map(initialPosition: .rect(area), interactionModes: []) {
-            if line.count > 1 {
-                // A white edge under a strong blue: a pale line is lost on the map's own roads and traffic.
-                MapPolyline(coordinates: line).stroke(.white, style: StrokeStyle(lineWidth: 9, lineCap: .round, lineJoin: .round))
-                MapPolyline(coordinates: line).stroke(.blue, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
-            }
-            if let first = line.first, line.count > 1 {
-                Marker(card.routeFrom.isEmpty ? "Start" : card.routeFrom, systemImage: "circle.fill", coordinate: first).tint(Color.spriteNavy)
-            }
-            if let last = line.last {
-                Marker(card.routeTo.isEmpty ? "There" : card.routeTo, coordinate: last).tint(Color.spriteAmber)
-            }
-            ForEach(Array(card.marks.enumerated()), id: \.offset) { _, mark in
-                Marker(mark.label, systemImage: symbol(mark.kind), coordinate: CLLocationCoordinate2D(latitude: mark.lat, longitude: mark.lon))
-                    .tint(mark.kind.isEmpty ? Color.spriteSky : .red)
-            }
-        }
-        .mapStyle(.standard(showsTraffic: true))
+    func makeCoordinator() -> Lines { Lines() }
+
+    func makeUIView(context: Context) -> MKMapView {
+        let map = MKMapView()
+        map.delegate = context.coordinator
+        map.showsTraffic = true
+        map.isScrollEnabled = moves
+        map.isZoomEnabled = moves
+        map.isRotateEnabled = false
+        map.isPitchEnabled = false
+        // Still, a tap goes to the card, which opens the large map.
+        map.isUserInteractionEnabled = moves
+        draw(on: map)
+        return map
     }
 
-    /// The part of the map that holds the route and its marks, with room around.
-    private var area: MKMapRect {
+    func updateUIView(_ map: MKMapView, context: Context) {}
+
+    private func draw(on map: MKMapView) {
+        let line = card.route.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) }
         var rect = MKMapRect.null
-        let all = card.route.map { ($0.lat, $0.lon) } + card.marks.map { ($0.lat, $0.lon) }
-        for (lat, lon) in all {
-            let point = MKMapPoint(CLLocationCoordinate2D(latitude: lat, longitude: lon))
+        if line.count > 1 {
+            let route = MKPolyline(coordinates: line, count: line.count)
+            map.addOverlay(route, level: .aboveRoads)
+            rect = route.boundingMapRect
+            map.addAnnotation(Pin(at: line[0], title: card.routeFrom.isEmpty ? "Start" : card.routeFrom, kind: "start"))
+        }
+        if let last = line.last {
+            map.addAnnotation(Pin(at: last, title: card.routeTo.isEmpty ? "There" : card.routeTo, kind: "end"))
+        }
+        for mark in card.marks {
+            map.addAnnotation(Pin(at: CLLocationCoordinate2D(latitude: mark.lat, longitude: mark.lon), title: mark.label, kind: mark.kind.isEmpty ? "place" : mark.kind))
+        }
+        for pin in map.annotations {
+            let point = MKMapPoint(pin.coordinate)
             rect = rect.union(MKMapRect(x: point.x, y: point.y, width: 0, height: 0))
         }
+        guard !rect.isNull else { return }
         // A single place still needs some map around it: about a kilometre.
-        let room = max(rect.width, rect.height) * 0.2 + 4000
-        return rect.insetBy(dx: -room, dy: -room)
+        let room = max(rect.width, rect.height) * 0.05 + 4000
+        map.setVisibleMapRect(rect.insetBy(dx: -room, dy: -room), edgePadding: UIEdgeInsets(top: 44, left: 24, bottom: 24, right: 24), animated: false)
     }
 
-    private func symbol(_ kind: String) -> String {
-        switch kind {
-        case "accident": return "exclamationmark.triangle.fill"
-        case "closure", "road closed": return "xmark.octagon.fill"
-        case "slow": return "tortoise.fill"
-        case "": return "mappin"
-        default: return "exclamationmark.circle.fill"
+    final class Pin: NSObject, MKAnnotation {
+        let coordinate: CLLocationCoordinate2D
+        let title: String?
+        let kind: String
+        init(at: CLLocationCoordinate2D, title: String, kind: String) {
+            coordinate = at
+            self.title = title
+            self.kind = kind
+        }
+    }
+
+    final class Lines: NSObject, MKMapViewDelegate {
+        func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
+            guard let route = overlay as? MKPolyline else { return MKOverlayRenderer(overlay: overlay) }
+            let line = MKPolylineRenderer(polyline: route)
+            line.strokeColor = .systemBlue
+            line.lineWidth = 6
+            line.lineCap = .round
+            line.lineJoin = .round
+            return line
+        }
+
+        func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
+            guard let pin = annotation as? Pin else { return nil }
+            let view = MKMarkerAnnotationView(annotation: pin, reuseIdentifier: nil)
+            view.displayPriority = .required
+            switch pin.kind {
+            case "start":
+                view.markerTintColor = UIColor(Color.spriteNavy)
+                view.glyphImage = UIImage(systemName: "circle.fill")
+            case "end":
+                view.markerTintColor = UIColor(Color.spriteAmber)
+            case "place":
+                view.markerTintColor = UIColor(Color.spriteSky)
+            default:
+                view.markerTintColor = .systemRed
+                view.glyphImage = UIImage(systemName: Self.symbol(pin.kind))
+            }
+            return view
+        }
+
+        static func symbol(_ kind: String) -> String {
+            switch kind {
+            case "accident": return "exclamationmark.triangle.fill"
+            case "closure", "road closed": return "xmark.octagon.fill"
+            case "slow": return "tortoise.fill"
+            default: return "exclamationmark.circle.fill"
+            }
+        }
+    }
+}
+
+/// A card's map, large: it can be moved and zoomed.
+struct LargeMap: View {
+    let card: CardRow
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            RouteMap(card: card, moves: true)
+                .ignoresSafeArea(edges: .bottom)
+                .navigationTitle(card.name)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
     }
 }

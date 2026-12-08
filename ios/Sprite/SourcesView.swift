@@ -203,29 +203,6 @@ struct PluginView: View {
                     }
                 }
 
-                if !accounts.isEmpty && !model.assistants.isEmpty {
-                    Section {
-                        ForEach(model.assistants, id: \.agentId) { assistant in
-                            if plugin.id == "mail" {
-                                Picker(assistant.name, selection: Binding(get: { assistant.mail }, set: { mail in share { try $0.setAssistantMail(agentId: assistant.agentId, mail: mail) } })) {
-                                    Text("Sees no mail").tag("none")
-                                    Text("Reads mail").tag("read")
-                                    Text("Reads mail, drafts for you to send").tag("send")
-                                }
-                            } else {
-                                Toggle(assistant.name, isOn: Binding(
-                                    get: { assistant.plugins.contains(plugin.id) },
-                                    set: { on in share { try $0.setAssistantPlugin(agentId: assistant.agentId, plugin: plugin.id, shared: on) } }
-                                ))
-                            }
-                        }
-                    } header: {
-                        Text("Shared with")
-                    } footer: {
-                        Text("Off until you say so. What an assistant reads or asks here goes to its maker's servers, like everything else you show it.")
-                    }
-                }
-
                 Section {
                     ForEach(permissions(plugin), id: \.self) { Label($0.text, systemImage: $0.symbol).font(.subheadline) }
                 } header: {

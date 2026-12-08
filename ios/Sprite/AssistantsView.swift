@@ -63,9 +63,16 @@ struct AssistantsView: View {
                                     Text("Reads mail, drafts for you to send").tag("send")
                                 }
                             }
+                            // Each plugin that is set up, apart from mail, which has its own line above.
+                            ForEach(shareable, id: \.id) { plugin in
+                                Toggle(plugin.tools.isEmpty ? "Sees \(plugin.name)" : "Can use \(plugin.name)", isOn: Binding(
+                                    get: { assistant.plugins.contains(plugin.id) },
+                                    set: { on in share(assistant, plugin: plugin.id, on) }
+                                ))
+                            }
                             // What the person's workflows keep, such as bills and parcels.
                             ForEach(records, id: \.kind) { record in
-                                Toggle("Reads your \(record.kind) records", isOn: Binding(
+                                Toggle("Sees your \(record.kind)s", isOn: Binding(
                                     get: { assistant.records.contains(record.kind) },
                                     set: { on in share(assistant, record: record.kind, on) }
                                 ))
@@ -73,9 +80,11 @@ struct AssistantsView: View {
                         }
                     }
                 }
-                if hasMail && !active.isEmpty {
+                if !active.isEmpty {
                     Section {} footer: {
-                        Text("An assistant that reads mail sends what it reads to its maker's servers, like everything else you show it. One that drafts still can't send: each message waits for your OK in this app.")
+                        Text(hasMail
+                            ? "Everything is off until you say so. One that drafts mail still can't send: each message waits for your OK in this app."
+                            : "Everything is off until you say so.")
                     }
                 }
                 Section {
@@ -103,6 +112,18 @@ struct AssistantsView: View {
             problem = nil
         } catch { problem = model.text(error) }
         loaded = true
+    }
+
+    /// The plugins the person has set up, which an assistant could be given.
+    private var shareable: [ConnectorRow] {
+        model.plugins.filter { plugin in plugin.id != "mail" && model.sources.contains { $0.connector == plugin.id } }
+    }
+
+    private func share(_ assistant: AssistantRow, plugin: String, _ on: Bool) {
+        Task {
+            do { try await model.core { try $0.setAssistantPlugin(agentId: assistant.agentId, plugin: plugin, shared: on) } } catch { problem = model.text(error) }
+            await load()
+        }
     }
 
     private func share(_ assistant: AssistantRow, record: String, _ on: Bool) {
