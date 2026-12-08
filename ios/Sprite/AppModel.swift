@@ -67,9 +67,7 @@ final class AppModel: ObservableObject {
     private var watching = false
 
     init() {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("sprite")
-        // The core cannot start without its folder; nothing useful can run if this fails.
-        sprite = try! Sprite.open(dir: dir.path, secrets: KeychainSecrets())
+        sprite = Core.shared
         location = LocationFeeder(sprite: sprite)
         paired = sprite.isPaired()
         notes = sprite.notes()

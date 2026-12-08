@@ -920,6 +920,14 @@ impl Sprite {
         Ok(())
     }
 
+    /// Ask the box a question: its model answers, in a sentence or two,
+    /// from what the box holds. It needs a model key on the box.
+    pub fn ask(&self, question: String) -> Result<String> {
+        let inner = self.lock();
+        let said: serde_json::Value = client_of(&inner)?.post_slow("/v1/ask", &serde_json::json!({ "question": question }), 120)?;
+        Ok(said["answer"].as_str().unwrap_or_default().to_string())
+    }
+
     // ---- the model ----
 
     /// Whether the box has a model to ask, and which.
