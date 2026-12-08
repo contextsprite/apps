@@ -186,7 +186,7 @@ pub fn answer_lease(secrets: Arc<dyn SecretStore>, net: String) -> LeaseOutcome 
 }
 
 /// The words of a notice a push named by number.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, uniffi::Record)]
 pub struct NoticeText {
     pub title: String,
     pub text: String,
@@ -194,6 +194,10 @@ pub struct NoticeText {
     /// notice asks for no answer.
     pub run: String,
     pub choices: Vec<String>,
+    /// A route to draw on a map with it, and places to mark; empty when
+    /// it has none.
+    pub route: Vec<crate::workflows::MapPoint>,
+    pub marks: Vec<crate::workflows::MapMark>,
 }
 
 /// The phone was woken with news from its box: ask the box what it is.
@@ -206,11 +210,23 @@ pub fn notice_text(secrets: Arc<dyn SecretStore>, number: u64) -> Option<NoticeT
     let key = secrets.get(SECRET_DEVICE.into()).and_then(|s| DeviceKey::from_secret(&s).ok())?;
     let client = Client::pinned(&paired.addr, &paired.cert_pem, paired.device_id.clone(), key).ok()?;
     let notice: sprite_proto::Notice = client.get(&format!("/v1/notices/{number}")).ok()?;
+    let map = notice.map.unwrap_or_default();
     Some(NoticeText {
         title: notice.title,
         text: notice.text,
         run: notice.run,
         choices: notice.choices,
+        route: crate::workflows::decode_line(&map.line, map.precision),
+        marks: map
+            .marks
+            .into_iter()
+            .map(|m| crate::workflows::MapMark {
+                lat: m.lat,
+                lon: m.lon,
+                label: m.label,
+                kind: m.kind,
+            })
+            .collect(),
     })
 }
 

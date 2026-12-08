@@ -76,6 +76,7 @@ targets:
         embed: false
       - sdk: Security.framework
       - sdk: SystemConfiguration.framework
+      - sdk: MapKit.framework
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(SPRITE_BUNDLE_ID).notify

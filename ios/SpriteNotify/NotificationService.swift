@@ -23,7 +23,11 @@ final class NotificationService: UNNotificationServiceExtension {
             let number = (info?["ref"] as? NSNumber)?.uint64Value ?? 0
             DispatchQueue.global(qos: .userInitiated).async {
                 if number > 0, let notice = noticeText(secrets: KeychainSecrets(), number: number) {
+                    // A route to show: a picture of it on the map. Drawn
+                    // before the words are set, since it can take a moment.
+                    let picture = notice.route.count > 1 ? RoutePicture.attachment(route: notice.route, marks: notice.marks) : nil
                     self.lock.lock()
+                    if let picture { self.content?.attachments = [picture] }
                     self.content?.title = notice.title
                     self.content?.body = notice.text
                     if !notice.run.isEmpty && !notice.choices.isEmpty {
