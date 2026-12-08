@@ -48,7 +48,7 @@ struct NotesListView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(note.title.isEmpty ? "Untitled" : note.title).lineLimit(1)
                                 HStack(spacing: 6) {
-                                    Text(Date(timeIntervalSince1970: TimeInterval(note.updatedAt)), style: .relative)
+                                    Text(Date(timeIntervalSince1970: TimeInterval(note.updatedAt)).formatted(.relative(presentation: .named)))
                                     if note.kind != "note" { Text(note.kind == "task" ? "Task" : "List item") }
                                     if note.unsynced { Label("Not synced yet", systemImage: "arrow.triangle.2.circlepath").foregroundStyle(Color.spriteAmber) }
                                 }.font(.caption).foregroundStyle(.secondary)

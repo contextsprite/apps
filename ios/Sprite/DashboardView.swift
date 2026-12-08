@@ -42,11 +42,12 @@ struct DashboardView: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(notice.title).font(.headline)
                                     if !notice.text.isEmpty { Text(notice.text).font(.subheadline).foregroundStyle(.secondary).lineLimit(4) }
-                                    Text(Date(timeIntervalSince1970: TimeInterval(notice.at)), style: .relative).font(.caption).foregroundStyle(.secondary)
+                                    Text(Date(timeIntervalSince1970: TimeInterval(notice.at)).formatted(.relative(presentation: .named))).font(.caption).foregroundStyle(.secondary)
                                 }
                                 // Only the latest thing a run said can still be answered.
-                                if answerable(notice) { AnswerButtons(run: notice.run, choices: notice.choices) }
+                                if answerable(notice) { AnswerButtons(run: notice.run, choices: notice.choices) { await model.refresh() } }
                             }
+                            .swipeActions { Button("Done") { done(notice) }.tint(.spriteAmber) }
                         }
                     }
                 }
@@ -90,6 +91,15 @@ struct DashboardView: View {
         model.notices.filter { notice in !model.cards.contains { $0.run == notice.run && !notice.run.isEmpty } }
     }
 
+    /// The person is done with a notice: it leaves the dashboard.
+    private func done(_ notice: NoticeRow) {
+        model.notices.removeAll { $0.seq == notice.seq }
+        Task {
+            do { try await model.core { try $0.noticeDone(seq: notice.seq) } } catch { model.show(error) }
+            await model.refresh()
+        }
+    }
+
     /// A notice still asks for an answer while it is the last one its run sent.
     private func answerable(_ notice: NoticeRow) -> Bool {
         !notice.choices.isEmpty && !notice.run.isEmpty && model.notices.first { $0.run == notice.run }?.seq == notice.seq
@@ -126,7 +136,7 @@ struct CardView: View {
                     .id(card.at)
             }
             if !card.choices.isEmpty && !card.run.isEmpty { AnswerButtons(run: card.run, choices: card.choices) }
-            Text(Date(timeIntervalSince1970: TimeInterval(card.at)), style: .relative).font(.caption).foregroundStyle(.secondary)
+            Text(Date(timeIntervalSince1970: TimeInterval(card.at)).formatted(.relative(presentation: .named))).font(.caption).foregroundStyle(.secondary)
         }
         .padding(.vertical, 4)
     }

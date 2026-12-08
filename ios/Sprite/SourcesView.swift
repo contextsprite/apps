@@ -178,7 +178,7 @@ struct PluginView: View {
 
                 if plugin.fedBy == "phone" {
                     LocationSection(plugin: plugin, accounts: accounts, feeder: model.location)
-                } else if plugin.settings.isEmpty {
+                } else if !plugin.settings.contains(where: \.required) {
                     // Nothing to sign in to: it is either on your box for you, or not.
                     if accounts.isEmpty {
                         Section {

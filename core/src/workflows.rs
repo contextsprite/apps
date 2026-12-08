@@ -482,6 +482,13 @@ impl Sprite {
             .collect())
     }
 
+    /// The person is done with a notice: it leaves their dashboard.
+    pub fn notice_done(&self, seq: u64) -> Result<()> {
+        let inner = self.lock();
+        let _: serde_json::Value = client_of(&inner)?.delete(&format!("/v1/notices/{seq}"))?;
+        Ok(())
+    }
+
     /// The latest things the box told this person, newest first.
     pub fn notices(&self, limit: u32) -> Result<Vec<NoticeRow>> {
         let inner = self.lock();
