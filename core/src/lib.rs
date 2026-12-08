@@ -217,6 +217,10 @@ pub struct SettingRow {
     /// Empty when the person must fill it in.
     pub default_value: String,
     pub required: bool,
+    /// How to get what is asked for, and the page where; empty if the
+    /// plugin does not say.
+    pub help: String,
+    pub link: String,
 }
 
 /// One item this phone sends into a source it feeds, or reads back.
@@ -861,6 +865,8 @@ impl Sprite {
                         name: f.name,
                         label: f.label,
                         secret: f.secret,
+                        help: f.help,
+                        link: f.link,
                     })
                     .collect(),
             })

@@ -500,6 +500,15 @@ struct PluginSetupView: View {
                         if let link = found.first { values["url"] = link.trimmingCharacters(in: .whitespacesAndNewlines) }
                     }
                 }
+                // How to get what is asked for, in the plugin's own words.
+                ForEach(asked.filter { !$0.help.isEmpty }, id: \.name) { field in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(asked.count > 1 ? "\(field.label): \(field.help)" : field.help).font(.footnote).foregroundStyle(.secondary)
+                        if let page = URL(string: field.link), let host = page.host() {
+                            Link(destination: page) { Label("Open \(host)", systemImage: "arrow.up.right.square").font(.footnote) }
+                        }
+                    }
+                }
             } footer: {
                 if plugin.id == "calendar" {
                     Text("Google Calendar, on the web: Settings, pick the calendar, \"Secret address in iCal format\". iCloud: share the calendar as a public calendar and copy its link. Anyone who has the link can read the calendar, so your box keeps it as a secret and only ever reads from it.")
