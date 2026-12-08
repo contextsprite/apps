@@ -265,6 +265,7 @@ struct PluginView: View {
         let kinds = plugin.writes.map { ["event": "calendar events", "location": "where you are", "place": "places you name"][$0] ?? $0 }.joined(separator: ", ")
         if !kinds.isEmpty { out.append(Permission(symbol: "tray.and.arrow.down", text: "Brings in: \(kinds)")) }
         let servers = plugin.reaches.contains("*:443") ? "any public website, and nothing on your own network"
+            : plugin.reaches.contains { $0.hasPrefix("home:") } ? "only the address you give, on your home network"
             : plugin.reaches.contains { $0.contains("{") } ? "only the servers of the accounts you connect" : plugin.reaches.joined(separator: ", ")
         if plugin.fedBy == "phone" { out.append(Permission(symbol: "iphone", text: "Fed by your phone; it reaches no server")) }
         if !servers.isEmpty { out.append(Permission(symbol: "network", text: "Talks to \(servers)")) }
