@@ -10,6 +10,7 @@ struct AssistantsView: View {
     @State private var connecting = false
     @State private var leaving: AssistantRow?
     @State private var hasMail = false
+    @State private var records: [RecordKindRow] = []
 
     private var active: [AssistantRow] { assistants.filter { !$0.revoked } }
 
@@ -62,6 +63,13 @@ struct AssistantsView: View {
                                     Text("Reads mail, drafts for you to send").tag("send")
                                 }
                             }
+                            // What the person's workflows keep, such as bills and parcels.
+                            ForEach(records, id: \.kind) { record in
+                                Toggle("Reads your \(record.kind) records", isOn: Binding(
+                                    get: { assistant.records.contains(record.kind) },
+                                    set: { on in share(assistant, record: record.kind, on) }
+                                ))
+                            }
                         }
                     }
                 }
@@ -91,9 +99,17 @@ struct AssistantsView: View {
         do {
             assistants = try await model.core { try $0.assistants() }
             hasMail = ((try? await model.core { try $0.sources() }) ?? []).contains { $0.connector == "mail" }
+            records = (try? await model.core { try $0.recordKinds() }) ?? []
             problem = nil
         } catch { problem = model.text(error) }
         loaded = true
+    }
+
+    private func share(_ assistant: AssistantRow, record: String, _ on: Bool) {
+        Task {
+            do { try await model.core { try $0.setAssistantRecord(agentId: assistant.agentId, kind: record, shared: on) } } catch { problem = model.text(error) }
+            await load()
+        }
     }
 
     private func share(_ assistant: AssistantRow, _ mail: String) {

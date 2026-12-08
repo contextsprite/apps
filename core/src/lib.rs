@@ -204,8 +204,19 @@ pub struct AssistantRow {
     pub mail: String,
     /// The ids of the plugins shared with it.
     pub plugins: Vec<String>,
+    /// The kinds of record shared with it, such as `bill`.
+    pub records: Vec<String>,
     pub created_at: u64,
     pub revoked: bool,
+}
+
+/// A kind of record the person's workflows keep, such as `bill`.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct RecordKindRow {
+    pub kind: String,
+    pub count: u64,
+    /// The names of the workflows that keep them.
+    pub kept_by: Vec<String>,
 }
 
 /// One thing a connector asks for when it is connected.
@@ -800,13 +811,21 @@ impl Sprite {
     pub fn assistants(&self) -> Result<Vec<AssistantRow>> {
         let inner = self.lock();
         let agents: Vec<sprite_proto::AgentInfo> = client_of(&inner)?.get("/v1/agents")?;
+        // A box from before records has none to tell of.
+        let kinds: Vec<sprite_proto::RecordKind> = client_of(&inner)?.get("/v1/records").unwrap_or_default();
         Ok(agents
             .into_iter()
             .map(|a| AssistantRow {
+                records: a
+                    .grants
+                    .iter()
+                    .filter(|g| kinds.iter().any(|k| k.kind == g.kind))
+                    .map(|g| g.kind.clone())
+                    .collect(),
                 can_write: a
                     .grants
                     .iter()
-                    .any(|g| g.kind != "email" && !g.kind.starts_with("plugin:") && g.access == "write"),
+                    .any(|g| g.kind != "email" && !g.kind.starts_with("plugin:") && !kinds.iter().any(|k| k.kind == g.kind) && g.access == "write"),
                 plugins: a.grants.iter().filter_map(|g| g.kind.strip_prefix("plugin:").map(str::to_string)).collect(),
                 mail: match a.grants.iter().find(|g| g.kind == "email").map(|g| g.access.as_str()) {
                     Some("write") => "send".into(),
@@ -856,6 +875,43 @@ impl Sprite {
             reason: "no such assistant".into(),
         })?;
         let kind = format!("plugin:{plugin}");
+        let mut grants: Vec<sprite_proto::Grant> = agent.grants.into_iter().filter(|g| g.kind != kind).collect();
+        if shared {
+            grants.push(sprite_proto::Grant { kind, access: "read".into() });
+        }
+        let _: serde_json::Value = client.put(&format!("/v1/agents/{agent_id}"), &sprite_proto::GrantsChange { grants })?;
+        Ok(())
+    }
+
+    /// The kinds of record the person's workflows keep.
+    pub fn record_kinds(&self) -> Result<Vec<RecordKindRow>> {
+        let inner = self.lock();
+        let kinds: Vec<sprite_proto::RecordKind> = client_of(&inner)?.get("/v1/records")?;
+        Ok(kinds
+            .into_iter()
+            .map(|k| RecordKindRow {
+                kind: k.kind,
+                count: k.count,
+                kept_by: k.kept_by,
+            })
+            .collect())
+    }
+
+    /// Share a kind of record with an assistant, to read, or stop
+    /// sharing it. Its other access stays as it is.
+    pub fn set_assistant_record(&self, agent_id: String, kind: String, shared: bool) -> Result<()> {
+        let inner = self.lock();
+        let client = client_of(&inner)?;
+        let kinds: Vec<sprite_proto::RecordKind> = client.get("/v1/records")?;
+        if !kinds.iter().any(|k| k.kind == kind) {
+            return Err(SpriteError::Invalid {
+                reason: "no such kind of record".into(),
+            });
+        }
+        let agents: Vec<sprite_proto::AgentInfo> = client.get("/v1/agents")?;
+        let agent = agents.into_iter().find(|a| a.agent_id == agent_id).ok_or(SpriteError::Invalid {
+            reason: "no such assistant".into(),
+        })?;
         let mut grants: Vec<sprite_proto::Grant> = agent.grants.into_iter().filter(|g| g.kind != kind).collect();
         if shared {
             grants.push(sprite_proto::Grant { kind, access: "read".into() });
