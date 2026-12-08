@@ -57,6 +57,10 @@ struct PluginsView: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(offer.name).font(.headline)
                                     Text(offer.about).font(.footnote).foregroundStyle(.secondary).lineLimit(3)
+                                    if !offer.uses.isEmpty {
+                                        Label("Uses \(offer.uses.joined(separator: ", ")), which comes with it", systemImage: "link")
+                                            .font(.footnote).foregroundStyle(.secondary)
+                                    }
                                 }
                                 Spacer()
                                 if model.installing.contains(offer.id) {
@@ -283,11 +287,19 @@ struct PluginView: View {
         var out: [Permission] = []
         let kinds = plugin.writes.map { ["event": "calendar events", "location": "where you are", "place": "places you name"][$0] ?? $0 }.joined(separator: ", ")
         if !kinds.isEmpty { out.append(Permission(symbol: "tray.and.arrow.down", text: "Brings in: \(kinds)")) }
-        let servers = plugin.reaches.contains { $0.contains("{") } ? "only the servers of the accounts you connect" : plugin.reaches.joined(separator: ", ")
+        let servers = plugin.reaches.contains("*:443") ? "any public website, and nothing on your own network"
+            : plugin.reaches.contains { $0.contains("{") } ? "only the servers of the accounts you connect" : plugin.reaches.joined(separator: ", ")
         if plugin.fedBy == "phone" { out.append(Permission(symbol: "iphone", text: "Fed by your phone; it reaches no server")) }
         if !servers.isEmpty { out.append(Permission(symbol: "network", text: "Talks to \(servers)")) }
         for tool in plugin.tools {
             out.append(Permission(symbol: "sparkles", text: "Assistants you share it with can ask: \(tool)"))
+        }
+        for used in plugin.uses {
+            out.append(Permission(symbol: "link", text: "Uses \(used): setting this up sets \(used) up too, and it works through it"))
+        }
+        let leaning = model.plugins.filter { other in other.uses.contains(plugin.name) && model.sources.contains { $0.connector == other.id } }.map(\.name)
+        if !leaning.isEmpty {
+            out.append(Permission(symbol: "link", text: "Used by \(leaning.joined(separator: ", ")): it stays while they are set up"))
         }
         if !plugin.leaves.isEmpty { out.append(Permission(symbol: "arrow.up.right", text: plugin.leaves)) }
         if !plugin.moreRoom.isEmpty { out.append(Permission(symbol: "externaldrive", text: "Asks for more room than usual: \(plugin.moreRoom)")) }

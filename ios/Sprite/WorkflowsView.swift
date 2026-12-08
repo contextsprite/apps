@@ -206,7 +206,14 @@ struct WorkflowView: View {
                     } header: {
                         Text("Needs a model")
                     } footer: {
-                        Text("These steps take judgement that plain rules cannot give. Your box has no model yet, so this workflow cannot be switched on.")
+                        if model.modelInfo?.set ?? false {
+                            Text("These steps take judgement that plain rules cannot give. Your box asks its model for them.")
+                        } else {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("These steps take judgement that plain rules cannot give. Add a model key to unlock them.")
+                                Button("Add a model key") { unlockModel() }.font(.footnote.weight(.semibold))
+                            }
+                        }
                     }
                 }
                 if workflow.lookedAt > 0 {
@@ -226,7 +233,7 @@ struct WorkflowView: View {
                         Button { answer(yes: true) } label: {
                             Label(workflow.replaces.isEmpty ? "Switch it on" : "Switch it on in place of the old one", systemImage: "checkmark.circle.fill")
                         }
-                        .disabled(!workflow.needsModel.isEmpty)
+                        .disabled(!workflow.needsModel.isEmpty && !(model.modelInfo?.set ?? false))
                         Button(role: .destructive) { answer(yes: false) } label: { Label("Decline", systemImage: "xmark.circle") }
                     } footer: {
                         Text("If it isn't what you meant, decline it and tell \(workflow.writtenBy) what to change.")
@@ -299,6 +306,12 @@ struct WorkflowView: View {
     private var replacedName: String {
         guard let old = workflow?.replaces else { return "" }
         return model.workflows.first { $0.id == old }.map { "\"\($0.name)\"" } ?? "another workflow"
+    }
+
+    /// Leave for the page where a model key is added.
+    private func unlockModel() {
+        dismiss()
+        model.openSettings(.model)
     }
 
     /// The person's yes or no to a workflow an assistant wrote.

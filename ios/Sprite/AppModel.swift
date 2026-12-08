@@ -29,6 +29,8 @@ final class AppModel: ObservableObject {
     /// What the box's index of plugins offers, and why it couldn't be read.
     @Published var offers: [PluginOfferRow] = []
     @Published var offersProblem = ""
+    /// The model the box may ask, if it was given a key.
+    @Published var modelInfo: ModelRow?
     /// The ids of plugins being installed right now.
     @Published var installing: Set<String> = []
     @Published var sources: [SourceRow] = []
@@ -306,6 +308,7 @@ final class AppModel: ObservableObject {
         if let list = try? await core({ try $0.connectors() }) { plugins = list }
         if let found = try? await core({ try $0.pluginOffers() }) { offers = found.plugins; offersProblem = found.problem }
         if let list = try? await core({ try $0.sources() }) { sources = list }
+        if let found = try? await core({ try $0.model() }) { modelInfo = found }
         if let list = try? await core({ try $0.assistants() }) { assistants = list.filter { !$0.revoked } }
         if let list = try? await core({ try $0.accessLog(limit: 8) }) { activity = list }
         if let list = try? await core({ try $0.workflows() }) { workflows = list }

@@ -247,6 +247,32 @@ pub struct PluginOfferRow {
     /// The version the index offers; empty when it lists none.
     pub available: String,
     pub removable: bool,
+    /// The names of the other plugins it uses; they come with it.
+    pub uses: Vec<String>,
+}
+
+/// The model a person's box may ask, with a key of their own.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ModelRow {
+    /// Whether the box has a key. The key itself never comes back.
+    pub set: bool,
+    pub model: String,
+    /// The models that can be chosen.
+    pub models: Vec<String>,
+    /// The page where a key is made.
+    pub link: String,
+    /// Why the model could not be asked the last time; empty when all is well.
+    pub trouble: String,
+}
+
+fn model_row(info: sprite_proto::ModelInfo) -> ModelRow {
+    ModelRow {
+        set: info.set,
+        model: info.model,
+        models: info.models,
+        link: info.link,
+        trouble: info.trouble,
+    }
 }
 
 /// The plugins on offer, and why the index could not be read if it could not.
@@ -277,6 +303,8 @@ pub struct ConnectorRow {
     pub leaves: String,
     /// `phone` when this app sends its items in, such as where the phone is.
     pub fed_by: String,
+    /// The names of the other plugins it uses: setting it up sets them up too.
+    pub uses: Vec<String>,
     /// What it asks for above the room plugins usually get, in words, such
     /// as "downloads of up to 16 MB at a time"; empty when it asks for none.
     pub more_room: String,
@@ -836,16 +864,46 @@ impl Sprite {
         Ok(())
     }
 
+    // ---- the model ----
+
+    /// Whether the box has a model to ask, and which.
+    pub fn model(&self) -> Result<ModelRow> {
+        let inner = self.lock();
+        Ok(model_row(client_of(&inner)?.get("/v1/model")?))
+    }
+
+    /// Give the box a model key. The box tries it first and keeps it
+    /// only if the model's service accepts it.
+    pub fn set_model_key(&self, key: String) -> Result<ModelRow> {
+        let inner = self.lock();
+        let set = sprite_proto::ModelSet { key: Some(key), model: None };
+        Ok(model_row(client_of(&inner)?.put("/v1/model", &set)?))
+    }
+
+    pub fn choose_model(&self, model: String) -> Result<ModelRow> {
+        let inner = self.lock();
+        let set = sprite_proto::ModelSet { key: None, model: Some(model) };
+        Ok(model_row(client_of(&inner)?.put("/v1/model", &set)?))
+    }
+
+    /// Take the key away. Workflows that need a model are switched off.
+    pub fn remove_model_key(&self) -> Result<ModelRow> {
+        let inner = self.lock();
+        Ok(model_row(client_of(&inner)?.delete("/v1/model")?))
+    }
+
     // ---- sources ----
 
     /// The kinds of source this box can connect.
     pub fn connectors(&self) -> Result<Vec<ConnectorRow>> {
         let inner = self.lock();
         let list: Vec<sprite_proto::ConnectorInfo> = client_of(&inner)?.get("/v1/connectors")?;
+        let names: HashMap<String, String> = list.iter().map(|c| (c.id.clone(), c.name.clone())).collect();
         Ok(list
             .into_iter()
             .map(|c| ConnectorRow {
                 more_room: more_room(&c.asks()),
+                uses: c.uses.iter().map(|id| names.get(id).cloned().unwrap_or_else(|| id.clone())).collect(),
                 id: c.id,
                 name: c.name,
                 about: c.about,
@@ -1000,6 +1058,7 @@ impl Sprite {
                     installed: p.installed,
                     available: p.available,
                     removable: p.removable,
+                    uses: p.uses,
                 })
                 .collect(),
         })

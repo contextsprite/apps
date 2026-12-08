@@ -4,6 +4,8 @@ extension AccessRow {
     /// A call of an assistant, in words.
     var did: String {
         let more = detail.isEmpty ? "" : ": \(detail)"
+        // The model on the box, asked by one of the person's workflows.
+        if tool.hasPrefix("workflow:") { return "was asked by a workflow to read something" }
         switch tool {
         case "search": return "searched" + (detail.isEmpty ? "" : " (\(detail.replacingOccurrences(of: "query: ", with: "")))")
         case "get": return "read an item"

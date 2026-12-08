@@ -4,6 +4,7 @@ import SwiftUI
 enum SettingsPage: Hashable {
     case sources
     case audit
+    case model
 }
 
 /// The last tab: the box, what is connected to it, who may use it, and
@@ -26,6 +27,9 @@ struct SettingsView: View {
                     Button { model.showAssistants = true } label: {
                         SummaryLine(title: "Assistants", symbol: "sparkles", value: assistantsLine, trouble: false)
                     }.foregroundStyle(.primary)
+                    NavigationLink(value: SettingsPage.model) {
+                        line("Model", symbol: "key.fill", value: modelLine, trouble: !(model.modelInfo?.trouble.isEmpty ?? true))
+                    }
                 }
                 Section {
                     NavigationLink(value: SettingsPage.audit) {
@@ -38,6 +42,7 @@ struct SettingsView: View {
                 switch page {
                 case .sources: PluginsView()
                 case .audit: AuditView()
+                case .model: ModelView()
                 }
             }
             .refreshable { await model.loadOverview() }
@@ -59,6 +64,11 @@ struct SettingsView: View {
     private var sourcesLine: String {
         let names = model.plugins.filter { plugin in model.sources.contains { $0.connector == plugin.id } }.map(\.name)
         return names.isEmpty ? "None yet" : names.joined(separator: ", ")
+    }
+
+    private var modelLine: String {
+        guard let info = model.modelInfo else { return "" }
+        return info.set ? "Unlocked" : "Add a key to unlock more"
     }
 
     private var assistantsLine: String {
