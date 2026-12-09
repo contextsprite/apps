@@ -169,6 +169,22 @@ struct WorkflowView: View {
                     } footer: {
                         Text(workflow.enabled ? "Running on your box." : "Off. Nothing starts it, and what it had under way was stopped.")
                     }
+                    if workflow.enabled && workflow.onDemand {
+                        Section {
+                            Button {
+                                Task {
+                                    do {
+                                        _ = try await model.core { try $0.runWorkflow(id: id) }
+                                        // The box starts it within a moment; then the run shows below.
+                                        try? await Task.sleep(for: .seconds(1))
+                                        await load()
+                                    } catch { model.show(error) }
+                                }
+                            } label: {
+                                Label("Run now", systemImage: "play.circle")
+                            }
+                        }
+                    }
                 }
                 if !workflow.graph.nodes.isEmpty {
                     Section {

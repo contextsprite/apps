@@ -227,6 +227,8 @@ pub struct WorkflowRow {
     /// The rest is only filled in by `workflow`.
     pub lines: Vec<FlowLine>,
     pub graph: FlowGraph,
+    /// The person can start a run of it whenever they like.
+    pub on_demand: bool,
     /// What in it needs a model on the box; empty when nothing does.
     pub needs_model: Vec<String>,
     /// Of the latest `looked_at` items of the type that starts it, how
@@ -392,6 +394,7 @@ fn row(info: WorkflowInfo) -> WorkflowRow {
             })
             .collect(),
         graph: graph(info.graph),
+        on_demand: info.on_demand,
         needs_model: info.needs_model,
         would_start: info.would_start,
         would_start_count: info.would_start_count,
@@ -419,7 +422,18 @@ impl Sprite {
     pub fn enable_workflow(&self, id: String, enabled: bool) -> Result<WorkflowRow> {
         let change = WorkflowChange {
             enabled: Some(enabled),
-            def: None,
+            ..Default::default()
+        };
+        let inner = self.lock();
+        Ok(row(client_of(&inner)?.post(&format!("/v1/workflows/{id}"), &change)?))
+    }
+
+    /// Start a run of a workflow now, without waiting for its time. Its
+    /// schedule stays as it is. Only for one that says `on_demand`.
+    pub fn run_workflow(&self, id: String) -> Result<WorkflowRow> {
+        let change = WorkflowChange {
+            run: Some(true),
+            ..Default::default()
         };
         let inner = self.lock();
         Ok(row(client_of(&inner)?.post(&format!("/v1/workflows/{id}"), &change)?))
