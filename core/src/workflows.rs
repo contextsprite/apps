@@ -272,6 +272,28 @@ pub struct MapMark {
     pub kind: String,
 }
 
+/// One line of a card's part: "09:30", "Dentist", "Main street", "€40".
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct CardLine {
+    /// What stands in front, such as a time or a day; may be empty.
+    pub lead: String,
+    pub title: String,
+    pub detail: String,
+    /// What stands at the end, such as an amount; may be empty.
+    pub figure: String,
+}
+
+/// A part of a card that is a page, such as "This week".
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct CardPart {
+    pub title: String,
+    pub lines: Vec<CardLine>,
+    /// What to say when there are no lines.
+    pub empty: String,
+    /// The source that brought it; empty for the workflow's own.
+    pub source: String,
+}
+
 /// What a workflow shows on the dashboard.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct CardRow {
@@ -294,6 +316,9 @@ pub struct CardRow {
     pub route_from: String,
     pub route_to: String,
     pub marks: Vec<MapMark>,
+    /// Its parts, for a card that is a page; `text` then says the same
+    /// in plain lines and is not shown beside them.
+    pub parts: Vec<CardPart>,
 }
 
 /// A line as route services encode it (Google's polyline format).
@@ -489,6 +514,25 @@ impl Sprite {
                             lon: m.lon,
                             label: m.label,
                             kind: m.kind,
+                        })
+                        .collect(),
+                    parts: c
+                        .sections
+                        .into_iter()
+                        .map(|s| CardPart {
+                            title: s.title,
+                            lines: s
+                                .rows
+                                .into_iter()
+                                .map(|r| CardLine {
+                                    lead: r.lead,
+                                    title: r.title,
+                                    detail: r.detail,
+                                    figure: r.figure,
+                                })
+                                .collect(),
+                            empty: s.empty,
+                            source: s.source,
                         })
                         .collect(),
                 }

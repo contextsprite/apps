@@ -128,7 +128,11 @@ struct CardView: View {
             if !card.headline.isEmpty {
                 Text(card.headline).font(.title2.weight(.bold)).foregroundStyle(card.urgent ? Color.spriteAmber : .primary)
             }
-            if !card.text.isEmpty { Text(card.text).font(.subheadline).foregroundStyle(.secondary) }
+            if !card.parts.isEmpty {
+                ForEach(Array(card.parts.enumerated()), id: \.offset) { _, part in CardPartView(part: part) }
+            } else if !card.text.isEmpty {
+                Text(card.text).font(.subheadline).foregroundStyle(.secondary)
+            }
             if !card.route.isEmpty || !card.marks.isEmpty {
                 RouteMap(card: card)
                     .frame(height: 190)
@@ -143,6 +147,43 @@ struct CardView: View {
             Text(Date(timeIntervalSince1970: TimeInterval(card.at)).formatted(.relative(presentation: .named))).font(.caption).foregroundStyle(.secondary)
         }
         .padding(.vertical, 4)
+    }
+}
+
+/// A part of a card that is a page: its heading, then a line for each
+/// thing, with the time or day in front and a figure at the end.
+struct CardPartView: View {
+    let part: CardPart
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(part.title.uppercased())
+                .font(.caption.weight(.semibold))
+                .tracking(0.8)
+                .foregroundStyle(Color.spriteAmber)
+            if part.lines.isEmpty {
+                Text(part.empty).font(.subheadline).foregroundStyle(.secondary)
+            }
+            ForEach(Array(part.lines.enumerated()), id: \.offset) { _, line in
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    if !line.lead.isEmpty {
+                        Text(line.lead)
+                            .font(.footnote.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .frame(minWidth: 44, alignment: .leading)
+                    }
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(line.title).font(.subheadline)
+                        if !line.detail.isEmpty { Text(line.detail).font(.caption).foregroundStyle(.secondary) }
+                    }
+                    Spacer(minLength: 8)
+                    if !line.figure.isEmpty {
+                        Text(line.figure).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+        .padding(.top, 6)
     }
 }
 
