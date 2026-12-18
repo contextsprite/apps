@@ -104,10 +104,19 @@ struct ModelView: View {
 
     /// A model's id as a name: "claude-opus-5-5" is "Claude Opus 5.5".
     static func name(_ id: String) -> String {
-        let parts = id.split(separator: "-").map(String.init).filter { $0 != "latest" }
-        let words = parts.filter { Int($0) == nil }.map { $0.prefix(1).uppercased() + $0.dropFirst() }
-        let numbers = parts.filter { Int($0) != nil }
-        return (words + [numbers.joined(separator: ".")]).filter { !$0.isEmpty }.joined(separator: " ")
+        // Numbers that follow each other are one version: "5-5" is "5.5".
+        var words: [String] = []
+        var lastWasNumber = false
+        for part in id.split(separator: "-").map(String.init) where part != "latest" {
+            let number = Int(part) != nil
+            if number, lastWasNumber, let last = words.popLast() {
+                words.append(last + "." + part)
+            } else {
+                words.append(number ? part : part.prefix(1).uppercased() + part.dropFirst())
+            }
+            lastWasNumber = number
+        }
+        return words.joined(separator: " ")
     }
 
     private func unlock() {
