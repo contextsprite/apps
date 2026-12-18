@@ -58,6 +58,25 @@ struct DashboardView: View {
                     }
                 }
 
+                if !model.goals.isEmpty {
+                    Section("Goals") {
+                        ForEach(model.goals, id: \.id) { goal in
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack(alignment: .firstTextBaseline) {
+                                    Text(goal.title).font(.headline)
+                                    Spacer()
+                                    Text(Self.count(goal)).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                                }
+                                if goal.target > 0 {
+                                    ProgressView(value: min(goal.value / goal.target, 1))
+                                        .tint(goal.state == "behind" || goal.state == "over" ? .red : goal.state == "met" ? .green : .accentColor)
+                                }
+                                Text(Self.words(goal)).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+
                 if !model.views.isEmpty {
                     Section("Views") {
                         ForEach(model.views, id: \.id) { view in
@@ -91,7 +110,7 @@ struct DashboardView: View {
                 }
             }
             .overlay {
-                if model.cards.isEmpty && due.isEmpty && model.views.isEmpty && told.isEmpty && model.waitingApprovals + model.waitingWorkflows == 0 && !closed {
+                if model.cards.isEmpty && due.isEmpty && model.goals.isEmpty && model.views.isEmpty && told.isEmpty && model.waitingApprovals + model.waitingWorkflows == 0 && !closed {
                     ContentUnavailableView("Nothing to show yet", systemImage: "square.stack", description: Text("What your workflows show and tell you appears here."))
                 }
             }
@@ -127,6 +146,25 @@ struct DashboardView: View {
     /// a workflow with a card speaks through it.
     private var told: [NoticeRow] {
         model.notices.filter { notice in !model.cards.contains { $0.run == notice.run && !notice.run.isEmpty } }
+    }
+
+    private static func number(_ value: Double) -> String {
+        value == value.rounded() ? String(Int(value)) : String(format: "%.2f", value)
+    }
+
+    private static func count(_ goal: GoalRow) -> String {
+        "\(number(goal.value)) of \(number(goal.target))"
+    }
+
+    private static func words(_ goal: GoalRow) -> String {
+        let period = goal.per == "day" ? "today" : "this \(goal.per)"
+        switch goal.state {
+        case "met": return "Met \(period)"
+        case "behind": return "Behind \(period)"
+        case "over": return "Over \(period)"
+        case "on_track": return goal.atMost ? "Within it \(period)" : "On track \(period)"
+        default: return "Not counted yet"
+        }
     }
 
     /// What is overdue or due before today ends.

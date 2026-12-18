@@ -31,6 +31,7 @@ final class AppModel: ObservableObject {
     @Published var views: [ViewRow] = []
     /// The reminders and chores still to do.
     @Published var todo: [TodoRow] = []
+    @Published var goals: [GoalRow] = []
     @Published var shownView: ViewLink?
     /// The kinds of source this box has, and the ones this person set up.
     @Published var plugins: [ConnectorRow] = []
@@ -82,6 +83,9 @@ final class AppModel: ObservableObject {
         paired = sprite.isPaired()
         notes = sprite.notes()
         if paired { startWatching() }
+        NotificationCenter.default.addObserver(forName: .spriteOpenChat, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.openTappedChat() }
+        }
         NotificationCenter.default.addObserver(forName: .spritePushToken, object: nil, queue: .main) { [weak self] note in
             let token = note.object as? String
             Task { @MainActor in await self?.gotPushToken(token) }
@@ -334,7 +338,10 @@ final class AppModel: ObservableObject {
         if let list = try? await core({ try $0.cards() }) { cards = list }
         if let list = try? await core({ try $0.views() }) { views = list }
         if let list = try? await core({ try $0.todo() }) { todo = list }
+        if let list = try? await core({ try $0.goals() }) { goals = list }
         await loadApprovals()
+        // A notification that started the app may have asked for a conversation.
+        openTappedChat()
         await sendZone()
         // Places named from chat are watched from here on.
         await location.loadPlaces()
@@ -354,6 +361,18 @@ final class AppModel: ObservableObject {
     }
 
     /// Show a thread, from anywhere in the app.
+    /// Open the conversation a tapped notification was from, once.
+    func openTappedChat() {
+        guard let tapped = AppDelegate.tappedChat else { return }
+        AppDelegate.tappedChat = nil
+        if tapped.thread.isEmpty {
+            chatPath = NavigationPath()
+            tab = 4
+        } else {
+            openThread(tapped.thread, title: tapped.title)
+        }
+    }
+
     func openThread(_ id: String, title: String) {
         var path = NavigationPath()
         path.append(ThreadLink(id: id, title: title))
@@ -386,6 +405,7 @@ extension Notification.Name {
     static let spriteNotesChanged = Notification.Name("spriteNotesChanged")
     /// Posted with this device's push token in hex, or nil when there is none.
     static let spritePushToken = Notification.Name("spritePushToken")
+    static let spriteOpenChat = Notification.Name("spriteOpenChat")
 }
 
 extension SpriteError {

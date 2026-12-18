@@ -148,6 +148,20 @@ pub struct ChatPage {
     pub seq: u64,
 }
 
+/// A goal and how it stands in the running period.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct GoalRow {
+    pub id: String,
+    pub title: String,
+    /// `day`, `week` or `month`.
+    pub per: String,
+    pub target: f64,
+    pub at_most: bool,
+    pub value: f64,
+    /// `met`, `on_track`, `behind`, `over` or `unknown`.
+    pub state: String,
+}
+
 /// A reminder or chore still to do.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct TodoRow {
@@ -1200,6 +1214,24 @@ impl Sprite {
     pub fn new_thread(&self) -> Result<ThreadRow> {
         let inner = self.lock();
         Ok(thread_row(client_of(&inner)?.post("/v1/threads", &sprite_proto::ThreadNew::default())?))
+    }
+
+    /// The person's open goals, as the box last counted them.
+    pub fn goals(&self) -> Result<Vec<GoalRow>> {
+        let inner = self.lock();
+        let all: Vec<sprite_proto::Goal> = client_of(&inner)?.get("/v1/goals")?;
+        Ok(all
+            .into_iter()
+            .map(|g| GoalRow {
+                id: g.id,
+                title: g.title,
+                per: g.per,
+                target: g.target,
+                at_most: g.at_most,
+                value: g.value,
+                state: g.state,
+            })
+            .collect())
     }
 
     /// The reminders and chores still to do, the soonest first.

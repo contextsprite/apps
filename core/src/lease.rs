@@ -194,6 +194,10 @@ pub struct NoticeText {
     /// notice asks for no answer.
     pub run: String,
     pub choices: Vec<String>,
+    /// Whether it is from a conversation, and which thread: empty is the
+    /// main one.
+    pub from_chat: bool,
+    pub thread: String,
     /// A route to draw on a map with it, and places to mark; empty when
     /// it has none.
     pub route: Vec<crate::workflows::MapPoint>,
@@ -212,6 +216,8 @@ pub fn notice_text(secrets: Arc<dyn SecretStore>, number: u64) -> Option<NoticeT
     let notice: sprite_proto::Notice = client.get(&format!("/v1/notices/{number}")).ok()?;
     let map = notice.map.unwrap_or_default();
     Some(NoticeText {
+        from_chat: notice.by.starts_with("chat:"),
+        thread: notice.by.strip_prefix("chat:").unwrap_or("").to_string(),
         title: notice.title,
         text: notice.text,
         run: notice.run,

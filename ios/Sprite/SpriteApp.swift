@@ -4,6 +4,9 @@ import UserNotifications
 /// Here to receive the push token, which SwiftUI has no hook for, and to
 /// let what the box tells the person show while the app is open.
 final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+    /// The conversation a tapped notification asks for, until the app has opened it.
+    @MainActor static var tappedChat: (thread: String, title: String)?
+
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
         return true
@@ -21,6 +24,14 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
         let info = response.notification.request.content.userInfo
         let word = response.actionIdentifier
+        // A plain tap on something said in a conversation opens that conversation.
+        if word == UNNotificationDefaultActionIdentifier, let thread = info["sprite-chat"] as? String {
+            let title = response.notification.request.content.title
+            DispatchQueue.main.async {
+                AppDelegate.tappedChat = (thread, title)
+                NotificationCenter.default.post(name: .spriteOpenChat, object: nil)
+            }
+        }
         guard let run = info["sprite-run"] as? String, !run.isEmpty, word != UNNotificationDefaultActionIdentifier, word != UNNotificationDismissActionIdentifier else {
             completionHandler()
             return

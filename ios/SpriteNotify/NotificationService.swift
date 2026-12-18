@@ -30,6 +30,8 @@ final class NotificationService: UNNotificationServiceExtension {
                     if let picture { self.content?.attachments = [picture] }
                     self.content?.title = notice.title
                     self.content?.body = notice.text
+                    // One from a conversation opens that conversation when tapped.
+                    if notice.fromChat { self.content?.userInfo["sprite-chat"] = notice.thread }
                     if !notice.run.isEmpty && !notice.choices.isEmpty {
                         // The words to answer with become buttons; the app
                         // gives the run the one that was tapped.
