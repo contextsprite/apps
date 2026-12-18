@@ -146,12 +146,6 @@ struct Conversation: View {
                         }
                 }
             }
-            .toolbar {
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button("Done", systemImage: "keyboard.chevron.compact.down") { writing = false }
-                }
-            }
             .task { await follow() }
     }
 
