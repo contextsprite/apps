@@ -37,7 +37,7 @@ struct ModelView: View {
                     }
                 }
                 Section {
-                    Button("Remove the key", role: .destructive) { removing = true }
+                    Button("Remove the \(info.maker) key", role: .destructive) { removing = true }
                 } footer: {
                     Text("Workflows that need the model are switched off with it.")
                 }
@@ -54,6 +54,13 @@ struct ModelView: View {
                     Text("Everything else on your box works without one.")
                 }
                 Section {
+                    if let info, info.makers.count > 1 {
+                        Picker("From", selection: Binding(get: { info.maker }, set: { name in
+                            if let maker = info.makers.first(where: { $0.name == name }) { choose(maker.first) }
+                        })) {
+                            ForEach(info.makers, id: \.name) { Text($0.name).tag($0.name) }
+                        }
+                    }
                     SecureField("Key", text: $key)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                     if let page = URL(string: info?.link ?? "") {
@@ -72,7 +79,7 @@ struct ModelView: View {
                 } header: {
                     Text("What you need")
                 } footer: {
-                    Text("An Anthropic API key. Make an account on their site, add a few euros of credit, and make a key there; paste it here. Your box tries it before keeping it. You pay them for what your box asks, usually cents a day.")
+                    Text("\(Self.article(info?.maker ?? "Anthropic")) API key. Make an account on their site, add a few euros of credit, and make a key there; paste it here. Your box tries it before keeping it. You pay them for what your box asks, usually cents a day.")
                 }
             }
         }
@@ -86,13 +93,18 @@ struct ModelView: View {
         }
     }
 
+    /// "An Anthropic", "A Mistral".
+    private static func article(_ maker: String) -> String {
+        ("AEIOU".contains(maker.prefix(1).uppercased()) ? "An " : "A ") + maker
+    }
+
     private func unlocks(_ symbol: String, _ text: String) -> some View {
         Label(text, systemImage: symbol).font(.subheadline)
     }
 
     /// A model's id as a name: "claude-opus-5-5" is "Claude Opus 5.5".
     static func name(_ id: String) -> String {
-        let parts = id.split(separator: "-").map(String.init)
+        let parts = id.split(separator: "-").map(String.init).filter { $0 != "latest" }
         let words = parts.filter { Int($0) == nil }.map { $0.prefix(1).uppercased() + $0.dropFirst() }
         let numbers = parts.filter { Int($0) != nil }
         return (words + [numbers.joined(separator: ".")]).filter { !$0.isEmpty }.joined(separator: " ")

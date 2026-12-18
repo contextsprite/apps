@@ -510,6 +510,19 @@ pub struct ModelRow {
     pub link: String,
     /// Why the model could not be asked the last time; empty when all is well.
     pub trouble: String,
+    /// Who makes the model asked: the key is theirs.
+    pub maker: String,
+    /// The makers there are; choosing a maker's first model changes maker.
+    pub makers: Vec<ModelMakerRow>,
+}
+
+/// Someone whose models the box can ask.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ModelMakerRow {
+    pub name: String,
+    pub first: String,
+    /// Whether the box keeps a key of theirs.
+    pub set: bool,
 }
 
 fn model_row(info: sprite_proto::ModelInfo) -> ModelRow {
@@ -519,6 +532,16 @@ fn model_row(info: sprite_proto::ModelInfo) -> ModelRow {
         models: info.models,
         link: info.link,
         trouble: info.trouble,
+        maker: info.maker,
+        makers: info
+            .makers
+            .into_iter()
+            .map(|m| ModelMakerRow {
+                name: m.name,
+                first: m.first,
+                set: m.set,
+            })
+            .collect(),
     }
 }
 
