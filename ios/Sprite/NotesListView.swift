@@ -49,7 +49,7 @@ struct NotesListView: View {
                                 Text(note.title.isEmpty ? "Untitled" : note.title).lineLimit(1)
                                 HStack(spacing: 6) {
                                     Text(Date(timeIntervalSince1970: TimeInterval(note.updatedAt)).formatted(.relative(presentation: .named)))
-                                    if note.kind != "note" { Text(note.kind == "task" ? "Task" : note.kind == "reminder" ? "Reminder" : "List item") }
+                                    if note.kind != "note" { Text(note.kind == "task" ? "Task" : note.kind == "reminder" ? "Reminder" : note.kind == "chore" ? "Chore" : "List item") }
                                     if note.unsynced { Label("Not synced yet", systemImage: "arrow.triangle.2.circlepath").foregroundStyle(Color.spriteAmber) }
                                 }.font(.caption).foregroundStyle(.secondary)
                             }
