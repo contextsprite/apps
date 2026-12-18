@@ -35,6 +35,21 @@ struct DashboardView: View {
                     }
                 }
 
+                if !model.views.isEmpty {
+                    Section("Views") {
+                        ForEach(model.views, id: \.id) { view in
+                            Button { model.shownView = ViewLink(id: view.id, title: view.title) } label: {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(view.title).font(.headline)
+                                    if !view.about.isEmpty { Text(view.about).font(.subheadline).foregroundStyle(.secondary).lineLimit(2) }
+                                }
+                            }
+                            .foregroundStyle(.primary)
+                            .swipeActions { Button("Delete", role: .destructive) { remove(view) } }
+                        }
+                    }
+                }
+
                 if !told.isEmpty {
                     Section("Earlier") {
                         ForEach(told, id: \.seq) { notice in
@@ -53,7 +68,7 @@ struct DashboardView: View {
                 }
             }
             .overlay {
-                if model.cards.isEmpty && told.isEmpty && model.waitingApprovals + model.waitingWorkflows == 0 && !closed {
+                if model.cards.isEmpty && model.views.isEmpty && told.isEmpty && model.waitingApprovals + model.waitingWorkflows == 0 && !closed {
                     ContentUnavailableView("Nothing to show yet", systemImage: "square.stack", description: Text("What your workflows show and tell you appears here."))
                 }
             }
@@ -89,6 +104,14 @@ struct DashboardView: View {
     /// a workflow with a card speaks through it.
     private var told: [NoticeRow] {
         model.notices.filter { notice in !model.cards.contains { $0.run == notice.run && !notice.run.isEmpty } }
+    }
+
+    private func remove(_ view: ViewRow) {
+        let id = view.id
+        model.views.removeAll { $0.id == id }
+        Task {
+            do { try await model.core { try $0.removeView(id: id) } } catch { model.show(error) }
+        }
     }
 
     /// The person is done with a notice: it leaves the dashboard.

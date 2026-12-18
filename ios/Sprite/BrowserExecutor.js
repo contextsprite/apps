@@ -17,9 +17,11 @@
     const s = e.ownerDocument.defaultView.getComputedStyle(e);
     return !e.closest('[hidden],[inert],[aria-hidden="true"]') && s.visibility !== 'hidden' && s.display !== 'none' && e.getClientRects().length > 0;
   };
+  // A label's words without those of the control it wraps, such as a select's options.
+  const named = l => { const c = l.cloneNode(true); c.querySelectorAll('select,textarea,input,button').forEach(x => x.remove()); return c.textContent; };
   const label = e => compact(e.getAttribute('aria-label') ||
     (e.getAttribute('aria-labelledby') || '').split(/\s+/).map(id => e.ownerDocument.getElementById(id)?.textContent || '').join(' ') ||
-    (e.labels ? [...e.labels].map(l => l.textContent).join(' ') : '') ||
+    (e.labels ? [...e.labels].map(named).join(' ') : '') ||
     e.getAttribute('placeholder') || e.getAttribute('alt') ||
     (e.matches('input,textarea,select') ? e.name : e.textContent)).slice(0, 200);
   const signature = e => JSON.stringify([e.tagName,e.getAttribute('type'),e.getAttribute('role'),label(e),e.getAttribute('href'),e.getAttribute('autocomplete')]);

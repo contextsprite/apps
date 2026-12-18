@@ -27,6 +27,9 @@ final class AppModel: ObservableObject {
     @Published var chatPath = NavigationPath()
     /// The threads beside the main conversation.
     @Published var threads: [ThreadRow] = []
+    /// The views the person can open, and the one that is open.
+    @Published var views: [ViewRow] = []
+    @Published var shownView: ViewLink?
     /// The kinds of source this box has, and the ones this person set up.
     @Published var plugins: [ConnectorRow] = []
     /// What the box's index of plugins offers, and why it couldn't be read.
@@ -327,6 +330,7 @@ final class AppModel: ObservableObject {
         if let list = try? await core({ try $0.workflows() }) { workflows = list }
         if let list = try? await core({ try $0.notices(limit: 20) }) { notices = list }
         if let list = try? await core({ try $0.cards() }) { cards = list }
+        if let list = try? await core({ try $0.views() }) { views = list }
         await loadApprovals()
         await sendZone()
         location.flush()

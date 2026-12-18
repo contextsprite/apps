@@ -328,6 +328,13 @@ struct ChatBubble: View {
                         }
                         .buttonStyle(.bordered)
                     }
+                } else if wait.kind == "view" {
+                    if let view = model.views.first(where: { $0.id == wait.id }) {
+                        Button { model.shownView = ViewLink(id: view.id, title: view.title) } label: {
+                            Label("Open \(view.title)", systemImage: "rectangle.on.rectangle")
+                        }
+                        .buttonStyle(.bordered)
+                    }
                 } else if model.approvals.contains(where: { $0.id == wait.id && $0.state == "waiting" }) {
                     Button { model.showApprovals = true } label: {
                         Label("See what waits for your yes", systemImage: "paperplane.fill")

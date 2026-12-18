@@ -148,6 +148,24 @@ pub struct ChatPage {
     pub seq: u64,
 }
 
+/// A page the person can open, drawn from what the box holds.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ViewRow {
+    pub id: String,
+    pub title: String,
+    pub about: String,
+    pub updated_at: u64,
+}
+
+fn view_row(v: sprite_proto::ViewInfo) -> ViewRow {
+    ViewRow {
+        id: v.id,
+        title: v.title,
+        about: v.about,
+        updated_at: v.updated_at,
+    }
+}
+
 /// A conversation of its own beside the main one.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ThreadRow {
@@ -1153,6 +1171,27 @@ impl Sprite {
     pub fn new_thread(&self) -> Result<ThreadRow> {
         let inner = self.lock();
         Ok(thread_row(client_of(&inner)?.post("/v1/threads", &sprite_proto::ThreadNew::default())?))
+    }
+
+    /// The views the person can open, by title.
+    pub fn views(&self) -> Result<Vec<ViewRow>> {
+        let inner = self.lock();
+        let all: Vec<sprite_proto::ViewInfo> = client_of(&inner)?.get("/v1/views")?;
+        Ok(all.into_iter().map(view_row).collect())
+    }
+
+    /// A view drawn now: a whole HTML document with its data inside. It
+    /// fetches nothing; show it where it cannot reach the network.
+    pub fn view_page(&self, id: String) -> Result<String> {
+        let inner = self.lock();
+        let page: sprite_proto::ViewPage = client_of(&inner)?.get(&format!("/v1/views/{id}"))?;
+        Ok(page.page)
+    }
+
+    pub fn remove_view(&self, id: String) -> Result<()> {
+        let inner = self.lock();
+        let _: serde_json::Value = client_of(&inner)?.delete(&format!("/v1/views/{id}"))?;
+        Ok(())
     }
 
     /// How the box works by itself.

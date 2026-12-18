@@ -95,10 +95,11 @@ targets:
   SpriteTests:
     type: bundle.unit-test
     platform: iOS
+    # Not hosted by the app: the script is tested in a web view of its own.
     sources:
       - SpriteTests
-    dependencies:
-      - target: Sprite
+      - path: Sprite/BrowserExecutor.js
+        buildPhase: resources
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES

@@ -10,7 +10,7 @@ final class BrowserExecutorTests: XCTestCase {
     private func load(_ fixture: String) async throws {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
-        let app = Bundle.main
+        let app = Bundle(for: Self.self)
         let scriptURL = try XCTUnwrap(app.url(forResource: "BrowserExecutor", withExtension: "js"))
         let script = try String(contentsOf: scriptURL, encoding: .utf8)
         config.userContentController.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: world))
