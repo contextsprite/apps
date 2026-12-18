@@ -142,6 +142,8 @@ pub struct ChatPage {
     pub messages: Vec<ChatRow>,
     /// The box has a model key; without one it cannot answer.
     pub has_model: bool,
+    /// Where to wait from for what comes next: give it to `chat_wait`.
+    pub seq: u64,
 }
 
 /// What waiting for the box brought.
@@ -1036,6 +1038,7 @@ impl Sprite {
         Ok(ChatPage {
             messages: chat.messages.into_iter().map(chat_row).collect(),
             has_model: chat.model,
+            seq: chat.seq,
         })
     }
 
@@ -1050,14 +1053,14 @@ impl Sprite {
 
     /// Wait up to `seconds` for something to change in the conversation.
     /// Call this in a loop while the conversation is on screen, off the
-    /// main thread, starting from 0.
+    /// main thread, starting from the `seq` that `chat` gave.
     pub fn chat_wait(&self, since: u64, seconds: u32) -> Result<ChatNews> {
         // Don't hold the lock while waiting on the network.
         let client = client_of(&self.lock())?.clone();
         let feed: Changes = client.get_slow(&format!("/v1/changes?since={since}&wait={}", seconds.min(55)), seconds as u64 + 10)?;
         Ok(ChatNews {
             seq: feed.seq.max(since),
-            changed: since == 0 || feed.changes.iter().any(|c| c.kind == "chat"),
+            changed: feed.changes.iter().any(|c| c.kind == "chat"),
         })
     }
 

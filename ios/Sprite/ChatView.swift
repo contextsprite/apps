@@ -135,28 +135,35 @@ struct ChatView: View {
         }
     }
 
-    private func load() async {
-        guard let page = try? await model.core({ try $0.chat(before: 0) }) else { return }
+    /// Read the conversation; gives where to wait from for what comes next.
+    private func load() async -> UInt64? {
+        guard let page = try? await model.core({ try $0.chat(before: 0) }) else { return nil }
         if page.messages != messages { messages = page.messages }
         hasModel = page.hasModel
         loaded = true
+        return page.seq
     }
 
     /// Read the conversation, then wait with the box for whatever comes next.
     private func follow() async {
-        var since: UInt64 = 0
+        var since: UInt64?
         while !Task.isCancelled {
+            guard let from = since else {
+                since = await load()
+                if since == nil { try? await Task.sleep(for: .seconds(3)) }
+                continue
+            }
             do {
-                let from = since
                 let news = try await model.core { try $0.chatWait(since: from, seconds: 25) }
                 since = news.seq
-                if news.changed || !loaded {
-                    await load()
+                if news.changed {
+                    _ = await load()
                     // What an answer left waiting shows by its name.
                     await model.loadOverview()
                 }
             } catch {
-                await load()
+                // The box could not be reached: start over once it can.
+                since = nil
                 try? await Task.sleep(for: .seconds(3))
             }
         }
