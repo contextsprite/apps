@@ -35,6 +35,29 @@ struct DashboardView: View {
                     }
                 }
 
+                if !due.isEmpty {
+                    Section("To do") {
+                        ForEach(due, id: \.id) { item in
+                            HStack(spacing: 12) {
+                                Button { done(item) } label: {
+                                    Image(systemName: "circle").font(.title2)
+                                }
+                                .buttonStyle(.borderless)
+                                .accessibilityLabel("Done")
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(item.title).font(.headline)
+                                    if item.dueAt > 0 {
+                                        let at = Date(timeIntervalSince1970: TimeInterval(item.dueAt))
+                                        Text(at.formatted(.relative(presentation: .named)))
+                                            .font(.subheadline)
+                                            .foregroundStyle(at < Date() ? Color.red : Color.secondary)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 if !model.views.isEmpty {
                     Section("Views") {
                         ForEach(model.views, id: \.id) { view in
@@ -68,7 +91,7 @@ struct DashboardView: View {
                 }
             }
             .overlay {
-                if model.cards.isEmpty && model.views.isEmpty && told.isEmpty && model.waitingApprovals + model.waitingWorkflows == 0 && !closed {
+                if model.cards.isEmpty && due.isEmpty && model.views.isEmpty && told.isEmpty && model.waitingApprovals + model.waitingWorkflows == 0 && !closed {
                     ContentUnavailableView("Nothing to show yet", systemImage: "square.stack", description: Text("What your workflows show and tell you appears here."))
                 }
             }
@@ -104,6 +127,24 @@ struct DashboardView: View {
     /// a workflow with a card speaks through it.
     private var told: [NoticeRow] {
         model.notices.filter { notice in !model.cards.contains { $0.run == notice.run && !notice.run.isEmpty } }
+    }
+
+    /// What is overdue or due before today ends.
+    private var due: [TodoRow] {
+        let end = Calendar.current.startOfDay(for: Date()).addingTimeInterval(86_400).timeIntervalSince1970
+        return model.todo.filter { $0.dueAt > 0 && TimeInterval($0.dueAt) < end }
+    }
+
+    /// The person did it: it leaves the list, and one that repeats comes back when it is next due.
+    private func done(_ item: TodoRow) {
+        let id = item.id
+        model.todo.removeAll { $0.id == id }
+        Task {
+            do {
+                try await model.core { try $0.todoDone(id: id) }
+                if let list = try? await model.core({ try $0.todo() }) { model.todo = list }
+            } catch { model.show(error) }
+        }
     }
 
     private func remove(_ view: ViewRow) {

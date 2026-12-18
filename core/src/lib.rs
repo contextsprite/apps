@@ -148,6 +148,19 @@ pub struct ChatPage {
     pub seq: u64,
 }
 
+/// A reminder or chore still to do.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct TodoRow {
+    pub id: String,
+    /// `reminder` or `chore`.
+    pub kind: String,
+    pub title: String,
+    /// 0: no day in particular.
+    pub due_at: u64,
+    /// How often it comes back, such as `7d`; empty: it does not.
+    pub every: String,
+}
+
 /// Someone in the phone's address book, to give to the box.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ContactRow {
@@ -1187,6 +1200,29 @@ impl Sprite {
     pub fn new_thread(&self) -> Result<ThreadRow> {
         let inner = self.lock();
         Ok(thread_row(client_of(&inner)?.post("/v1/threads", &sprite_proto::ThreadNew::default())?))
+    }
+
+    /// The reminders and chores still to do, the soonest first.
+    pub fn todo(&self) -> Result<Vec<TodoRow>> {
+        let inner = self.lock();
+        let all: Vec<sprite_proto::Todo> = client_of(&inner)?.get("/v1/todo")?;
+        Ok(all
+            .into_iter()
+            .map(|t| TodoRow {
+                id: t.id,
+                kind: t.kind,
+                title: t.title,
+                due_at: t.due_at,
+                every: t.every,
+            })
+            .collect())
+    }
+
+    /// The person did it.
+    pub fn todo_done(&self, id: String) -> Result<()> {
+        let inner = self.lock();
+        let _: serde_json::Value = client_of(&inner)?.post(&format!("/v1/todo/{id}/done"), &serde_json::json!({}))?;
+        Ok(())
     }
 
     /// How many contacts the box holds.

@@ -3410,7 +3410,7 @@ dependencies = [
 [[package]]
 name = "sprite-flow"
 version = "0.1.0"
-source = "git+https://github.com/contextsprite/hub#2ba4835a90dbeabd71fd4b95078b82d801a3789e"
+source = "git+https://github.com/contextsprite/hub#80f24584c0dd0cbb115eded05d7482a75890c61d"
 dependencies = [
  "chrono",
  "indexmap",
@@ -3422,7 +3422,7 @@ dependencies = [
 [[package]]
 name = "sprite-notes"
 version = "0.1.0"
-source = "git+https://github.com/contextsprite/hub#2ba4835a90dbeabd71fd4b95078b82d801a3789e"
+source = "git+https://github.com/contextsprite/hub#80f24584c0dd0cbb115eded05d7482a75890c61d"
 dependencies = [
  "loro",
  "serde",
@@ -3441,7 +3441,7 @@ dependencies = [
 [[package]]
 name = "sprite-proto"
 version = "0.1.0"
-source = "git+https://github.com/contextsprite/hub#2ba4835a90dbeabd71fd4b95078b82d801a3789e"
+source = "git+https://github.com/contextsprite/hub#80f24584c0dd0cbb115eded05d7482a75890c61d"
 dependencies = [
  "base64 0.22.1",
  "chacha20poly1305",
@@ -3459,7 +3459,7 @@ dependencies = [
 [[package]]
 name = "sprite-testkit"
 version = "0.1.0"
-source = "git+https://github.com/contextsprite/hub#2ba4835a90dbeabd71fd4b95078b82d801a3789e"
+source = "git+https://github.com/contextsprite/hub#80f24584c0dd0cbb115eded05d7482a75890c61d"
 dependencies = [
  "libc",
  "reqwest",
@@ -3476,7 +3476,7 @@ dependencies = [
 [[package]]
 name = "sprite-wasm"
 version = "0.1.0"
-source = "git+https://github.com/contextsprite/hub#2ba4835a90dbeabd71fd4b95078b82d801a3789e"
+source = "git+https://github.com/contextsprite/hub#80f24584c0dd0cbb115eded05d7482a75890c61d"
 dependencies = [
  "anyhow",
  "bytes",
@@ -3491,7 +3491,7 @@ dependencies = [
 [[package]]
 name = "sprited"
 version = "0.1.0"
-source = "git+https://github.com/contextsprite/hub#2ba4835a90dbeabd71fd4b95078b82d801a3789e"
+source = "git+https://github.com/contextsprite/hub#80f24584c0dd0cbb115eded05d7482a75890c61d"
 dependencies = [
  "anyhow",
  "axum",
