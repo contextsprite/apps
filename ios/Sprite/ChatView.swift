@@ -1,0 +1,224 @@
+import SwiftUI
+
+/// The conversation with the box. What the person says is kept on the
+/// box; its model answers there, and the answer shows up here.
+struct ChatView: View {
+    @EnvironmentObject var model: AppModel
+    @State private var messages: [ChatRow] = []
+    @State private var hasModel = true
+    @State private var loaded = false
+    @State private var draft = ""
+    @State private var sending = false
+    @State private var problem: String?
+    @State private var forgetting = false
+    @FocusState private var writing: Bool
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                if loaded && !hasModel {
+                    needsKey
+                } else if loaded && messages.isEmpty {
+                    empty
+                } else {
+                    conversation
+                }
+                if let problem {
+                    Label(problem, systemImage: "exclamationmark.triangle.fill")
+                        .font(.footnote)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 16).padding(.top, 6)
+                }
+                if hasModel { composer }
+            }
+            .navigationTitle("Sprite")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Start over", systemImage: "eraser") { forgetting = true }
+                        .disabled(messages.isEmpty)
+                        // On the button, so the question opens beside it.
+                        .confirmationDialog("Forget this conversation?", isPresented: $forgetting, titleVisibility: .visible) {
+                            Button("Forget it", role: .destructive) { forget() }
+                        }
+                }
+            }
+            .navigationDestination(for: String.self) { WorkflowView(id: $0) }
+            .task { await follow() }
+        }
+    }
+
+    private var conversation: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(spacing: 10) {
+                    ForEach(messages, id: \.seq) { message in
+                        ChatBubble(message: message).id(message.seq)
+                    }
+                    Color.clear.frame(height: 1).id("end")
+                }
+                .padding(.horizontal, 14).padding(.vertical, 12)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .onChange(of: messages) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
+            .onChange(of: writing) { if writing { withAnimation { proxy.scrollTo("end", anchor: .bottom) } } }
+            .onAppear { proxy.scrollTo("end", anchor: .bottom) }
+        }
+    }
+
+    private var empty: some View {
+        VStack(spacing: 10) {
+            Spacer()
+            SymbolTile(symbol: "sparkles", size: 52)
+            Text("Ask Sprite anything").font(.title3.bold())
+            Text("What's on today? Remind me to call the dentist. Tell me when my parcel is close.")
+                .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Spacer()
+        }
+        .padding(28)
+        .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
+        .onTapGesture { writing = true }
+    }
+
+    private var needsKey: some View {
+        VStack(spacing: 12) {
+            Spacer()
+            SymbolTile(symbol: "key.fill", size: 52)
+            Text("Sprite needs a model key to talk").font(.title3.bold())
+            Button("Add a key") { model.openSettings(.model) }
+                .buttonStyle(PrimaryButtonStyle())
+                .frame(maxWidth: 240)
+            Spacer()
+        }
+        .padding(28)
+        .frame(maxWidth: .infinity)
+    }
+
+    private var composer: some View {
+        HStack(alignment: .bottom, spacing: 8) {
+            TextField("Message", text: $draft, axis: .vertical)
+                .lineLimit(1...6)
+                .focused($writing)
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            Button { send() } label: {
+                Image(systemName: "arrow.up.circle.fill").font(.system(size: 34))
+            }
+            .disabled(sending || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .accessibilityLabel("Send")
+        }
+        .padding(.horizontal, 12).padding(.vertical, 8)
+    }
+
+    private func send() {
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        sending = true
+        Task {
+            do {
+                let kept = try await model.core { try $0.say(text: text) }
+                draft = ""
+                problem = nil
+                messages.append(contentsOf: kept.filter { new in !messages.contains { $0.seq == new.seq } })
+            } catch { problem = model.text(error) }
+            sending = false
+        }
+    }
+
+    private func forget() {
+        Task {
+            do {
+                try await model.core { try $0.forgetChat() }
+                messages = []
+            } catch { problem = model.text(error) }
+        }
+    }
+
+    private func load() async {
+        guard let page = try? await model.core({ try $0.chat(before: 0) }) else { return }
+        if page.messages != messages { messages = page.messages }
+        hasModel = page.hasModel
+        loaded = true
+    }
+
+    /// Read the conversation, then wait with the box for whatever comes next.
+    private func follow() async {
+        var since: UInt64 = 0
+        while !Task.isCancelled {
+            do {
+                let from = since
+                let news = try await model.core { try $0.chatWait(since: from, seconds: 25) }
+                since = news.seq
+                if news.changed || !loaded {
+                    await load()
+                    // What an answer left waiting shows by its name.
+                    await model.loadOverview()
+                }
+            } catch {
+                await load()
+                try? await Task.sleep(for: .seconds(3))
+            }
+        }
+    }
+}
+
+/// One message: the person's on the right, the box's on the left with
+/// what it is doing, or what its answer left waiting for a yes.
+struct ChatBubble: View {
+    @EnvironmentObject var model: AppModel
+    let message: ChatRow
+
+    var body: some View {
+        VStack(alignment: message.mine ? .trailing : .leading, spacing: 6) {
+            if message.thinking {
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text(message.doing.isEmpty ? "Thinking" : message.doing).foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    if message.failed { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.spriteAmber) }
+                    Text(words).textSelection(.enabled)
+                }
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                .foregroundStyle(message.mine ? Color.spriteCream : Color.primary)
+                .background(
+                    message.mine ? Color.spriteNavy : Color(.secondarySystemBackground),
+                    in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+                )
+            }
+            ForEach(message.waits, id: \.id) { wait in
+                if wait.kind == "workflow" {
+                    if let workflow = model.workflows.first(where: { $0.id == wait.id }) {
+                        NavigationLink(value: wait.id) {
+                            Label(workflow.enabled ? "\(workflow.name) is on" : "Read \(workflow.name)", systemImage: "arrow.triangle.branch")
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                } else if model.approvals.contains(where: { $0.id == wait.id && $0.state == "waiting" }) {
+                    Button { model.showApprovals = true } label: {
+                        Label("See what waits for your yes", systemImage: "paperplane.fill")
+                    }
+                    .buttonStyle(.bordered)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: message.mine ? .trailing : .leading)
+        .padding(message.mine ? .leading : .trailing, 44)
+    }
+
+    /// The box writes simple Markdown; the person's own words are shown as typed.
+    private var words: AttributedString {
+        if !message.mine,
+           let rich = try? AttributedString(
+               markdown: message.text,
+               options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+           ) {
+            return rich
+        }
+        return AttributedString(message.text)
+    }
+}

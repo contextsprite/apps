@@ -109,6 +109,86 @@ pub struct BoxStatus {
     pub role: String,
 }
 
+/// Something that waits for the person's yes because of an answer.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ChatWaitRow {
+    /// `approval` or `workflow`.
+    pub kind: String,
+    pub id: String,
+}
+
+/// One message of the conversation with the box.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ChatRow {
+    pub seq: u64,
+    /// Seconds since 1970, UTC.
+    pub at: u64,
+    /// The person said it; otherwise the box did.
+    pub mine: bool,
+    pub text: String,
+    /// The box is still working on this answer.
+    pub thinking: bool,
+    /// The box could not answer; the text says why.
+    pub failed: bool,
+    /// In a few words, what the box is doing or did for this answer.
+    pub doing: String,
+    pub waits: Vec<ChatWaitRow>,
+}
+
+/// The conversation as last read from the box.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ChatPage {
+    /// Oldest first.
+    pub messages: Vec<ChatRow>,
+    /// The box has a model key; without one it cannot answer.
+    pub has_model: bool,
+}
+
+/// What waiting for the box brought.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ChatNews {
+    /// Where to wait from next time.
+    pub seq: u64,
+    /// Something in the conversation changed: read it again.
+    pub changed: bool,
+}
+
+/// In a few words, what the box is doing with a tool.
+fn doing(tool: &str) -> String {
+    match tool {
+        "schema" | "sources" => "Looking at what is here".into(),
+        "search" | "get" => "Reading".into(),
+        "save" | "update" => "Writing it down".into(),
+        "refresh" => "Checking for news".into(),
+        "send_email" => "Writing an email".into(),
+        "request_status" => "Checking what waits".into(),
+        "workflows" => "Looking at your workflows".into(),
+        "workflow_propose" => "Writing a workflow".into(),
+        other => {
+            // A plugin's tool is named for the plugin: `train-ns_departures`.
+            let plugin = other.split('_').next().unwrap_or(other);
+            format!("Asking {plugin}")
+        }
+    }
+}
+
+fn chat_row(m: sprite_proto::ChatMessage) -> ChatRow {
+    ChatRow {
+        seq: m.seq,
+        at: m.at,
+        mine: m.from == "you",
+        thinking: m.state == "thinking",
+        failed: m.state == "failed",
+        doing: if m.state == "thinking" {
+            m.steps.last().map(|tool| doing(tool)).unwrap_or_default()
+        } else {
+            String::new()
+        },
+        text: m.text,
+        waits: m.waits.into_iter().map(|w| ChatWaitRow { kind: w.kind, id: w.id }).collect(),
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct NoteRow {
     pub id: String,
@@ -944,6 +1024,48 @@ impl Sprite {
         let inner = self.lock();
         let said: serde_json::Value = client_of(&inner)?.post_slow("/v1/ask", &serde_json::json!({ "question": question }), 120)?;
         Ok(said["answer"].as_str().unwrap_or_default().to_string())
+    }
+
+    // ---- the conversation ----
+
+    /// The conversation with the box: the latest messages, or with
+    /// `before`, the ones before that message.
+    pub fn chat(&self, before: u64) -> Result<ChatPage> {
+        let inner = self.lock();
+        let chat: sprite_proto::Chat = client_of(&inner)?.get(&format!("/v1/chat?before={before}&limit=60"))?;
+        Ok(ChatPage {
+            messages: chat.messages.into_iter().map(chat_row).collect(),
+            has_model: chat.model,
+        })
+    }
+
+    /// Say something to the box. What comes back is what was said, as
+    /// kept, and the place where the answer will appear; the answer
+    /// itself arrives later: see `chat_wait`.
+    pub fn say(&self, text: String) -> Result<Vec<ChatRow>> {
+        let inner = self.lock();
+        let chat: sprite_proto::Chat = client_of(&inner)?.post("/v1/chat", &sprite_proto::ChatSay { text })?;
+        Ok(chat.messages.into_iter().map(chat_row).collect())
+    }
+
+    /// Wait up to `seconds` for something to change in the conversation.
+    /// Call this in a loop while the conversation is on screen, off the
+    /// main thread, starting from 0.
+    pub fn chat_wait(&self, since: u64, seconds: u32) -> Result<ChatNews> {
+        // Don't hold the lock while waiting on the network.
+        let client = client_of(&self.lock())?.clone();
+        let feed: Changes = client.get_slow(&format!("/v1/changes?since={since}&wait={}", seconds.min(55)), seconds as u64 + 10)?;
+        Ok(ChatNews {
+            seq: feed.seq.max(since),
+            changed: since == 0 || feed.changes.iter().any(|c| c.kind == "chat"),
+        })
+    }
+
+    /// Have the box forget the conversation.
+    pub fn forget_chat(&self) -> Result<()> {
+        let inner = self.lock();
+        let _: serde_json::Value = client_of(&inner)?.delete("/v1/chat")?;
+        Ok(())
     }
 
     // ---- the model ----

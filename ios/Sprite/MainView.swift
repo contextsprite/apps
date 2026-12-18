@@ -6,6 +6,9 @@ struct MainView: View {
 
     var body: some View {
         TabView(selection: $model.tab) {
+            ChatView()
+                .tabItem { Label("Sprite", systemImage: "bubble.left.and.bubble.right.fill") }
+                .tag(4)
             DashboardView()
                 .tabItem { Label("Dashboard", systemImage: "square.grid.2x2.fill") }
                 .badge(model.waitingApprovals + model.waitingWorkflows)
