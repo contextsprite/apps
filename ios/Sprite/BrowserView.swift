@@ -1,0 +1,128 @@
+import SwiftUI
+import WebKit
+
+struct BrowserSurface: UIViewRepresentable {
+    let web: WKWebView
+    func makeUIView(context: Context) -> WKWebView { web }
+    func updateUIView(_ uiView: WKWebView, context: Context) {}
+}
+
+struct BrowserView: View {
+    @ObservedObject var browser: BrowserController
+    @State private var entered = ""
+    @State private var allowing = false
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                if browser.session.isEmpty || browser.paused {
+                    HStack {
+                        TextField("Website", text: $entered).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
+                            .onSubmit { browser.browse(entered) }
+                        Button("Go") { browser.browse(entered) }
+                    }.padding(12)
+                } else {
+                    Text(browser.address).font(.footnote).lineLimit(1).padding(10)
+                }
+                if !browser.why.isEmpty { Text(browser.why).font(.subheadline).padding(.horizontal).padding(.bottom, 8) }
+                if let web = browser.web { BrowserSurface(web: web).allowsHitTesting(browser.paused || browser.session.isEmpty) }
+                if !browser.problem.isEmpty { Text(browser.problem).font(.footnote).padding(10).accessibilityIdentifier("browserProblem") }
+                if let host = browser.blockedHost {
+                    Button("Let Sprite use \(host)?") { allowing = true }
+                        .padding(8)
+                        .confirmationDialog("Let Sprite use \(host)?", isPresented: $allowing, titleVisibility: .visible) {
+                            Button("Allow website") { Task { await browser.allowBlocked() } }
+                        }
+                }
+                if !browser.session.isEmpty {
+                    Button(browser.paused ? "Hand back" : "Take over") {
+                        if browser.paused { Task { await browser.handBack() } } else { browser.takeOver() }
+                    }.buttonStyle(PrimaryButtonStyle()).padding(12)
+                }
+            }
+            .navigationTitle("Browser")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { browser.close() } } }
+            .sheet(item: $browser.question) { question in
+                VStack(alignment: .leading, spacing: 18) {
+                    Text("Allow this step?").font(.title2.bold())
+                    Text(browser.address).font(.footnote)
+                    Text(question.why)
+                    Text(question.action)
+                    Button("Allow") { browser.answer(true) }.buttonStyle(PrimaryButtonStyle())
+                    Button("Not now", role: .cancel) { browser.answer(false) }
+                }.padding(24).presentationDetents([.medium, .large]).interactiveDismissDisabled()
+            }
+        }
+        .interactiveDismissDisabled()
+        .onAppear { entered = browser.address; browser.surface(true) }
+        .onDisappear { browser.surface(false) }
+    }
+}
+
+struct BrowserSettingsView: View {
+    @EnvironmentObject var model: AppModel
+    @ObservedObject var browser: BrowserController
+    @State private var host = ""
+    @State private var clearing = false
+    @State private var problem = ""
+    var body: some View {
+        List {
+            Section("Allowed websites") {
+                ForEach(browser.sites, id: \.self) { Text($0) }
+                    .onDelete { offsets in
+                        let kept = browser.sites.enumerated().filter { !offsets.contains($0.offset) }.map(\.element)
+                        Task { await save(kept) }
+                    }
+                HStack {
+                    TextField("example.com", text: $host).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    Button("Add") { let value = host; Task { await save(browser.sites + [value]); host = "" } }
+                        .disabled(host.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+            Section {
+                NavigationLink("Steps") { BrowserStepsView(browser: browser) }
+                Button("Clear browsing data", role: .destructive) { clearing = true }
+                    .confirmationDialog("Clear browsing data?", isPresented: $clearing, titleVisibility: .visible) {
+                        Button("Clear data", role: .destructive) { Task { await browser.clearData() } }
+                    }
+            }
+            if !problem.isEmpty { Text(problem) }
+        }
+        .navigationTitle("Browser")
+        .task { do { browser.sites = try await browser.call { try $0.browserSites() } } catch { problem = error.localizedDescription } }
+    }
+    private func save(_ hosts: [String]) async {
+        do { browser.sites = try await browser.call { try $0.setBrowserSites(hosts: hosts) }; problem = "" }
+        catch { problem = error.localizedDescription }
+    }
+}
+
+struct BrowserStepsView: View {
+    @ObservedObject var browser: BrowserController
+    @State private var rows: [BrowserHistoryRow] = []
+    @State private var problem = ""
+    var body: some View {
+        List {
+            ForEach(sessions, id: \.self) { session in
+                Section(session) {
+                    ForEach(rows.filter { $0.session == session }, id: \.id) { row in
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(row.why).font(.headline)
+                            Text(row.op.capitalized).font(.caption).foregroundStyle(.secondary)
+                            if let seen = try? JSONDecoder().decode(BrowserResult.self, from: Data(row.result.utf8)) {
+                                Text(seen.url).font(.caption).lineLimit(2)
+                                Text(seen.ok ? "Done" : seen.error).font(.subheadline)
+                            } else { Text(row.state.capitalized).font(.subheadline) }
+                        }
+                    }
+                }
+            }
+            if rows.isEmpty { Text(problem.isEmpty ? "No browser steps yet" : problem) }
+        }.navigationTitle("Browser steps").task { await load() }.refreshable { await load() }
+    }
+    private var sessions: [String] { rows.reduce(into: [String]()) { if !$0.contains($1.session) { $0.append($1.session) } } }
+    private func load() async {
+        do { rows = try await browser.call { try $0.browserSteps(session: "", limit: 500) } }
+        catch { problem = error.localizedDescription }
+    }
+}

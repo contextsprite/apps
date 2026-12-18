@@ -3,6 +3,7 @@ import SwiftUI
 /// The app once paired: Dashboard, Notes, Workflows and Settings along the bottom.
 struct MainView: View {
     @EnvironmentObject var model: AppModel
+    @Environment(\.scenePhase) private var phase
 
     var body: some View {
         TabView(selection: $model.tab) {
@@ -28,6 +29,10 @@ struct MainView: View {
         .sheet(isPresented: $model.showAssistants) { AssistantsView().environmentObject(model) }
         .sheet(isPresented: $model.showBox) { BoxView().environmentObject(model) }
         .sheet(isPresented: $model.showApprovals) { ApprovalsView().environmentObject(model) }
+        .modifier(BrowserPresentation(browser: model.browser))
+        .onChange(of: phase) { model.browser.foreground(phase == .active) }
+        .onAppear { model.browser.foreground(phase == .active) }
+        .onDisappear { model.browser.foreground(false) }
         .task { await watch() }
     }
 
@@ -55,6 +60,15 @@ struct SummaryLine: View {
             if trouble { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.spriteAmber) }
             Text(value).foregroundStyle(.secondary).lineLimit(1)
             Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+        }
+    }
+}
+
+struct BrowserPresentation: ViewModifier {
+    @ObservedObject var browser: BrowserController
+    func body(content: Content) -> some View {
+        content.sheet(isPresented: $browser.showing) {
+            BrowserView(browser: browser)
         }
     }
 }

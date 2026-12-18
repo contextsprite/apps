@@ -1,0 +1,7 @@
+{
+  "login": {"contains":["h1 Sign in", "input \"User\"", "input \"Password\" (person only)", "input \"Code\" (person only)", "button \"Continue\""], "excludes":["not-exported", "never-exported", "123456", "hidden text"]},
+  "payment": {"contains":["h1 Payment", "input \"Card\" (person only)", "input \"Security code\" (person only)", "button \"Pay\" (disabled)"], "excludes":["4111111111111111", "123"]},
+  "frames": {"contains":["h1 Frames", "h2 Inside frame", "button \"Frame action\"", "[frame] localhost"], "excludes":[]},
+  "long": {"contains":["h1 Long page", "[outline truncated]"], "excludes":[]},
+  "dynamic": {"contains":["h1 Dynamic", "button \"Original\"", "button \"Shadow action\""], "excludes":[]}
+}

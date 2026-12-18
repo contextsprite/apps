@@ -25,3 +25,4 @@ sprited.workspace = true
 sprite-testkit.workspace = true
 tokio = { version = "1", features = ["rt-multi-thread"] }
 tempfile = "3"
+axum-server = { version = "0.9", features = ["tls-rustls"] }

@@ -92,3 +92,22 @@ targets:
         NSExtension:
           NSExtensionPointIdentifier: com.apple.usernotifications.service
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
+  SpriteTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - SpriteTests
+    dependencies:
+      - target: Sprite
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  Sprite:
+    build:
+      targets:
+        Sprite: all
+        SpriteTests: [test]
+    test:
+      targets:
+        - SpriteTests

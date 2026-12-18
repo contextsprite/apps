@@ -5,6 +5,7 @@ enum SettingsPage: Hashable {
     case sources
     case audit
     case model
+    case browser
 }
 
 /// The last tab: the box, what is connected to it, who may use it, and
@@ -32,6 +33,7 @@ struct SettingsView: View {
                     }
                 }
                 Section {
+                    NavigationLink(value: SettingsPage.browser) { Label("Browser", systemImage: "globe") }
                     NavigationLink(value: SettingsPage.audit) {
                         Label("What assistants were given", systemImage: "list.bullet.rectangle")
                     }
@@ -43,6 +45,7 @@ struct SettingsView: View {
                 case .sources: PluginsView()
                 case .audit: AuditView()
                 case .model: ModelView()
+                case .browser: BrowserSettingsView(browser: model.browser)
                 }
             }
             .refreshable { await model.loadOverview() }

@@ -61,6 +61,7 @@ final class AppModel: ObservableObject {
     private var pushToken: String?
 
     let sprite: Sprite
+    let browser: BrowserController
     /// Sends this phone's position to the box, when the person turned that on.
     let location: LocationFeeder
     private let work = DispatchQueue(label: "sprite.core", qos: .userInitiated)
@@ -68,6 +69,7 @@ final class AppModel: ObservableObject {
 
     init() {
         sprite = Core.shared
+        browser = BrowserController(sprite: Core.shared)
         location = LocationFeeder(sprite: sprite)
         paired = sprite.isPaired()
         notes = sprite.notes()

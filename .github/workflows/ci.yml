@@ -25,6 +25,9 @@ jobs:
       # Runs the real core against a real box: claim, note, agent edit, merge, restart.
       - run: cargo test --workspace --locked
       - run: scripts/gen-bindings.sh
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - run: CHROMIUM=google-chrome node scripts/test-browser.mjs
 
   ios:
     name: XCFramework + app (iPhone, iPad, Mac)
@@ -41,6 +44,11 @@ jobs:
         working-directory: ios
       - run: xcodebuild -project Sprite.xcodeproj -scheme Sprite -destination 'generic/platform=macOS,variant=Mac Catalyst' CODE_SIGNING_ALLOWED=NO build
         working-directory: ios
+      - name: Test the browser executor in WebKit
+        working-directory: ios
+        run: |
+          device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for ds in json.load(sys.stdin)["devices"].values() for d in ds if "iPhone" in d["name"]))')
+          xcodebuild -project Sprite.xcodeproj -scheme Sprite -destination "platform=iOS Simulator,id=$device" CODE_SIGNING_ALLOWED=NO test
       - uses: actions/upload-artifact@v4
         with: { name: SpriteCore.xcframework, path: ios/build/SpriteCore.xcframework }
 

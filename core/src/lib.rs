@@ -9,7 +9,9 @@
 //! key, the household key and the lease) in the platform's key store through
 //! [`SecretStore`]; everything else is in the app's own folder.
 
+mod browser;
 mod client;
+pub use browser::{BrowserHistoryRow, BrowserStepRow};
 mod lease;
 mod lines;
 mod local;

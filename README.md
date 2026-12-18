@@ -49,3 +49,8 @@ rustup target add aarch64-linux-android x86_64-linux-android
 cargo install cargo-ndk
 scripts/build-android.sh      # android/core/build/outputs/aar/
 ```
+
+## In-app browser
+
+See [the browser implementation notes](docs/in-app-browser.md) for the paired
+hub dependency, executor contract, test commands, and native checks still needed.

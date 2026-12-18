@@ -35,6 +35,9 @@ struct ChatView: View {
             .navigationTitle("Sprite")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Browser", systemImage: "globe") { Task { await model.browser.openManual() } }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Start over", systemImage: "eraser") { forgetting = true }
                         .disabled(messages.isEmpty)
