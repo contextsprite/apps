@@ -148,6 +148,22 @@ pub struct ChatPage {
     pub seq: u64,
 }
 
+/// Someone in the phone's address book, to give to the box.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ContactRow {
+    pub name: String,
+    pub org: String,
+    pub emails: Vec<String>,
+    pub phones: Vec<String>,
+}
+
+/// How many contacts the box holds, and since when.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ContactsState {
+    pub count: u64,
+    pub updated_at: u64,
+}
+
 /// A page the person can open, drawn from what the box holds.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ViewRow {
@@ -1171,6 +1187,36 @@ impl Sprite {
     pub fn new_thread(&self) -> Result<ThreadRow> {
         let inner = self.lock();
         Ok(thread_row(client_of(&inner)?.post("/v1/threads", &sprite_proto::ThreadNew::default())?))
+    }
+
+    /// How many contacts the box holds.
+    pub fn contacts(&self) -> Result<ContactsState> {
+        let inner = self.lock();
+        let info: sprite_proto::ContactsInfo = client_of(&inner)?.get("/v1/contacts")?;
+        Ok(ContactsState {
+            count: info.count,
+            updated_at: info.updated_at,
+        })
+    }
+
+    /// Give the box the phone's address book, whole, in place of what it
+    /// held; an empty list takes it away from the box.
+    pub fn set_contacts(&self, contacts: Vec<ContactRow>) -> Result<ContactsState> {
+        let client = client_of(&self.lock())?.clone();
+        let all: Vec<sprite_proto::Contact> = contacts
+            .into_iter()
+            .map(|c| sprite_proto::Contact {
+                name: c.name,
+                org: c.org,
+                emails: c.emails,
+                phones: c.phones,
+            })
+            .collect();
+        let info: sprite_proto::ContactsInfo = client.put_slow("/v1/contacts", &all, 60)?;
+        Ok(ContactsState {
+            count: info.count,
+            updated_at: info.updated_at,
+        })
     }
 
     /// The views the person can open, by title.

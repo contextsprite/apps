@@ -151,6 +151,10 @@ impl Client {
         self.send("POST", path, serde_json::to_vec(body).unwrap_or_default(), true, Some(timeout_secs))
     }
 
+    pub fn put_slow<T: DeserializeOwned>(&self, path: &str, body: &impl Serialize, timeout_secs: u64) -> Result<T> {
+        self.send("PUT", path, serde_json::to_vec(body).unwrap_or_default(), true, Some(timeout_secs))
+    }
+
     pub fn put<T: DeserializeOwned>(&self, path: &str, body: &impl Serialize) -> Result<T> {
         self.send("PUT", path, serde_json::to_vec(body).unwrap_or_default(), true, None)
     }
