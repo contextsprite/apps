@@ -20,9 +20,6 @@ struct ChatView: View {
             Conversation(thread: "", title: "Sprite")
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
-                        Button("Browser", systemImage: "globe") { Task { await model.browser.openManual() } }
-                    }
-                    ToolbarItem(placement: .topBarLeading) {
                         NavigationLink(value: ChatPlace.threads) {
                             Image(systemName: model.threads.contains { $0.unread } ? "bubble.left.and.bubble.right.fill" : "bubble.left.and.bubble.right")
                         }
@@ -144,6 +141,12 @@ struct Conversation: View {
                         }
                 }
             }
+            .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done", systemImage: "keyboard.chevron.compact.down") { writing = false }
+                }
+            }
             .task { await follow() }
     }
 
@@ -161,10 +164,14 @@ struct Conversation: View {
                     Color.clear.frame(height: 1).id("end")
                 }
                 .padding(.horizontal, 14).padding(.vertical, 12)
+                // The whole of the conversation takes a tap, the gaps between messages too.
+                .frame(maxWidth: .infinity)
+                .contentShape(Rectangle())
             }
-            .scrollDismissesKeyboard(.interactively)
-            // A short conversation does not scroll, so a tap puts the keyboard away too.
-            .onTapGesture { writing = false }
+            .scrollDismissesKeyboard(.immediately)
+            // A tap anywhere in the conversation puts the keyboard away, on a
+            // message as well: beside whatever else the tap does there.
+            .simultaneousGesture(TapGesture().onEnded { writing = false })
             .onChange(of: messages) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
             .onChange(of: sending) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
             .onChange(of: writing) { if writing { withAnimation { proxy.scrollTo("end", anchor: .bottom) } } }

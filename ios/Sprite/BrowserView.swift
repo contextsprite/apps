@@ -67,6 +67,9 @@ struct BrowserSettingsView: View {
     @State private var problem = ""
     var body: some View {
         List {
+            Section {
+                Button("Open the browser") { Task { await browser.openManual() } }
+            }
             Section("Allowed websites") {
                 ForEach(browser.sites, id: \.self) { Text($0) }
                     .onDelete { offsets in
