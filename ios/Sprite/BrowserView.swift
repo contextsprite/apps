@@ -28,7 +28,7 @@ struct BrowserView: View {
                 if !browser.problem.isEmpty { Text(browser.problem).font(.footnote).padding(10).accessibilityIdentifier("browserProblem") }
                 if let host = browser.blockedHost {
                     Button("Let Sprite use \(host)?") { allowing = true }
-                        .padding(8)
+                        .buttonStyle(SecondaryButtonStyle())
                         .confirmationDialog("Let Sprite use \(host)?", isPresented: $allowing, titleVisibility: .visible) {
                             Button("Allow website") { Task { await browser.allowBlocked() } }
                         }
@@ -50,6 +50,7 @@ struct BrowserView: View {
                     Text(question.action)
                     Button("Allow") { browser.answer(true) }.buttonStyle(PrimaryButtonStyle())
                     Button("Not now", role: .cancel) { browser.answer(false) }
+                        .buttonStyle(SecondaryButtonStyle())
                 }.padding(24).presentationDetents([.medium, .large]).interactiveDismissDisabled()
             }
         }
@@ -68,7 +69,7 @@ struct BrowserSettingsView: View {
     var body: some View {
         List {
             Section {
-                Button("Open the browser") { Task { await browser.openManual() } }
+                Button("Open the browser") { Task { await browser.openManual() } }.actionRow()
             }
             Section("Allowed websites") {
                 ForEach(browser.sites, id: \.self) { Text($0) }
@@ -79,12 +80,13 @@ struct BrowserSettingsView: View {
                 HStack {
                     TextField("example.com", text: $host).textInputAutocapitalization(.never).autocorrectionDisabled()
                     Button("Add") { let value = host; Task { await save(browser.sites + [value]); host = "" } }
+                        .buttonStyle(.borderless)
                         .disabled(host.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
             Section {
                 NavigationLink("Steps") { BrowserStepsView(browser: browser) }
-                Button("Clear browsing data", role: .destructive) { clearing = true }
+                Button("Clear browsing data", role: .destructive) { clearing = true }.actionRow()
                     .confirmationDialog("Clear browsing data?", isPresented: $clearing, titleVisibility: .visible) {
                         Button("Clear data", role: .destructive) { Task { await browser.clearData() } }
                     }

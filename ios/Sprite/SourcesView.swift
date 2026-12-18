@@ -182,7 +182,7 @@ struct PluginView: View {
                     // Nothing to sign in to: it is either on your box for you, or not.
                     if accounts.isEmpty {
                         Section {
-                            Button { if plugin.moreRoom.isEmpty { turnOn(room: false) } else { askRoom = true } } label: { Label("Turn on \(plugin.name)", systemImage: "power") }
+                            Button { if plugin.moreRoom.isEmpty { turnOn(room: false) } else { askRoom = true } } label: { Label("Turn on \(plugin.name)", systemImage: "power") }.actionRow()
                                 // On the button, so the question opens beside it.
                                 .confirmationDialog("Let \(plugin.name) use more room?", isPresented: $askRoom, titleVisibility: .visible) {
                                     Button("Allow and turn on") { turnOn(room: true) }
@@ -199,7 +199,7 @@ struct PluginView: View {
                         ForEach(accounts, id: \.id) { account in
                             NavigationLink { SourceView(id: account.id) } label: { SourceLine(source: account) }
                         }
-                        Button { adding = true } label: { Label(accounts.isEmpty ? "Connect an account" : "Add another account", systemImage: "plus") }
+                        Button { adding = true } label: { Label(accounts.isEmpty ? "Connect an account" : "Add another account", systemImage: "plus") }.actionRow()
                     }
                 }
 
@@ -218,7 +218,7 @@ struct PluginView: View {
                                 Label("Update to version \(offer.available)", systemImage: "arrow.down.circle")
                                 if model.installing.contains(id) { Spacer(); ProgressView() }
                             }
-                        }.disabled(model.installing.contains(id))
+                        }.actionRow().disabled(model.installing.contains(id))
                     } footer: {
                         Text("Your box has version \(offer.installed). Updating keeps your accounts and what they brought in.")
                     }
@@ -226,7 +226,7 @@ struct PluginView: View {
 
                 if !accounts.isEmpty {
                     Section {
-                        Button("Remove \(plugin.name)", role: .destructive) { confirmRemove = true }
+                        Button("Remove \(plugin.name)", role: .destructive) { confirmRemove = true }.actionRow()
                             // On the button, so the question opens beside it and not at the top of the screen.
                             .confirmationDialog("Remove \(plugin.name)?", isPresented: $confirmRemove, titleVisibility: .visible) {
                                 Button("Remove it and delete what it brought in", role: .destructive) { remove() }
@@ -237,7 +237,7 @@ struct PluginView: View {
                     }
                 } else if offer?.removable == true {
                     Section {
-                        Button("Remove from your box", role: .destructive) { uninstall() }
+                        Button("Remove from your box", role: .destructive) { uninstall() }.actionRow()
                     } footer: {
                         Text("You can get it again under Sources in Settings.")
                     }
@@ -397,9 +397,9 @@ struct SourceView: View {
                 }
                 Section {
                     if !source.paused {
-                        Button("Look for new items now") { act { try $0.refreshSource(id: id) } }
+                        Button("Look for new items now") { act { try $0.refreshSource(id: id) } }.actionRow()
                     }
-                    Button("Remove this account", role: .destructive) { confirmRemove = true }
+                    Button("Remove this account", role: .destructive) { confirmRemove = true }.actionRow()
                         // On the button, so the question opens beside it and not at the top of the screen.
                         .confirmationDialog("Remove this account?", isPresented: $confirmRemove, titleVisibility: .visible) {
                             Button("Remove and delete what it brought in", role: .destructive) {
@@ -512,7 +512,7 @@ struct PluginSetupView: View {
                         Text(busy ? "Setting up…" : "Connect")
                         if busy { Spacer(); ProgressView() }
                     }
-                }.disabled(!ready || busy)
+                }.actionRow().disabled(!ready || busy)
                 // On the button, so the question opens beside it.
                 .confirmationDialog("Let \(plugin.name) use more room?", isPresented: $askRoom, titleVisibility: .visible) {
                     Button("Allow and connect") { connect(room: true) }
@@ -589,7 +589,7 @@ struct MailSetupView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(provider.how)
                     if let url = URL(string: provider.passwords), !provider.passwords.isEmpty {
-                        Button("Open \(provider.name)'s app passwords") { openURL(url) }
+                        Button("Open \(provider.name)'s app passwords") { openURL(url) }.actionRow()
                     }
                 }
             }

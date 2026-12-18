@@ -18,13 +18,13 @@ struct LocationSection: View {
         }
         if accounts.isEmpty {
             Section {
-                Button { turnOn() } label: { Label("Turn on Location", systemImage: "location.fill") }
+                Button { turnOn() } label: { Label("Turn on Location", systemImage: "location.fill") }.actionRow()
             } footer: {
                 Text("This phone will send where it is to your box, also while the app is closed. It uses the low-power location services, so it updates when you move a few hundred metres or arrive somewhere, not every second. iOS will ask for permission, but its first question doesn't offer \"Always\": choose \"Allow While Using App\", and this page then shows how to switch to \"Always\".")
             }
         } else if !feeder.feeding {
             Section {
-                Button { if let source = accounts.first { feeder.start(source: source.id) } } label: { Label("Send from this phone", systemImage: "location.fill") }
+                Button { if let source = accounts.first { feeder.start(source: source.id) } } label: { Label("Send from this phone", systemImage: "location.fill") }.actionRow()
             } footer: {
                 Text("Location is on for you, but this phone isn't sending its position.")
             }
@@ -32,7 +32,7 @@ struct LocationSection: View {
             if feeder.authorization != .authorizedAlways && feeder.authorization != .notDetermined {
                 Section {
                     Label(permissionHint, systemImage: "exclamationmark.triangle.fill")
-                    Button("Open Settings") { if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) } }
+                    Button("Open Settings") { if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) } }.actionRow()
                 } header: {
                     Text("One more step")
                 } footer: {
@@ -44,7 +44,7 @@ struct LocationSection: View {
                 if feeder.waiting > 0 {
                     LabeledContent("Waiting to reach your box", value: "\(feeder.waiting)")
                 }
-                Button("Send where I am now") { feeder.sendNow(); feeder.flush() }
+                Button("Send where I am now") { feeder.sendNow(); feeder.flush() }.actionRow()
             } header: {
                 Text("This phone")
             } footer: {
@@ -59,7 +59,7 @@ struct LocationSection: View {
                     let gone = offsets.map { feeder.places[$0] }
                     Task { for place in gone { await attempt { try await feeder.removePlace(place) } } }
                 }
-                Button { name = ""; naming = true } label: { Label("Name where I am now", systemImage: "plus") }
+                Button { name = ""; naming = true } label: { Label("Name where I am now", systemImage: "plus") }.actionRow()
             } header: {
                 Text("Places")
             } footer: {

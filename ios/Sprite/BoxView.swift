@@ -32,7 +32,7 @@ struct BoxView: View {
                         }
                     }
                     if model.locked && !model.offline {
-                        Button("Unlock with this device") { Task { await model.unlock(); await load() } }
+                        Button("Unlock with this device") { Task { await model.unlock(); await load() } }.actionRow()
                     }
                 }
 
@@ -45,7 +45,7 @@ struct BoxView: View {
                     if model.notificationsDenied {
                         Button("Allow notifications in Settings") {
                             if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
-                        }
+                        }.actionRow()
                     }
                     if let lastWake {
                         LabeledContent("Last time", value: wakeLine(lastWake))
@@ -65,9 +65,9 @@ struct BoxView: View {
                         HStack(spacing: 10) { ProgressView(); Text("Updating to \(installing). Nobody gets locked out.") }
                     } else if let update, update.canUpdate, status?.role == "admin" {
                         if let available = update.available {
-                            Button("Update to \(available) now") { install(available) }.fontWeight(.semibold)
+                            Button("Update to \(available) now") { install(available) }.fontWeight(.semibold).actionRow()
                         } else {
-                            Button(checking ? "Looking…" : "Look for an update") { check() }.disabled(checking)
+                            Button(checking ? "Looking…" : "Look for an update") { check() }.actionRow().disabled(checking)
                         }
                     }
                     if let update, !update.lastResult.isEmpty, installing == nil {
@@ -87,7 +87,7 @@ struct BoxView: View {
                 }
 
                 Section {
-                    Button("Lock now") { confirmLock = true }.disabled(model.locked || model.offline)
+                    Button("Lock now") { confirmLock = true }.actionRow().disabled(model.locked || model.offline)
                         // On the button, so the question opens beside it and not at the top of the screen.
                         .confirmationDialog("Lock your box now?", isPresented: $confirmLock, titleVisibility: .visible) {
                             Button("Lock now", role: .destructive) { lockNow() }
@@ -95,7 +95,7 @@ struct BoxView: View {
                         } message: {
                             Text("Your box forgets your key until you unlock it from this device. Assistants can't read anything meanwhile, and it won't unlock by itself.")
                         }
-                    Button("Forget this box on this device", role: .destructive) { confirmForget = true }
+                    Button("Forget this box on this device", role: .destructive) { confirmForget = true }.actionRow()
                         // On the button, so the question opens beside it and not at the top of the screen.
                         .confirmationDialog("Forget this box?", isPresented: $confirmForget, titleVisibility: .visible) {
                             Button("Forget this box", role: .destructive) { Task { await model.forgetBox(); dismiss() } }

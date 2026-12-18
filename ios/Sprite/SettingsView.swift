@@ -22,7 +22,7 @@ struct SettingsView: View {
                 Section {
                     Button { model.showBox = true } label: {
                         SummaryLine(title: "Your box", symbol: "lock.open.fill", value: boxLine, trouble: false)
-                    }.foregroundStyle(.primary)
+                    }.actionRow(neutral: true)
                 }
                 Section {
                     NavigationLink(value: SettingsPage.sources) {
@@ -30,7 +30,7 @@ struct SettingsView: View {
                     }
                     Button { model.showAssistants = true } label: {
                         SummaryLine(title: "Assistants", symbol: "sparkles", value: assistantsLine, trouble: false)
-                    }.foregroundStyle(.primary)
+                    }.actionRow(neutral: true)
                     NavigationLink(value: SettingsPage.model) {
                         line("Model", symbol: "key.fill", value: modelLine, trouble: !(model.modelInfo?.trouble.isEmpty ?? true))
                     }

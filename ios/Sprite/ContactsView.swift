@@ -17,10 +17,10 @@ struct ContactsView: View {
                         LabeledContent("On your box", value: "\(state.count)")
                         LabeledContent("Given", value: Date(timeIntervalSince1970: TimeInterval(state.updatedAt)).formatted(.relative(presentation: .named)))
                     }
-                    Button(working ? "Working" : state.count > 0 ? "Give them again" : "Give your contacts to your box") { give() }
+                    Button(working ? "Working" : state.count > 0 ? "Give them again" : "Give your contacts to your box") { give() }.actionRow()
                         .disabled(working)
                     if state.count > 0 {
-                        Button("Take them off your box", role: .destructive) { send([]) }
+                        Button("Take them off your box", role: .destructive) { send([]) }.actionRow()
                             .disabled(working)
                     }
                 }

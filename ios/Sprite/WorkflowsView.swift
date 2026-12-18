@@ -64,7 +64,7 @@ struct WorkflowsView: View {
                         Label(ask, systemImage: "quote.opening").font(.callout)
                     }
                     if model.assistants.isEmpty {
-                        Button { model.showAssistants = true } label: { Label("Connect an assistant", systemImage: "plus") }
+                        Button { model.showAssistants = true } label: { Label("Connect an assistant", systemImage: "plus") }.actionRow()
                     }
                 } header: {
                     Text("New workflow")
@@ -182,7 +182,7 @@ struct WorkflowView: View {
                                 }
                             } label: {
                                 Label("Run now", systemImage: "play.circle")
-                            }
+                            }.actionRow()
                         }
                     }
                 }
@@ -227,7 +227,11 @@ struct WorkflowView: View {
                         } else {
                             VStack(alignment: .leading, spacing: 6) {
                                 Text("These steps take judgement that plain rules cannot give. Add a model key to unlock them.")
-                                Button("Add a model key") { unlockModel() }.font(.footnote.weight(.semibold))
+                                // In a footer, not a row of its own: it keeps the footer's edge and gets room to be tapped.
+                                Button("Add a model key") { unlockModel() }
+                                    .font(.footnote.weight(.semibold))
+                                    .frame(minHeight: 44, alignment: .leading)
+                                    .contentShape(Rectangle())
                             }
                         }
                     }
@@ -248,9 +252,9 @@ struct WorkflowView: View {
                     Section {
                         Button { answer(yes: true) } label: {
                             Label(workflow.replaces.isEmpty ? "Switch it on" : "Switch it on in place of the old one", systemImage: "checkmark.circle.fill")
-                        }
+                        }.actionRow()
                         .disabled(!workflow.needsModel.isEmpty && !(model.modelInfo?.set ?? false))
-                        Button(role: .destructive) { answer(yes: false) } label: { Label("Decline", systemImage: "xmark.circle") }
+                        Button(role: .destructive) { answer(yes: false) } label: { Label("Decline", systemImage: "xmark.circle") }.actionRow()
                     } footer: {
                         Text("If it isn't what you meant, decline it and tell \(workflow.writtenBy) what to change.")
                     }
@@ -282,7 +286,7 @@ struct WorkflowView: View {
                         Text("Your box keeps the last 200. This is version \(workflow.version); a run follows the version it started under.")
                     }
                     Section {
-                        Button("Remove", role: .destructive) { removing = true }
+                        Button("Remove", role: .destructive) { removing = true }.actionRow()
                             // On the button, so the question opens beside it and not at the top of the screen.
                             .confirmationDialog("Remove this workflow and the record of its runs?", isPresented: $removing, titleVisibility: .visible) {
                                 Button("Remove", role: .destructive) {

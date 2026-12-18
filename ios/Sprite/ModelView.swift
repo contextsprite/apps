@@ -37,7 +37,7 @@ struct ModelView: View {
                     }
                 }
                 Section {
-                    Button("Remove the \(info.maker) key", role: .destructive) { removing = true }
+                    Button("Remove the \(info.maker) key", role: .destructive) { removing = true }.actionRow()
                 } footer: {
                     Text("Workflows that need the model are switched off with it.")
                 }
@@ -64,7 +64,7 @@ struct ModelView: View {
                     SecureField("Key", text: $key)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                     if let page = URL(string: info?.link ?? "") {
-                        Link(destination: page) { Label("Make a key at \(page.host ?? "the model's site")", systemImage: "arrow.up.right.square").font(.footnote) }
+                        Link(destination: page) { Label("Make a key at \(page.host ?? "the model's site")", systemImage: "arrow.up.right.square").font(.footnote) }.actionRow()
                     }
                     if !problem.isEmpty {
                         Label(problem, systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(Color.spriteAmber)
@@ -74,7 +74,7 @@ struct ModelView: View {
                             Text("Unlock")
                             if working { Spacer(); ProgressView() }
                         }
-                    }
+                    }.actionRow()
                     .disabled(working || key.trimmingCharacters(in: .whitespaces).isEmpty || model.locked || model.offline)
                 } header: {
                     Text("What you need")

@@ -20,7 +20,7 @@ struct NotesListView: View {
                                     Text("Tap to unlock it with this device.").font(.footnote).foregroundStyle(.secondary)
                                 }
                             }
-                        }.foregroundStyle(.primary)
+                        }.actionRow(neutral: true)
                     }
                 } else if model.offline {
                     Section {
@@ -38,6 +38,7 @@ struct NotesListView: View {
                             draft = ""
                             Task { _ = await model.newNote(text) }
                         }
+                        .buttonStyle(.borderless)
                         .fontWeight(.semibold)
                         .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }

@@ -22,7 +22,7 @@ struct RoundsView: View {
             if let loaded {
                 if !loaded.hasModel {
                     Section {
-                        Button("Add a model key") { model.openSettings(.model) }
+                        Button("Add a model key") { model.openSettings(.model) }.actionRow()
                     }
                 }
                 Section {
@@ -44,7 +44,7 @@ struct RoundsView: View {
                     if loaded.lastAt > 0 {
                         LabeledContent("Last looked", value: Date(timeIntervalSince1970: TimeInterval(loaded.lastAt)).formatted(.relative(presentation: .named)))
                     }
-                    Button(looking ? "Looking" : "Look now") { look() }
+                    Button(looking ? "Looking" : "Look now") { look() }.actionRow()
                         .disabled(looking || !loaded.hasModel)
                     NavigationLink(value: SettingsPage.decisions) { Text("What it did") }
                 }
@@ -132,7 +132,7 @@ struct DecisionsView: View {
                         Text("·"); Text(why(entry.why))
                     }.font(.caption).foregroundStyle(.secondary)
                     if !entry.thread.isEmpty, let thread = model.threads.first(where: { $0.id == entry.thread }) {
-                        Button("Open what it told you") { model.openThread(thread.id, title: thread.title) }
+                        Button("Open what it told you") { model.openThread(thread.id, title: thread.title) }.actionRow()
                             .font(.footnote)
                     }
                 }

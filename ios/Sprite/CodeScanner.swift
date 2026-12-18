@@ -77,11 +77,16 @@ struct ScanSheet: View {
             VStack {
                 HStack {
                     Spacer()
-                    Button("Cancel") { dismiss() }
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(Color.spriteNavy)
-                        .padding(.horizontal, 16).padding(.vertical, 8)
-                        .background(Color.spriteCream, in: Capsule())
+                    Button { dismiss() } label: {
+                        Text("Cancel")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(Color.spriteNavy)
+                            .padding(.horizontal, 16)
+                            .frame(minHeight: 44)
+                            .background(Color.spriteCream, in: Capsule())
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.borderless)
                 }
                 Spacer()
                 if allowed == true {

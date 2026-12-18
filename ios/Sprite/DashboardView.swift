@@ -7,146 +7,372 @@ import SwiftUI
 struct DashboardView: View {
     @EnvironmentObject var model: AppModel
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var path: [Page] = []
+
+    private enum Page: String, Hashable {
+        case tasks = "To do"
+        case tracking = "Tracking"
+        case goals = "Goals"
+        case views = "Views"
+        case earlier = "Earlier"
+    }
+
+    private var waiting: Int {
+        model.attentionItems.count
+    }
+
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             List {
-                ForEach(model.cards, id: \.workflowId) { card in
-                    Section { CardView(card: card) } header: { Text(card.name) }
-                }
-
-                if model.waitingApprovals > 0 || model.waitingWorkflows > 0 {
-                    Section("Waiting for you") {
-                        if model.waitingApprovals > 0 {
-                            Button { model.showApprovals = true } label: {
-                                WaitingLine(
-                                    title: model.waitingApprovals == 1 ? "A message is waiting for your OK" : "\(model.waitingApprovals) messages are waiting for your OK",
-                                    text: "An assistant wrote it. Nothing is sent until you say so."
-                                )
-                            }.foregroundStyle(.primary)
+                if waiting > 0 {
+                    Section {
+                        attentionRows
+                    } header: {
+                        HStack {
+                            Text("Needs attention")
+                            Text(waiting.formatted()).font(.caption.bold())
+                                .padding(.horizontal, 7).frame(minHeight: 22)
+                                .foregroundStyle(Color.spriteNavy)
+                                .background(Color.spriteAmber, in: Capsule())
                         }
-                        if model.waitingWorkflows > 0 {
-                            Button { model.tab = 3 } label: {
-                                WaitingLine(
-                                    title: model.waitingWorkflows == 1 ? "A workflow is waiting for your yes" : "\(model.waitingWorkflows) workflows are waiting for your yes",
-                                    text: "An assistant wrote it. It does nothing until you switch it on."
-                                )
-                            }.foregroundStyle(.primary)
-                        }
+                        .textCase(nil)
                     }
                 }
-
-                if !due.isEmpty {
-                    Section("To do") {
-                        ForEach(due, id: \.id) { item in
-                            HStack(spacing: 12) {
-                                Button { done(item) } label: {
-                                    Image(systemName: "circle").font(.title2)
-                                }
-                                .buttonStyle(.borderless)
-                                .accessibilityLabel("Done")
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(item.title).font(.headline)
-                                    if item.dueAt > 0 {
-                                        let at = Date(timeIntervalSince1970: TimeInterval(item.dueAt))
-                                        Text(at.formatted(.relative(presentation: .named)))
-                                            .font(.subheadline)
-                                            .foregroundStyle(at < Date() ? Color.red : Color.secondary)
-                                    }
+                tiles
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
+            .listStyle(.insetGrouped)
+            .toolbar {
+                if !pluginTiles.isEmpty {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Menu {
+                            Section("Pinned tiles") {
+                                ForEach(pluginTiles) { tile in
+                                    Toggle(tile.title, isOn: pinBinding(tile.id))
                                 }
                             }
-                        }
-                    }
-                }
-
-                if !model.goals.isEmpty {
-                    Section("Goals") {
-                        ForEach(model.goals, id: \.id) { goal in
-                            VStack(alignment: .leading, spacing: 6) {
-                                HStack(alignment: .firstTextBaseline) {
-                                    Text(goal.title).font(.headline)
-                                    Spacer()
-                                    Text(Self.count(goal)).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
-                                }
-                                if goal.target > 0 {
-                                    ProgressView(value: min(goal.value / goal.target, 1))
-                                        .tint(goal.state == "behind" || goal.state == "over" ? .red : goal.state == "met" ? .green : .accentColor)
-                                }
-                                Text(Self.words(goal)).font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                }
-
-                if !model.views.isEmpty {
-                    Section("Views") {
-                        ForEach(model.views, id: \.id) { view in
-                            Button { model.shownView = ViewLink(id: view.id, title: view.title) } label: {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(view.title).font(.headline)
-                                    if !view.about.isEmpty { Text(view.about).font(.subheadline).foregroundStyle(.secondary).lineLimit(2) }
-                                }
-                            }
-                            .foregroundStyle(.primary)
-                            .swipeActions { Button("Delete", role: .destructive) { remove(view) } }
-                        }
-                    }
-                }
-
-                if !told.isEmpty {
-                    Section("Earlier") {
-                        ForEach(told, id: \.seq) { notice in
-                            VStack(alignment: .leading, spacing: 8) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(notice.title).font(.headline)
-                                    if !notice.text.isEmpty { Text(notice.text).font(.subheadline).foregroundStyle(.secondary).lineLimit(4) }
-                                    Text(Date(timeIntervalSince1970: TimeInterval(notice.at)).formatted(.relative(presentation: .named))).font(.caption).foregroundStyle(.secondary)
-                                }
-                                // Only the latest thing a run said can still be answered.
-                                if answerable(notice) { AnswerButtons(run: notice.run, choices: notice.choices) { await model.refresh() } }
-                            }
-                            .swipeActions { Button("Done") { done(notice) }.tint(.spriteAmber) }
+                        } label: {
+                            Label("Pinned tiles", systemImage: "pin")
                         }
                     }
                 }
             }
-            .overlay {
-                if model.cards.isEmpty && due.isEmpty && model.goals.isEmpty && model.views.isEmpty && told.isEmpty && model.waitingApprovals + model.waitingWorkflows == 0 && !closed {
-                    ContentUnavailableView("Nothing to show yet", systemImage: "square.stack", description: Text("What your workflows show and tell you appears here."))
+            .sheet(item: $selectedPlugin) { tile in
+                NavigationStack {
+                    List {
+                        if let part = tile.part {
+                            CardPartView(part: part)
+                        } else {
+                            Text(tile.summary).font(.title2)
+                        }
+                        Text(Date(timeIntervalSince1970: TimeInterval(tile.at)), format: .dateTime.day().month().hour().minute())
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                    .navigationTitle(tile.title)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { selectedPlugin = nil }
+                        }
+                    }
                 }
             }
             .navigationTitle(Date.now.formatted(.dateTime.weekday(.wide)))
-            .refreshable { await model.refresh(); await model.loadOverview() }
-            .task { await model.refresh() }
-            // A box that is locked or out of reach can show nothing new:
-            // the page is dimmed and the one thing to do sits on top.
-            .disabled(closed)
-            .opacity(closed ? 0.3 : 1)
-            .overlay {
-                if closed {
-                    Button { model.showBox = true } label: {
-                        VStack(spacing: 10) {
-                            Image(systemName: model.offline ? "wifi.slash" : "lock.fill")
-                                .font(.system(size: 34, weight: .semibold))
-                                .frame(width: 84, height: 84)
-                                .background(Color.spriteAmber, in: Circle())
-                                .foregroundStyle(Color.spriteNavy)
-                            Text(model.offline ? "Your box is out of reach" : "Your box is locked").font(.headline)
-                            Text(model.offline ? "Tap for more" : "Tap to unlock").font(.subheadline).foregroundStyle(.secondary)
+            .navigationDestination(for: Page.self) { page in
+                List { rows(page) }
+                    .navigationTitle(page.rawValue)
+                    .refreshable { await reload() }
+                    .overlay {
+                        if count(page) == 0 {
+                            ContentUnavailableView("Nothing here right now", systemImage: "checkmark.circle")
                         }
                     }
-                    .buttonStyle(.plain)
+            }
+            .refreshable { await reload() }
+            .task { await model.refresh() }
+            .sheet(item: $openReport) { report in
+                DailyReportSheet(card: report.card)
+            }
+        }
+        .disabled(closed)
+        .opacity(closed ? 0.3 : 1)
+        .overlay {
+            if closed {
+                Button { model.showBox = true } label: {
+                    VStack(spacing: 10) {
+                        Image(systemName: model.offline ? "wifi.slash" : "lock.fill")
+                            .font(.system(size: 34, weight: .semibold))
+                            .frame(width: 84, height: 84)
+                            .background(Color.spriteAmber, in: Circle())
+                            .foregroundStyle(Color.spriteNavy)
+                        Text(model.offline ? "Your box is out of reach" : "Your box is locked").font(.headline)
+                        Text(model.offline ? "Tap for more" : "Tap to unlock").font(.subheadline).foregroundStyle(.secondary)
+                    }
                 }
+                .buttonStyle(SecondaryButtonStyle())
+            }
+        }
+    }
+
+    private func reload() async {
+        await model.refresh()
+        await model.loadOverview()
+    }
+
+    private func count(_ page: Page) -> Int {
+        switch page {
+        case .tasks: return due.count
+        case .tracking: return tracking.count
+        case .goals: return model.goals.count
+        case .views: return otherViews.count
+        case .earlier: return earlier.count
+        }
+    }
+
+    @ViewBuilder
+    private var attentionRows: some View {
+        workflowRows(priority)
+        noticeRows(told.filter(answerable))
+        ForEach(model.approvals.filter { $0.state == "waiting" }, id: \.id) { ask in
+            Button { model.showApprovals = true } label: {
+                WaitingLine(title: ask.subject.isEmpty ? ask.about : ask.subject,
+                            text: ask.to.isEmpty ? "Review message" : "Review message to " + ask.to.joined(separator: ", "))
+            }
+            .actionRow(neutral: true)
+        }
+        ForEach(model.workflows.filter(\.waiting), id: \.id) { workflow in
+            NavigationLink {
+                WorkflowView(id: workflow.id)
+            } label: {
+                WaitingLine(title: workflow.name, text: "Review proposed workflow")
+            }
+        }
+    }
+
+    private struct PluginTile: Identifiable {
+        let id: String
+        let title: String
+        let icon: String
+        let summary: String
+        let at: UInt64
+        let part: CardPart?
+    }
+
+    @State private var selectedPlugin: PluginTile?
+    @AppStorage("dashboard.pins.v1") private var pinData = Data()
+
+    private var pinned: Set<String> {
+        (try? JSONDecoder().decode(Set<String>.self, from: pinData)) ?? ["weather"]
+    }
+
+    private func pinBinding(_ id: String) -> Binding<Bool> {
+        Binding(get: { pinned.contains(id) }, set: { enabled in
+            var next = pinned
+            if enabled { next.insert(id) } else { next.remove(id) }
+            if let data = try? JSONEncoder().encode(next) { pinData = data }
+        })
+    }
+
+    // Source sections carry a display name. Resolve it to an active source
+    // before offering a pin, and persist identifiers only, never report data.
+    private var pluginTiles: [PluginTile] {
+        var result: [PluginTile] = []
+        // The weather is what this morning's report said: an older report's is not shown as today's.
+        if let report = reportCard, report.headline.contains("°"),
+           Calendar.current.isDateInToday(Date(timeIntervalSince1970: TimeInterval(report.at))),
+           model.plugins.contains(where: { $0.id == "weather" }) {
+            result.append(PluginTile(id: "weather", title: "Weather", icon: "cloud.sun.fill",
+                                     summary: report.headline, at: report.at, part: nil))
+        }
+        var seen = Set<String>()
+        for card in model.cards.sorted(by: { $0.at > $1.at }) {
+            for part in card.parts where !part.source.isEmpty {
+                guard let source = model.sources.first(where: { $0.name == part.source && !$0.paused }) else { continue }
+                let id = source.id + ":" + part.title
+                guard seen.insert(id).inserted else { continue }
+                let summary = part.lines.first.map { [$0.title, $0.figure].filter { !$0.isEmpty }.joined(separator: " · ") } ?? part.empty
+                result.append(PluginTile(id: id, title: part.title, icon: ConnectorRow.symbol(for: source.connector),
+                                         summary: summary, at: card.at, part: part))
+            }
+        }
+        return result
+    }
+
+    private var tiles: some View {
+        let overdue = due.filter { TimeInterval($0.dueAt) < Date.now.timeIntervalSince1970 }.count
+        let behind = model.goals.filter { $0.state == "behind" || $0.state == "over" }.count
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: typeSize.isAccessibilitySize ? 1 : 2)
+        return LazyVGrid(columns: columns, spacing: 12) {
+            ForEach(pluginTiles.filter { pinned.contains($0.id) }) { plugin in
+                Button { selectedPlugin = plugin } label: {
+                    DashboardTile(title: plugin.title, icon: plugin.icon, badge: 0, detail: plugin.summary)
+                }
+                .contextMenu {
+                    Button("Unpin", systemImage: "pin.slash") { pinBinding(plugin.id).wrappedValue = false }
+                }
+            }
+            if reportView != nil || reportCard != nil {
+                Button {
+                    if let view = reportView {
+                        model.shownView = ViewLink(id: view.id, title: "Daily report")
+                    } else if let card = reportCard {
+                        openReport = ReportSnapshot(card: card)
+                    }
+                } label: {
+                    DashboardTile(title: "Daily report", icon: "newspaper", badge: 0, detail: nil)
+                }
+            }
+            tile(.tasks, "checklist", badge: overdue, detail: overdue > 0 ? "\(overdue) overdue" : "\(due.count) due today")
+            tile(.tracking, "square.stack", detail: tracking.count == 1 ? tracking.first?.name : "\(tracking.count) workflows")
+            tile(.goals, "target", badge: behind, detail: behind > 0 ? "\(behind) off track" : "\(model.goals.filter { $0.state == "met" }.count) of \(model.goals.count) met")
+            tile(.views, "rectangle.on.rectangle", detail: otherViews.count == 1 ? "1 saved view" : "\(otherViews.count) saved views")
+            tile(.earlier, "clock", detail: earlier.count == 1 ? "1 update" : "\(earlier.count) updates")
+        }
+        .buttonStyle(TileStyle())
+    }
+
+    @ViewBuilder
+    private func tile(_ page: Page, _ icon: String, badge: Int = 0, detail: String?) -> some View {
+        if count(page) > 0 || page == .tasks || page == .earlier {
+            Button { path.append(page) } label: {
+                DashboardTile(title: page.rawValue, icon: icon, badge: badge, detail: detail)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func rows(_ page: Page) -> some View {
+        switch page {
+        case .tasks:
+            ForEach(due, id: \.id) { item in
+                Button { done(item) } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "circle").font(.title2)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(item.title).font(.headline)
+                            let at = Date(timeIntervalSince1970: TimeInterval(item.dueAt))
+                            Text(at.formatted(.relative(presentation: .named)))
+                                .font(.subheadline)
+                                .foregroundStyle(at < Date() ? Color.red : Color.secondary)
+                        }
+                    }
+                }
+                .actionRow(neutral: true)
+                .accessibilityHint("Mark as done")
+            }
+        case .tracking:
+            workflowRows(tracking)
+        case .goals:
+            ForEach(model.goals, id: \.id) { goal in
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(goal.title).font(.headline)
+                        Spacer()
+                        Text(Self.count(goal)).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                    }
+                    if goal.target > 0 {
+                        ProgressView(value: min(goal.value / goal.target, 1))
+                            .tint(goal.state == "behind" || goal.state == "over" ? .red : goal.state == "met" ? .green : .accentColor)
+                    }
+                    Text(Self.words(goal)).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        case .views:
+            ForEach(otherViews, id: \.id) { view in
+                Button { model.shownView = ViewLink(id: view.id, title: view.title) } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(view.title).font(.headline)
+                        if !view.about.isEmpty { Text(view.about).font(.subheadline).foregroundStyle(.secondary).lineLimit(2) }
+                    }
+                }
+                .actionRow(neutral: true)
+                .swipeActions { Button("Delete", role: .destructive) { remove(view) } }
+            }
+        case .earlier:
+            noticeRows(earlier)
+        }
+    }
+
+    private var earlier: [NoticeRow] { told.filter { !answerable($0) } }
+
+    private func noticeRows(_ notices: [NoticeRow]) -> some View {
+        ForEach(notices, id: \.seq) { notice in
+            VStack(alignment: .leading, spacing: 8) {
+                NavigationLink {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 16) {
+                            Text(notice.title).font(.title.bold())
+                            Text(Date(timeIntervalSince1970: TimeInterval(notice.at)), format: .dateTime.day().month(.wide).year().hour().minute())
+                                .font(.subheadline).foregroundStyle(.secondary)
+                            Text(notice.text).textSelection(.enabled)
+                            if answerable(notice) {
+                                AnswerButtons(run: notice.run, choices: notice.choices) { await model.refresh() }
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding()
+                    }
+                    .navigationTitle("Update")
+                    .navigationBarTitleDisplayMode(.inline)
+                } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(notice.title).font(.headline)
+                        if !notice.text.isEmpty { Text(notice.text).font(.subheadline).foregroundStyle(.secondary).lineLimit(2) }
+                        Text(Date(timeIntervalSince1970: TimeInterval(notice.at)).formatted(.relative(presentation: .named))).font(.caption).foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                // Only the latest thing a run said can still be answered.
+                if answerable(notice) { AnswerButtons(run: notice.run, choices: notice.choices) { await model.refresh() } }
+            }
+            .swipeActions { Button("Done") { done(notice) }.tint(.spriteAmber) }
+        }
+    }
+
+    private struct ReportSnapshot: Identifiable {
+        let id = UUID()
+        let card: CardRow
+    }
+    @State private var openReport: ReportSnapshot?
+
+    // The hub currently supplies display names, not a report type or view ID.
+    private var reportView: ViewRow? {
+        model.views.first { ["daily report", "morning report"].contains($0.title.lowercased()) }
+    }
+
+    private var reportCard: CardRow? {
+        model.cards.first { card in
+            guard !card.urgent, card.choices.isEmpty, card.route.isEmpty, card.marks.isEmpty else { return false }
+            let name = model.workflows.first { $0.id == card.workflowId }?.name.lowercased() ?? ""
+            return name == "morning report" || name.hasPrefix("morning report (") ||
+                name == "daily report" || card.name.lowercased() == "daily report"
+        }
+    }
+
+    private var otherViews: [ViewRow] { model.views.filter { $0.id != reportView?.id } }
+    private var remaining: [CardRow] {
+        let reportID = reportCard?.workflowId
+        return model.cards.filter { $0.workflowId != reportID }
+    }
+    private var priority: [CardRow] { model.attentionCards }
+    private var tracking: [CardRow] { remaining.filter { !$0.urgent && $0.choices.isEmpty } }
+
+    private func workflowRows(_ cards: [CardRow]) -> some View {
+        ForEach(cards, id: \.workflowId) { card in
+            VStack(alignment: .leading, spacing: 4) {
+                Text(card.name).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                CardView(card: card)
             }
         }
     }
 
     private var closed: Bool { model.locked || model.offline }
 
-    /// What the box told the person, leaving out what a card now shows:
-    /// a workflow with a card speaks through it.
-    private var told: [NoticeRow] {
-        model.notices.filter { notice in !model.cards.contains { $0.run == notice.run && !notice.run.isEmpty } }
-    }
+    private var told: [NoticeRow] { model.dashboardNotices }
 
     private static func number(_ value: Double) -> String {
         value == value.rounded() ? String(Int(value)) : String(format: "%.2f", value)
@@ -169,7 +395,7 @@ struct DashboardView: View {
 
     /// What is overdue or due before today ends.
     private var due: [TodoRow] {
-        let end = Calendar.current.startOfDay(for: Date()).addingTimeInterval(86_400).timeIntervalSince1970
+        guard let end = Calendar.current.dateInterval(of: .day, for: .now)?.end.timeIntervalSince1970 else { return [] }
         return model.todo.filter { $0.dueAt > 0 && TimeInterval($0.dueAt) < end }
     }
 
@@ -202,10 +428,7 @@ struct DashboardView: View {
         }
     }
 
-    /// A notice still asks for an answer while it is the last one its run sent.
-    private func answerable(_ notice: NoticeRow) -> Bool {
-        !notice.choices.isEmpty && !notice.run.isEmpty && model.notices.first { $0.run == notice.run }?.seq == notice.seq
-    }
+    private func answerable(_ notice: NoticeRow) -> Bool { model.canAnswer(notice) }
 }
 
 private struct WaitingLine: View {
@@ -236,14 +459,17 @@ struct CardView: View {
                 Text(card.text).font(.subheadline).foregroundStyle(.secondary)
             }
             if !card.route.isEmpty || !card.marks.isEmpty {
-                RouteMap(card: card)
-                    .frame(height: 190)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                    // Shown again with a new route, the map looks at the new one.
-                    .id(card.at)
-                    .contentShape(Rectangle())
-                    .onTapGesture { large = true }
-                    .fullScreenCover(isPresented: $large) { LargeMap(card: card) }
+                Button { large = true } label: {
+                    RouteMap(card: card)
+                        .frame(height: 190)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                        .id(card.at)
+                        .allowsHitTesting(false)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Open map for \(card.name)")
+                .fullScreenCover(isPresented: $large) { LargeMap(card: card) }
             }
             if !card.choices.isEmpty && !card.run.isEmpty { AnswerButtons(run: card.run, choices: card.choices) }
             Text(Date(timeIntervalSince1970: TimeInterval(card.at)).formatted(.relative(presentation: .named))).font(.caption).foregroundStyle(.secondary)
@@ -403,5 +629,92 @@ struct LargeMap: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
+    }
+}
+
+/// Older workflows send the report as a structured card, without a saved view.
+private struct DailyReportSheet: View {
+    let card: CardRow
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            SealedPage(html: html)
+                .navigationTitle("Daily report")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
+    }
+
+    private func escape(_ value: String) -> String {
+        value.replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
+    }
+
+    private var html: String {
+        var page = """
+        <!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="color-scheme" content="light dark">
+        <style>body{font:-apple-system-body;margin:20px;overflow-wrap:anywhere}
+        h2{font:-apple-system-headline;margin:1.6em 0 .4em}
+        article{display:flex;gap:12px;padding:10px 0;border-bottom:1px solid #8884}
+        span{flex:1;min-width:0}small{display:block;opacity:.75}p{white-space:pre-wrap}</style>
+        <p>\(escape(card.headline))</p>
+        """
+        if card.parts.isEmpty { page += "<p>\(escape(card.text))</p>" }
+        for part in card.parts {
+            page += "<h2>\(escape(part.title))</h2>"
+            if part.lines.isEmpty { page += "<p>\(escape(part.empty))</p>" }
+            for line in part.lines {
+                page += "<article>\(escape(line.lead))<span>\(escape(line.title))<small>\(escape(line.detail))</small></span>\(escape(line.figure))</article>"
+            }
+        }
+        return page
+    }
+}
+
+private struct DashboardTile: View {
+    let title: String
+    let icon: String
+    let badge: Int
+    let detail: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                SymbolTile(symbol: icon, tint: .spriteAmber, size: 36)
+                Spacer()
+                if badge > 0 {
+                    Text(badge.formatted())
+                        .font(.caption.bold().monospacedDigit())
+                        .padding(.horizontal, 7).frame(minHeight: 22)
+                        .foregroundStyle(Color.spriteNavy)
+                        .background(Color.spriteAmber, in: Capsule())
+                }
+            }
+            .accessibilityHidden(true)
+            Spacer(minLength: 10)
+            Text(title).font(.headline)
+            if let detail {
+                Text(detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+            }
+        }
+        .padding(15)
+        .frame(maxWidth: .infinity, minHeight: 126, alignment: .topLeading)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct TileStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .multilineTextAlignment(.leading)
+            .foregroundStyle(.primary)
+            .background(Color(uiColor: .secondarySystemGroupedBackground))
+            .overlay(Color.primary.opacity(configuration.isPressed ? 0.12 : 0).allowsHitTesting(false))
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .contentShape(Rectangle())
     }
 }
