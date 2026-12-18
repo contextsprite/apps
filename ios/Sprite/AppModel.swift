@@ -336,6 +336,8 @@ final class AppModel: ObservableObject {
         if let list = try? await core({ try $0.todo() }) { todo = list }
         await loadApprovals()
         await sendZone()
+        // Places named from chat are watched from here on.
+        await location.loadPlaces()
         location.flush()
     }
 

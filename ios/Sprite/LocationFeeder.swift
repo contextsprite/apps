@@ -146,6 +146,8 @@ final class LocationFeeder: NSObject, ObservableObject, CLLocationManagerDelegat
     /// Name the place the phone is at now. Throws when the box did not take it.
     func namePlace(_ name: String) async throws {
         guard let here = latest else { throw LocationProblem.noPosition }
+        // The box may have been given places since: from chat.
+        await loadPlaces()
         var next = places.filter { $0.name.caseInsensitiveCompare(name) != .orderedSame }
         next.append(NamedPlace(id: UUID().uuidString.lowercased(), name: name, lat: here.coordinate.latitude, lon: here.coordinate.longitude, radius: 150))
         try await savePlaces(next)
@@ -153,6 +155,7 @@ final class LocationFeeder: NSObject, ObservableObject, CLLocationManagerDelegat
     }
 
     func removePlace(_ place: NamedPlace) async throws {
+        await loadPlaces()
         try await savePlaces(places.filter { $0.id != place.id })
     }
 
@@ -169,8 +172,11 @@ final class LocationFeeder: NSObject, ObservableObject, CLLocationManagerDelegat
     }
 
     private func setPlaces(_ next: [NamedPlace]) {
+        // The same places as before are left alone: watching them anew would report arriving again.
+        let coded = try? JSONEncoder().encode(next)
+        if coded != nil, coded == (try? JSONEncoder().encode(places)), !manager.monitoredRegions.isEmpty || next.isEmpty { return }
         places = next
-        UserDefaults.standard.set(try? JSONEncoder().encode(next), forKey: "location.places")
+        UserDefaults.standard.set(coded, forKey: "location.places")
         watchPlaces()
     }
 
