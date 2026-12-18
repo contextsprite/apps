@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// A thread to open from anywhere in the app.
 struct ThreadLink: Hashable {
@@ -108,6 +109,10 @@ struct Conversation: View {
     @State private var draft = ""
     /// What the person just sent, shown at once while the box takes it.
     @State private var sending: String?
+    /// Files the box has taken, to go with what is said next.
+    @State private var attached: [ChatFileRow] = []
+    @State private var picking = false
+    @State private var attaching = false
     @State private var problem: String?
     @State private var forgetting = false
     @FocusState private var writing: Bool
@@ -158,7 +163,7 @@ struct Conversation: View {
                         ChatBubble(message: message).id(message.seq)
                     }
                     if let sending {
-                        ChatBubble(message: ChatRow(seq: 0, at: 0, mine: true, text: sending, thinking: false, failed: false, doing: "", waits: []))
+                        ChatBubble(message: ChatRow(seq: 0, at: 0, mine: true, text: sending, thinking: false, failed: false, doing: "", waits: [], files: attached))
                             .opacity(0.6)
                     }
                     Color.clear.frame(height: 1).id("end")
@@ -209,7 +214,39 @@ struct Conversation: View {
     }
 
     private var composer: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if sending == nil {
+                ForEach(attached, id: \.id) { file in
+                    HStack(spacing: 6) {
+                        FileChip(file: file, mine: false)
+                        Button("Remove", systemImage: "xmark.circle.fill") { attached.removeAll { $0.id == file.id } }
+                            .labelStyle(.iconOnly)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            composerRow
+        }
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .fileImporter(isPresented: $picking, allowedContentTypes: [.pdf, .commaSeparatedText, .text]) { picked in
+            if case .success(let url) = picked { attach(url) }
+        }
+    }
+
+    private var canSend: Bool {
+        sending == nil && !attaching && (!attached.isEmpty || !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    }
+
+    private var composerRow: some View {
         HStack(alignment: .bottom, spacing: 8) {
+            Button { picking = true } label: {
+                Group {
+                    if attaching { ProgressView() } else { Image(systemName: "paperclip").font(.system(size: 17, weight: .semibold)) }
+                }
+                .frame(width: 34, height: 38)
+            }
+            .disabled(attaching || sending != nil || attached.count >= 4)
+            .accessibilityLabel("Attach a file")
             TextField("Message", text: $draft, axis: .vertical)
                 .lineLimit(1...6)
                 .focused($writing)
@@ -222,24 +259,46 @@ struct Conversation: View {
                     .frame(width: 38, height: 38)
                     .background(Color.spriteAmber, in: Circle())
             }
-            .opacity(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.4 : 1)
-            .disabled(sending != nil || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .opacity(canSend ? 1 : 0.4)
+            .disabled(!canSend)
             .accessibilityLabel("Send")
         }
-        .padding(.horizontal, 12).padding(.vertical, 8)
+    }
+
+    /// Hand the picked file to the box; it goes with what is said next.
+    private func attach(_ url: URL) {
+        attaching = true
+        Task {
+            defer { attaching = false }
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            do {
+                let data = try Data(contentsOf: url)
+                guard data.count <= 8 * 1024 * 1024 else {
+                    problem = "That file is too large: at most 8 MB."
+                    return
+                }
+                let name = url.lastPathComponent
+                let kept = try await model.core { try $0.attach(name: name, data: data) }
+                problem = nil
+                attached.append(kept)
+            } catch { problem = model.text(error) }
+        }
     }
 
     private func send() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, sending == nil else { return }
+        guard canSend else { return }
+        let files = attached.map(\.id)
         // Shown and cleared at once: the box's word that it is kept follows.
         sending = text
         draft = ""
         Task {
             do {
                 let id = thread
-                let kept = try await model.core { try $0.say(thread: id, text: text) }
+                let kept = try await model.core { try $0.say(thread: id, text: text, files: files) }
                 problem = nil
+                attached = []
                 messages.append(contentsOf: kept.filter { new in !messages.contains { $0.seq == new.seq } })
             } catch {
                 problem = model.text(error)
@@ -300,6 +359,26 @@ struct Conversation: View {
     }
 }
 
+/// A file that came with a message: its name and what it is.
+struct FileChip: View {
+    let file: ChatFileRow
+    let mine: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: file.kind == "PDF" ? "doc.richtext" : file.kind == "CSV" ? "tablecells" : "doc.text")
+            VStack(alignment: .leading, spacing: 1) {
+                Text(file.name).font(.subheadline.weight(.medium)).lineLimit(1).truncationMode(.middle)
+                Text("\(file.kind), \(ByteCountFormatter.string(fromByteCount: Int64(file.size), countStyle: .file))")
+                    .font(.caption).opacity(0.7)
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .foregroundStyle(mine ? Color.spriteCream : Color.primary)
+        .background(mine ? Color.spriteNavy : Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+}
+
 /// One message: the person's on the right, the box's on the left with
 /// what it is doing, or what its answer left waiting for a yes.
 struct ChatBubble: View {
@@ -316,6 +395,9 @@ struct ChatBubble: View {
                 .padding(.horizontal, 14).padding(.vertical, 10)
                 .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             } else {
+                ForEach(message.files, id: \.id) { FileChip(file: $0, mine: message.mine) }
+            }
+            if !message.thinking && !message.text.isEmpty {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     if message.failed { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.spriteAmber) }
                     Text(words).textSelection(.enabled)

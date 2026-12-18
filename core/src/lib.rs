@@ -135,6 +135,21 @@ pub struct ChatRow {
     /// In a few words, what the box is doing or did for this answer.
     pub doing: String,
     pub waits: Vec<ChatWaitRow>,
+    /// The files handed over with it.
+    pub files: Vec<ChatFileRow>,
+}
+
+/// A file handed to the box in a conversation.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ChatFileRow {
+    pub id: String,
+    pub name: String,
+    /// What it is, in a word: PDF, CSV, text.
+    pub kind: String,
+    /// Its size in bytes.
+    pub size: u64,
+    /// What the box made of it, in a sentence.
+    pub about: String,
 }
 
 /// The conversation as last read from the box.
@@ -311,7 +326,12 @@ fn doing(tool: &str) -> String {
     match tool {
         "schema" | "sources" => "Looking at what is here".into(),
         "search" | "get" => "Reading".into(),
-        "save" | "update" => "Writing it down".into(),
+        "save" | "update" | "table_define" | "table_put" | "fact_save" | "place_save" => "Writing it down".into(),
+        "query" => "Counting".into(),
+        "about" | "who_is" => "Looking someone up".into(),
+        "view_save" => "Laying it out".into(),
+        "file_read" => "Reading the file".into(),
+        "statement_keep" => "Keeping the statement".into(),
         "refresh" => "Checking for news".into(),
         "send_email" => "Writing an email".into(),
         "request_status" => "Checking what waits".into(),
@@ -339,6 +359,17 @@ fn chat_row(m: sprite_proto::ChatMessage) -> ChatRow {
         },
         text: m.text,
         waits: m.waits.into_iter().map(|w| ChatWaitRow { kind: w.kind, id: w.id }).collect(),
+        files: m.files.into_iter().map(file_row).collect(),
+    }
+}
+
+fn file_row(f: sprite_proto::ChatFile) -> ChatFileRow {
+    ChatFileRow {
+        id: f.id,
+        name: f.name,
+        kind: f.kind,
+        size: f.size,
+        about: f.about,
     }
 }
 
@@ -1220,10 +1251,20 @@ impl Sprite {
     /// Say something to the box. What comes back is what was said, as
     /// kept, and the place where the answer will appear; the answer
     /// itself arrives later: see `chat_wait`.
-    pub fn say(&self, thread: String, text: String) -> Result<Vec<ChatRow>> {
+    /// `files` are the ids `attach` gave for what goes along with it.
+    pub fn say(&self, thread: String, text: String, files: Vec<String>) -> Result<Vec<ChatRow>> {
         let inner = self.lock();
-        let chat: sprite_proto::Chat = client_of(&inner)?.post("/v1/chat", &sprite_proto::ChatSay { text, thread })?;
+        let chat: sprite_proto::Chat = client_of(&inner)?.post("/v1/chat", &sprite_proto::ChatSay { text, thread, files })?;
         Ok(chat.messages.into_iter().map(chat_row).collect())
+    }
+
+    /// Hand the box a file to say something with next. The box reads it
+    /// and says what it made of it.
+    pub fn attach(&self, name: String, data: Vec<u8>) -> Result<ChatFileRow> {
+        let up = sprite_proto::FileUp { name, data: b64(&data) };
+        let inner = self.lock();
+        let kept: sprite_proto::ChatFile = client_of(&inner)?.post_slow("/v1/files", &up, 180)?;
+        Ok(file_row(kept))
     }
 
     /// The threads beside the main conversation, the latest spoken in first.
