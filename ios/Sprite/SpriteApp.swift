@@ -2,7 +2,7 @@ import SwiftUI
 import UserNotifications
 
 /// Here to receive the push token, which SwiftUI has no hook for, and to
-/// let what the box tells the person show while the app is open.
+/// handle notification presentation and actions.
 final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     /// The conversation a tapped notification asks for, until the app has opened it.
     @MainActor static var tappedChat: (thread: String, title: String)?
@@ -12,11 +12,13 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         return true
     }
 
-    /// iOS shows no banner for an app that is open unless asked. A restart
-    /// or a check-in needs none then; news from a workflow does.
+    /// Only chat messages interrupt someone using Sprite. Workflow news
+    /// shares the same push kind, but has no conversation to open.
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
-        let info = notification.request.content.userInfo["sprite"] as? [String: Any]
-        completionHandler(info?["kind"] as? String == "news" ? [.banner, .list, .sound] : [])
+        let info = notification.request.content.userInfo
+        let sprite = info["sprite"] as? [String: Any]
+        let isChat = sprite?["kind"] as? String == "news" && info["sprite-chat"] is String
+        completionHandler(isChat ? [.banner, .list, .sound] : [])
     }
 
     /// A button on a notification was tapped: give the run its answer
