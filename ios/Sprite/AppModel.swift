@@ -166,6 +166,16 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Run a core call that waits on the box, perhaps for a long while,
+    /// beside the others: on `work` it would hold every other call up
+    /// until the box answers.
+    func coreWaiting<T: Sendable>(_ body: @escaping @Sendable (Sprite) throws -> T) async throws -> T {
+        let sprite = self.sprite
+        return try await withCheckedThrowingContinuation { done in
+            DispatchQueue.global(qos: .utility).async { done.resume(with: Result { try body(sprite) }) }
+        }
+    }
+
     func claim(link: String, name: String) async throws {
         let device = UIDevice.current.name
         try await core { try $0.claimWithLink(link: link, addr: nil, personName: name, deviceName: device) }

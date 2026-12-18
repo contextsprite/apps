@@ -8,7 +8,8 @@ struct ChatView: View {
     @State private var hasModel = true
     @State private var loaded = false
     @State private var draft = ""
-    @State private var sending = false
+    /// What the person just sent, shown at once while the box takes it.
+    @State private var sending: String?
     @State private var problem: String?
     @State private var forgetting = false
     @FocusState private var writing: Bool
@@ -18,7 +19,7 @@ struct ChatView: View {
             VStack(spacing: 0) {
                 if loaded && !hasModel {
                     needsKey
-                } else if loaded && messages.isEmpty {
+                } else if loaded && messages.isEmpty && sending == nil {
                     empty
                 } else {
                     conversation
@@ -55,12 +56,19 @@ struct ChatView: View {
                     ForEach(messages, id: \.seq) { message in
                         ChatBubble(message: message).id(message.seq)
                     }
+                    if let sending {
+                        ChatBubble(message: ChatRow(seq: 0, at: 0, mine: true, text: sending, thinking: false, failed: false, doing: "", waits: []))
+                            .opacity(0.6)
+                    }
                     Color.clear.frame(height: 1).id("end")
                 }
                 .padding(.horizontal, 14).padding(.vertical, 12)
             }
             .scrollDismissesKeyboard(.interactively)
+            // A short conversation does not scroll, so a tap puts the keyboard away too.
+            .onTapGesture { writing = false }
             .onChange(of: messages) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
+            .onChange(of: sending) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
             .onChange(of: writing) { if writing { withAnimation { proxy.scrollTo("end", anchor: .bottom) } } }
             .onAppear { proxy.scrollTo("end", anchor: .bottom) }
         }
@@ -78,7 +86,7 @@ struct ChatView: View {
         .padding(28)
         .frame(maxWidth: .infinity)
         .contentShape(Rectangle())
-        .onTapGesture { writing = true }
+        .onTapGesture { writing.toggle() }
     }
 
     private var needsKey: some View {
@@ -103,9 +111,14 @@ struct ChatView: View {
                 .padding(.horizontal, 14).padding(.vertical, 10)
                 .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             Button { send() } label: {
-                Image(systemName: "arrow.up.circle.fill").font(.system(size: 34))
+                Image(systemName: "paperplane.fill")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Color.spriteNavy)
+                    .frame(width: 38, height: 38)
+                    .background(Color.spriteAmber, in: Circle())
             }
-            .disabled(sending || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .opacity(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.4 : 1)
+            .disabled(sending != nil || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             .accessibilityLabel("Send")
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
@@ -113,16 +126,20 @@ struct ChatView: View {
 
     private func send() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
-        sending = true
+        guard !text.isEmpty, sending == nil else { return }
+        // Shown and cleared at once: the box's word that it is kept follows.
+        sending = text
+        draft = ""
         Task {
             do {
                 let kept = try await model.core { try $0.say(text: text) }
-                draft = ""
                 problem = nil
                 messages.append(contentsOf: kept.filter { new in !messages.contains { $0.seq == new.seq } })
-            } catch { problem = model.text(error) }
-            sending = false
+            } catch {
+                problem = model.text(error)
+                if draft.isEmpty { draft = text }
+            }
+            sending = nil
         }
     }
 
@@ -154,7 +171,7 @@ struct ChatView: View {
                 continue
             }
             do {
-                let news = try await model.core { try $0.chatWait(since: from, seconds: 25) }
+                let news = try await model.coreWaiting { try $0.chatWait(since: from, seconds: 25) }
                 since = news.seq
                 if news.changed {
                     _ = await load()
