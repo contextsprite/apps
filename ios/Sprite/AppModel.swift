@@ -24,6 +24,9 @@ final class AppModel: ObservableObject {
     @Published var tab = 4
     /// The pages open under Settings, so other screens can lead into one.
     @Published var settingsPath = NavigationPath()
+    @Published var chatPath = NavigationPath()
+    /// The threads beside the main conversation.
+    @Published var threads: [ThreadRow] = []
     /// The kinds of source this box has, and the ones this person set up.
     @Published var plugins: [ConnectorRow] = []
     /// What the box's index of plugins offers, and why it couldn't be read.
@@ -335,6 +338,18 @@ final class AppModel: ObservableObject {
 
     func text(_ error: Error) -> String {
         (error as? SpriteError)?.text ?? error.localizedDescription
+    }
+
+    func loadThreads() async {
+        if let list = try? await core({ try $0.threads() }), list != threads { threads = list }
+    }
+
+    /// Show a thread, from anywhere in the app.
+    func openThread(_ id: String, title: String) {
+        var path = NavigationPath()
+        path.append(ThreadLink(id: id, title: title))
+        chatPath = path
+        tab = 4
     }
 
     /// Show a page under Settings, from anywhere in the app.

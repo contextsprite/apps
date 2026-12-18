@@ -1,9 +1,110 @@
 import SwiftUI
 
-/// The conversation with the box. What the person says is kept on the
-/// box; its model answers there, and the answer shows up here.
+/// A thread to open from anywhere in the app.
+struct ThreadLink: Hashable {
+    let id: String
+    let title: String
+}
+
+enum ChatPlace: Hashable {
+    case threads
+}
+
+/// The first tab: the main conversation with the box, and from it the
+/// threads, each a conversation about one thing.
 struct ChatView: View {
     @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        NavigationStack(path: $model.chatPath) {
+            Conversation(thread: "", title: "Sprite")
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("Browser", systemImage: "globe") { Task { await model.browser.openManual() } }
+                    }
+                    ToolbarItem(placement: .topBarLeading) {
+                        NavigationLink(value: ChatPlace.threads) {
+                            Image(systemName: model.threads.contains { $0.unread } ? "bubble.left.and.bubble.right.fill" : "bubble.left.and.bubble.right")
+                        }
+                        .accessibilityLabel("Threads")
+                    }
+                }
+                .navigationDestination(for: String.self) { WorkflowView(id: $0) }
+                .navigationDestination(for: ChatPlace.self) { _ in ThreadsView() }
+                .navigationDestination(for: ThreadLink.self) { Conversation(thread: $0.id, title: $0.title) }
+        }
+    }
+}
+
+/// The threads beside the main conversation: the ones the box opened to
+/// tell something, and the ones the person opened.
+struct ThreadsView: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        List {
+            if model.threads.isEmpty {
+                Text("No threads yet.").foregroundStyle(.secondary)
+            }
+            ForEach(model.threads, id: \.id) { thread in
+                NavigationLink(value: ThreadLink(id: thread.id, title: name(thread))) {
+                    HStack(alignment: .top, spacing: 10) {
+                        Circle().fill(thread.unread ? Color.spriteAmber : Color.clear).frame(width: 9, height: 9).padding(.top, 6)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(name(thread)).font(.headline).lineLimit(1)
+                            if !thread.last.isEmpty { Text(thread.last).font(.subheadline).foregroundStyle(.secondary).lineLimit(2) }
+                            Text(Date(timeIntervalSince1970: TimeInterval(thread.at)).formatted(.relative(presentation: .named)))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .swipeActions { Button("Delete", role: .destructive) { delete(thread) } }
+            }
+        }
+        .navigationTitle("Threads")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("New thread", systemImage: "square.and.pencil") { open() }
+            }
+        }
+        .task { await model.loadThreads() }
+        .refreshable { await model.loadThreads() }
+    }
+
+    private func name(_ thread: ThreadRow) -> String {
+        thread.title.isEmpty ? "New thread" : thread.title
+    }
+
+    private func open() {
+        Task {
+            do {
+                let made = try await model.core { try $0.newThread() }
+                await model.loadThreads()
+                model.chatPath.append(ThreadLink(id: made.id, title: "New thread"))
+            } catch { model.show(error) }
+        }
+    }
+
+    private func delete(_ thread: ThreadRow) {
+        let id = thread.id
+        model.threads.removeAll { $0.id == id }
+        Task {
+            do { try await model.core { try $0.forgetChat(thread: id) } } catch { model.show(error) }
+            await model.loadThreads()
+        }
+    }
+}
+
+/// One conversation with the box: the main one, or a thread. What the
+/// person says is kept on the box; its model answers there, and the
+/// answer shows up here.
+struct Conversation: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    /// Empty: the main conversation.
+    let thread: String
+    let title: String
     @State private var messages: [ChatRow] = []
     @State private var hasModel = true
     @State private var loaded = false
@@ -15,7 +116,6 @@ struct ChatView: View {
     @FocusState private var writing: Bool
 
     var body: some View {
-        NavigationStack {
             VStack(spacing: 0) {
                 if loaded && !hasModel {
                     needsKey
@@ -32,24 +132,19 @@ struct ChatView: View {
                 }
                 if hasModel { composer }
             }
-            .navigationTitle("Sprite")
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Browser", systemImage: "globe") { Task { await model.browser.openManual() } }
-                }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Start over", systemImage: "eraser") { forgetting = true }
-                        .disabled(messages.isEmpty)
+                    Button(thread.isEmpty ? "Start over" : "Delete", systemImage: thread.isEmpty ? "eraser" : "trash") { forgetting = true }
+                        .disabled(thread.isEmpty && messages.isEmpty)
                         // On the button, so the question opens beside it.
-                        .confirmationDialog("Forget this conversation?", isPresented: $forgetting, titleVisibility: .visible) {
-                            Button("Forget it", role: .destructive) { forget() }
+                        .confirmationDialog(thread.isEmpty ? "Forget this conversation?" : "Delete this thread?", isPresented: $forgetting, titleVisibility: .visible) {
+                            Button(thread.isEmpty ? "Forget it" : "Delete", role: .destructive) { forget() }
                         }
                 }
             }
-            .navigationDestination(for: String.self) { WorkflowView(id: $0) }
             .task { await follow() }
-        }
     }
 
     private var conversation: some View {
@@ -135,7 +230,8 @@ struct ChatView: View {
         draft = ""
         Task {
             do {
-                let kept = try await model.core { try $0.say(text: text) }
+                let id = thread
+                let kept = try await model.core { try $0.say(thread: id, text: text) }
                 problem = nil
                 messages.append(contentsOf: kept.filter { new in !messages.contains { $0.seq == new.seq } })
             } catch {
@@ -149,16 +245,23 @@ struct ChatView: View {
     private func forget() {
         Task {
             do {
-                try await model.core { try $0.forgetChat() }
+                let id = thread
+                try await model.core { try $0.forgetChat(thread: id) }
                 messages = []
+                if !id.isEmpty {
+                    await model.loadThreads()
+                    dismiss()
+                }
             } catch { problem = model.text(error) }
         }
     }
 
     /// Read the conversation; gives where to wait from for what comes next.
     private func load() async -> UInt64? {
-        guard let page = try? await model.core({ try $0.chat(before: 0) }) else { return nil }
+        let id = thread
+        guard let page = try? await model.core({ try $0.chat(thread: id, before: 0) }) else { return nil }
         if page.messages != messages { messages = page.messages }
+        await model.loadThreads()
         hasModel = page.hasModel
         loaded = true
         return page.seq

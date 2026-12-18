@@ -148,6 +148,94 @@ pub struct ChatPage {
     pub seq: u64,
 }
 
+/// A conversation of its own beside the main one.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ThreadRow {
+    pub id: String,
+    pub title: String,
+    /// The box opened it to tell the person something.
+    pub by_sprite: bool,
+    /// When something was last said in it; seconds since 1970, UTC.
+    pub at: u64,
+    /// The start of what was last said.
+    pub last: String,
+    /// The box said something here that has not been read.
+    pub unread: bool,
+}
+
+/// How the box works by itself, and where that stands.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct RoundsRow {
+    pub on: bool,
+    pub every_hours: u32,
+    pub most_a_day: u32,
+    pub from_hour: u32,
+    pub to_hour: u32,
+    /// Kinds whose arrival makes the box look soon, such as `email`.
+    pub wake: Vec<String>,
+    /// Rounds in the last 24 hours.
+    pub today: u64,
+    /// When the last one began; 0: never.
+    pub last_at: u64,
+    pub has_model: bool,
+}
+
+/// One round the box made by itself.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct DecisionRow {
+    pub id: u64,
+    pub at: u64,
+    /// `time`, `news` or `asked`.
+    pub why: String,
+    pub found: String,
+    pub said: String,
+    /// In a few words each, what it did.
+    pub steps: Vec<String>,
+    /// The thread it told the person in; empty: it told nothing.
+    pub thread: String,
+    pub failed: bool,
+    pub tokens: u64,
+}
+
+fn thread_row(t: sprite_proto::ChatThread) -> ThreadRow {
+    ThreadRow {
+        id: t.id,
+        title: t.title,
+        by_sprite: t.by == "sprite",
+        at: t.at,
+        last: t.last,
+        unread: t.unread,
+    }
+}
+
+fn rounds_row(i: sprite_proto::RoundsInfo) -> RoundsRow {
+    RoundsRow {
+        on: i.rounds.on,
+        every_hours: i.rounds.every_hours,
+        most_a_day: i.rounds.most_a_day,
+        from_hour: i.rounds.from_hour,
+        to_hour: i.rounds.to_hour,
+        wake: i.rounds.wake,
+        today: i.today,
+        last_at: i.last_at,
+        has_model: i.model,
+    }
+}
+
+fn decision_row(d: sprite_proto::Decision) -> DecisionRow {
+    DecisionRow {
+        id: d.id,
+        at: d.at,
+        why: d.why,
+        found: d.found,
+        said: d.said,
+        steps: d.steps.iter().map(|s| if s == "tell" { "Told you".to_string() } else { doing(s) }).collect(),
+        thread: d.thread,
+        failed: d.state == "failed",
+        tokens: d.tokens,
+    }
+}
+
 /// What waiting for the box brought.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ChatNews {
@@ -1032,11 +1120,12 @@ impl Sprite {
 
     // ---- the conversation ----
 
-    /// The conversation with the box: the latest messages, or with
-    /// `before`, the ones before that message.
-    pub fn chat(&self, before: u64) -> Result<ChatPage> {
+    /// A conversation with the box: the latest messages, or with
+    /// `before`, the ones before that message. `thread` empty is the
+    /// main conversation. Reading a thread's latest marks it read.
+    pub fn chat(&self, thread: String, before: u64) -> Result<ChatPage> {
         let inner = self.lock();
-        let chat: sprite_proto::Chat = client_of(&inner)?.get(&format!("/v1/chat?before={before}&limit=60"))?;
+        let chat: sprite_proto::Chat = client_of(&inner)?.get(&format!("/v1/chat?before={before}&limit=60&thread={thread}"))?;
         Ok(ChatPage {
             messages: chat.messages.into_iter().map(chat_row).collect(),
             has_model: chat.model,
@@ -1047,10 +1136,56 @@ impl Sprite {
     /// Say something to the box. What comes back is what was said, as
     /// kept, and the place where the answer will appear; the answer
     /// itself arrives later: see `chat_wait`.
-    pub fn say(&self, text: String) -> Result<Vec<ChatRow>> {
+    pub fn say(&self, thread: String, text: String) -> Result<Vec<ChatRow>> {
         let inner = self.lock();
-        let chat: sprite_proto::Chat = client_of(&inner)?.post("/v1/chat", &sprite_proto::ChatSay { text })?;
+        let chat: sprite_proto::Chat = client_of(&inner)?.post("/v1/chat", &sprite_proto::ChatSay { text, thread })?;
         Ok(chat.messages.into_iter().map(chat_row).collect())
+    }
+
+    /// The threads beside the main conversation, the latest spoken in first.
+    pub fn threads(&self) -> Result<Vec<ThreadRow>> {
+        let inner = self.lock();
+        let all: Vec<sprite_proto::ChatThread> = client_of(&inner)?.get("/v1/threads")?;
+        Ok(all.into_iter().map(thread_row).collect())
+    }
+
+    /// Open a thread to talk about one thing in.
+    pub fn new_thread(&self) -> Result<ThreadRow> {
+        let inner = self.lock();
+        Ok(thread_row(client_of(&inner)?.post("/v1/threads", &sprite_proto::ThreadNew::default())?))
+    }
+
+    /// How the box works by itself.
+    pub fn rounds(&self) -> Result<RoundsRow> {
+        let inner = self.lock();
+        Ok(rounds_row(client_of(&inner)?.get("/v1/rounds")?))
+    }
+
+    pub fn set_rounds(&self, on: bool, every_hours: u32, most_a_day: u32, from_hour: u32, to_hour: u32, wake: Vec<String>) -> Result<RoundsRow> {
+        let inner = self.lock();
+        let rounds = sprite_proto::Rounds {
+            on,
+            every_hours,
+            most_a_day,
+            from_hour,
+            to_hour,
+            wake,
+        };
+        Ok(rounds_row(client_of(&inner)?.put("/v1/rounds", &rounds)?))
+    }
+
+    /// Have the box look now at what came in. This asks the model, so
+    /// it can take a while: call it off the main thread.
+    pub fn round_now(&self) -> Result<DecisionRow> {
+        let client = client_of(&self.lock())?.clone();
+        Ok(decision_row(client.post_slow("/v1/rounds/now", &serde_json::json!({}), 300)?))
+    }
+
+    /// What the box did by itself, newest first.
+    pub fn decisions(&self) -> Result<Vec<DecisionRow>> {
+        let inner = self.lock();
+        let all: Vec<sprite_proto::Decision> = client_of(&inner)?.get("/v1/decisions?limit=100")?;
+        Ok(all.into_iter().map(decision_row).collect())
     }
 
     /// Wait up to `seconds` for something to change in the conversation.
@@ -1066,10 +1201,10 @@ impl Sprite {
         })
     }
 
-    /// Have the box forget the conversation.
-    pub fn forget_chat(&self) -> Result<()> {
+    /// Have the box forget a conversation; a thread goes with it.
+    pub fn forget_chat(&self, thread: String) -> Result<()> {
         let inner = self.lock();
-        let _: serde_json::Value = client_of(&inner)?.delete("/v1/chat")?;
+        let _: serde_json::Value = client_of(&inner)?.delete(&format!("/v1/chat?thread={thread}"))?;
         Ok(())
     }
 
