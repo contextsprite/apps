@@ -253,6 +253,9 @@ pub struct NoticeRow {
     /// asks for no answer.
     pub run: String,
     pub choices: Vec<String>,
+    /// The box found a newer version of itself; it is installed from
+    /// "Your box".
+    pub about_update: bool,
 }
 
 /// A place on a card's map.
@@ -559,6 +562,7 @@ impl Sprite {
                 title: n.title,
                 text: n.text,
                 workflow_id: n.by.strip_prefix("workflow:").unwrap_or("").to_string(),
+                about_update: n.by == "update",
                 run: n.run,
                 choices: n.choices,
             })
