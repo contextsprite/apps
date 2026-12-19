@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -19,14 +20,6 @@ struct ChatView: View {
     var body: some View {
         NavigationStack(path: $model.chatPath) {
             Conversation(thread: "", title: "Sprite")
-                .toolbar {
-                    ToolbarItem(placement: .topBarLeading) {
-                        NavigationLink(value: ChatPlace.threads) {
-                            Image(systemName: model.threads.contains { $0.unread } ? "bubble.left.and.bubble.right.fill" : "bubble.left.and.bubble.right")
-                        }
-                        .accessibilityLabel("Threads")
-                    }
-                }
                 .navigationDestination(for: String.self) { WorkflowView(id: $0) }
                 .navigationDestination(for: ChatPlace.self) { _ in ThreadsView() }
                 .navigationDestination(for: ThreadLink.self) { Conversation(thread: $0.id, title: $0.title) }
@@ -111,48 +104,111 @@ struct Conversation: View {
     @State private var sending: String?
     /// Files the box has taken, to go with what is said next.
     @State private var attached: [ChatFileRow] = []
-    @State private var picking = false
-    @State private var attaching = false
+    /// How many files are on their way to the box.
+    @State private var attaching = 0
+    @State private var pickingFiles = false
+    @State private var pickingPhotos = false
+    @State private var picked: [PhotosPickerItem] = []
+    @State private var camera = false
     @State private var problem: String?
     @State private var forgetting = false
-    @FocusState private var writing: Bool
+    /// Whether the keyboard is up for the message field.
+    @State private var writing = false
+    @StateObject private var recorder = VoiceRecorder()
+    /// A voice note is being written down.
+    @State private var hearing = false
+
+    /// The most files that go with one message; the box takes no more.
+    private static let most = 4
 
     var body: some View {
-            VStack(spacing: 0) {
-                if loaded && !hasModel {
-                    needsKey
-                } else if loaded && messages.isEmpty && sending == nil {
-                    empty
-                } else {
-                    conversation
-                }
-                if let problem {
-                    Label(problem, systemImage: "exclamationmark.triangle.fill")
-                        .font(.footnote)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 16).padding(.top, 6)
-                }
+        content
+            // The message field sits in the bottom safe area: it rides the
+            // keyboard, and the conversation scrolls behind it.
+            .safeAreaInset(edge: .bottom, spacing: 0) {
                 if hasModel { composer }
             }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button(thread.isEmpty ? "Start over" : "Delete", systemImage: thread.isEmpty ? "eraser" : "trash") { forgetting = true }
-                        .disabled(thread.isEmpty && messages.isEmpty)
-                        // On the button, so the question opens beside it.
-                        .confirmationDialog(thread.isEmpty ? "Forget this conversation?" : "Delete this thread?", isPresented: $forgetting, titleVisibility: .visible) {
-                            Button(thread.isEmpty ? "Forget it" : "Delete", role: .destructive) { forget() }
-                        }
+                ToolbarItem(placement: .principal) { heading }
+                ToolbarItem(placement: .topBarTrailing) { more }
+            }
+            // Asked on the page, not on the menu, which is gone by the time it shows.
+            .confirmationDialog(thread.isEmpty ? "Forget this conversation?" : "Delete this thread?", isPresented: $forgetting, titleVisibility: .visible) {
+                Button(thread.isEmpty ? "Forget it" : "Delete", role: .destructive) { forget() }
+            }
+            .photosPicker(isPresented: $pickingPhotos, selection: $picked, maxSelectionCount: max(1, Self.most - attached.count - attaching), matching: .images)
+            .onChange(of: picked) { attachPicked() }
+            .fileImporter(isPresented: $pickingFiles, allowedContentTypes: [.pdf, .commaSeparatedText, .text, .image], allowsMultipleSelection: true) { result in
+                if case .success(let urls) = result { for url in urls { attach(url) } }
+            }
+            .fullScreenCover(isPresented: $camera) {
+                CameraPicker { image in
+                    camera = false
+                    if let image { attach(photos: [image]) }
                 }
+                .ignoresSafeArea()
             }
             .task { await follow() }
+            .onDisappear { recorder.cancel() }
+    }
+
+    /// The title. In the main conversation it leads to the threads.
+    @ViewBuilder
+    private var heading: some View {
+        if thread.isEmpty {
+            NavigationLink(value: ChatPlace.threads) {
+                HStack(spacing: 5) {
+                    Text(title).font(.headline)
+                    if model.threads.contains(where: { $0.unread }) {
+                        Circle().fill(Color.spriteAmber).frame(width: 8, height: 8)
+                    }
+                    Image(systemName: "chevron.down").font(.caption.weight(.bold)).foregroundStyle(.secondary)
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Threads")
+        } else {
+            Text(title).font(.headline).lineLimit(1)
+        }
+    }
+
+    /// What is seldom wanted, behind one button: a new thread, and forgetting this one.
+    private var more: some View {
+        Menu {
+            if thread.isEmpty {
+                Button("New thread", systemImage: "square.and.pencil") { newThread() }
+            }
+            Button(role: .destructive) {
+                forgetting = true
+            } label: {
+                Label(thread.isEmpty ? "Start over" : "Delete thread", systemImage: thread.isEmpty ? "eraser" : "trash")
+            }
+            .disabled(thread.isEmpty && messages.isEmpty)
+        } label: {
+            Image(systemName: "ellipsis.circle")
+        }
+        .accessibilityLabel("More")
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if loaded && !hasModel {
+            needsKey
+        } else if loaded && messages.isEmpty && sending == nil {
+            empty
+        } else {
+            conversation
+        }
     }
 
     private var conversation: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(spacing: 10) {
+                LazyVStack(spacing: 14) {
                     ForEach(messages, id: \.seq) { message in
                         ChatBubble(message: message).id(message.seq)
                     }
@@ -162,19 +218,21 @@ struct Conversation: View {
                     }
                     Color.clear.frame(height: 1).id("end")
                 }
-                .padding(.horizontal, 14).padding(.vertical, 12)
+                .padding(.horizontal, 16).padding(.vertical, 12)
                 // The whole of the conversation takes a tap, the gaps between messages too.
                 .frame(maxWidth: .infinity)
                 .contentShape(Rectangle())
             }
-            .scrollDismissesKeyboard(.immediately)
+            // The end stays in sight as the keyboard comes and goes.
+            .defaultScrollAnchor(.bottom)
+            // Dragging the conversation down takes the keyboard with the finger.
+            .scrollDismissesKeyboard(.interactively)
             // A tap anywhere in the conversation puts the keyboard away, on a
             // message as well: beside whatever else the tap does there.
             .simultaneousGesture(TapGesture().onEnded { writing = false })
             .onChange(of: messages) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
             .onChange(of: sending) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
             .onChange(of: writing) { if writing { withAnimation { proxy.scrollTo("end", anchor: .bottom) } } }
-            .onAppear { proxy.scrollTo("end", anchor: .bottom) }
         }
     }
 
@@ -188,7 +246,7 @@ struct Conversation: View {
             Spacer()
         }
         .padding(28)
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
         .onTapGesture { writing.toggle() }
     }
@@ -204,79 +262,253 @@ struct Conversation: View {
             Spacer()
         }
         .padding(28)
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
+    // MARK: The message field
+
+    /// One rounded field holds everything: what goes along on top, then
+    /// the plus, the words, and send. With nothing typed, send is a
+    /// microphone.
     private var composer: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if sending == nil {
-                ForEach(attached, id: \.id) { file in
-                    HStack(spacing: 6) {
-                        FileChip(file: file, mine: false)
-                        Button("Remove", systemImage: "xmark.circle.fill") { attached.removeAll { $0.id == file.id } }
-                            .labelStyle(.iconOnly)
-                            .foregroundStyle(.secondary)
-                    }
-                }
+            if let problem {
+                Label(problem, systemImage: "exclamationmark.triangle.fill")
+                    .font(.footnote)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 4)
             }
-            composerRow
+            VStack(alignment: .leading, spacing: 0) {
+                if sending == nil && (!attached.isEmpty || attaching > 0) { attachments }
+                if recorder.recording || hearing { recordingRow } else { writingRow }
+            }
+            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
-        .fileImporter(isPresented: $picking, allowedContentTypes: [.pdf, .commaSeparatedText, .text]) { picked in
-            if case .success(let url) = picked { attach(url) }
-        }
+        .background(.bar)
     }
+
+    private var hasRoom: Bool { attached.count + attaching < Self.most }
 
     private var canSend: Bool {
-        sending == nil && !attaching && (!attached.isEmpty || !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        sending == nil && attaching == 0 && (!attached.isEmpty || !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
 
-    private var composerRow: some View {
-        HStack(alignment: .bottom, spacing: 8) {
-            Button { picking = true } label: {
-                Group {
-                    if attaching { ProgressView() } else { Image(systemName: "paperclip").font(.system(size: 17, weight: .semibold)) }
+    private var writingRow: some View {
+        HStack(alignment: .bottom, spacing: 0) {
+            Menu {
+                Button("Photo library", systemImage: "photo.on.rectangle") { pickingPhotos = true }
+                if CameraPicker.available {
+                    Button("Take a photo", systemImage: "camera") { camera = true }
                 }
-                .frame(width: 34, height: 38)
+                Button("File", systemImage: "doc") { pickingFiles = true }
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 18, weight: .semibold))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
-            .disabled(attaching || sending != nil || attached.count >= 4)
-            .accessibilityLabel("Attach a file")
-            TextField("Message", text: $draft, axis: .vertical)
-                .lineLimit(1...6)
-                .focused($writing)
-                .padding(.horizontal, 14).padding(.vertical, 10)
-                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            Button { send() } label: {
-                Image(systemName: "paperplane.fill")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(Color.spriteNavy)
-                    .frame(width: 38, height: 38)
-                    .background(Color.spriteAmber, in: Circle())
+            .disabled(sending != nil || !hasRoom)
+            .accessibilityLabel("Add a photo or a file")
+            ZStack(alignment: .leading) {
+                if draft.isEmpty {
+                    Text("Message").foregroundStyle(.tertiary).allowsHitTesting(false)
+                }
+                ComposerField(text: $draft, writing: $writing) { attach(photos: $0) }
             }
-            .opacity(canSend ? 1 : 0.4)
-            .disabled(!canSend)
-            .accessibilityLabel("Send")
+            .frame(minHeight: 44)
+            if canSend || !hasRoom || sending != nil {
+                Button { send() } label: {
+                    Image(systemName: "arrow.up")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(Color.spriteNavy)
+                        .frame(width: 32, height: 32)
+                        .background(Color.spriteAmber, in: Circle())
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .opacity(canSend ? 1 : 0.4)
+                .disabled(!canSend)
+                .accessibilityLabel("Send")
+            } else {
+                Button { record() } label: {
+                    Image(systemName: "mic")
+                        .font(.system(size: 18, weight: .semibold))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .disabled(attaching > 0)
+                .accessibilityLabel("Record a voice note")
+            }
         }
     }
 
-    /// Hand the picked file to the box; it goes with what is said next.
-    private func attach(_ url: URL) {
-        attaching = true
+    /// While a voice note is recorded: how long it is, and the two ways out.
+    private var recordingRow: some View {
+        HStack(spacing: 0) {
+            Button { recorder.cancel() } label: {
+                Image(systemName: "trash")
+                    .font(.system(size: 17, weight: .semibold))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .disabled(hearing)
+            .accessibilityLabel("Throw the recording away")
+            if hearing {
+                ProgressView().padding(.trailing, 8)
+                Text("Writing it down").foregroundStyle(.secondary)
+            } else {
+                Circle().fill(Color.red).frame(width: 9, height: 9).padding(.trailing, 8)
+                Text(recorder.began, style: .timer).monospacedDigit()
+            }
+            Spacer(minLength: 0)
+            Button { finishRecording() } label: {
+                Image(systemName: "stop.fill")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(Color.spriteNavy)
+                    .frame(width: 32, height: 32)
+                    .background(Color.spriteAmber, in: Circle())
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .disabled(hearing)
+            .accessibilityLabel("Stop recording")
+        }
+        .frame(minHeight: 44)
+    }
+
+    /// What goes along with the next message, each with a way to take it off.
+    private var attachments: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(alignment: .top, spacing: 8) {
+                ForEach(attached, id: \.id) { file in
+                    Group {
+                        if file.kind == "photo" {
+                            PhotoThumb(file: file, side: 64)
+                        } else if file.kind == "voice note" {
+                            VoiceChip(file: file, mine: false).frame(maxWidth: 240)
+                        } else {
+                            FileChip(file: file, mine: false)
+                        }
+                    }
+                    .overlay(alignment: .topTrailing) {
+                        Button("Remove", systemImage: "xmark.circle.fill") { attached.removeAll { $0.id == file.id } }
+                            .labelStyle(.iconOnly)
+                            .font(.system(size: 20))
+                            .symbolRenderingMode(.palette)
+                            .foregroundStyle(Color.white, Color.black.opacity(0.55))
+                            .offset(x: 6, y: -6)
+                    }
+                }
+                if attaching > 0 { ProgressView().frame(width: 44, height: 64) }
+            }
+            .padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 2)
+        }
+    }
+
+    // MARK: Handing things over
+
+    /// Hand the box one file; it goes with what is said next.
+    private func attach(name: String, data: Data, heard: String = "") async {
+        guard attached.count < Self.most else {
+            problem = "At most \(Self.most) files with one message."
+            return
+        }
+        guard data.count <= 8 * 1024 * 1024 else {
+            problem = "That file is too large: at most 8 MB."
+            return
+        }
+        do {
+            let kept = try await model.core { try $0.attach(name: name, data: data, heard: heard) }
+            // Kept here too, so it shows and plays without asking the box.
+            MediaStore.shared.keep(data, for: kept.id)
+            problem = nil
+            if attached.count < Self.most { attached.append(kept) }
+        } catch { problem = model.text(error) }
+    }
+
+    /// Photos from the camera, the library or the pasteboard, made small first.
+    private func attach(photos: [UIImage]) {
+        let room = Self.most - attached.count - attaching
+        guard room > 0 else {
+            problem = "At most \(Self.most) files with one message."
+            return
+        }
+        let taken = Array(photos.prefix(room))
+        attaching += taken.count
         Task {
-            defer { attaching = false }
+            for photo in taken {
+                if let data = Photo.small(photo) { await attach(name: "Photo.jpg", data: data) }
+                attaching -= 1
+            }
+        }
+    }
+
+    /// The photos chosen in the library.
+    private func attachPicked() {
+        let items = picked
+        guard !items.isEmpty else { return }
+        picked = []
+        attaching += items.count
+        Task {
+            for item in items {
+                if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data), let small = Photo.small(image) {
+                    await attach(name: "Photo.jpg", data: small)
+                } else {
+                    problem = "That photo could not be read."
+                }
+                attaching -= 1
+            }
+        }
+    }
+
+    /// A file chosen in Files. A picture among them goes as a photo.
+    private func attach(_ url: URL) {
+        attaching += 1
+        Task {
+            defer { attaching -= 1 }
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            guard let data = try? Data(contentsOf: url) else {
+                problem = "That file could not be read."
+                return
+            }
+            let picture = UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) ?? false
+            if picture, let image = UIImage(data: data), let small = Photo.small(image) {
+                await attach(name: "Photo.jpg", data: small)
+            } else {
+                await attach(name: url.lastPathComponent, data: data)
+            }
+        }
+    }
+
+    private func record() {
+        writing = false
+        Task {
             do {
-                let data = try Data(contentsOf: url)
-                guard data.count <= 8 * 1024 * 1024 else {
-                    problem = "That file is too large: at most 8 MB."
-                    return
-                }
-                let name = url.lastPathComponent
-                let kept = try await model.core { try $0.attach(name: name, data: data) }
+                try await recorder.start()
                 problem = nil
-                attached.append(kept)
-            } catch { problem = model.text(error) }
+            } catch { problem = error.localizedDescription }
+        }
+    }
+
+    /// Stop recording, write down what was said, and attach both.
+    private func finishRecording() {
+        guard let url = recorder.stop() else { return }
+        hearing = true
+        attaching += 1
+        Task {
+            defer {
+                hearing = false
+                attaching -= 1
+                try? FileManager.default.removeItem(at: url)
+            }
+            let heard = await Heard.words(in: url)
+            guard !heard.isEmpty, let data = try? Data(contentsOf: url) else {
+                problem = VoiceTrouble.noWords.localizedDescription
+                return
+            }
+            await attach(name: "Voice note.m4a", data: data, heard: heard)
         }
     }
 
@@ -299,6 +531,16 @@ struct Conversation: View {
                 if draft.isEmpty { draft = text }
             }
             sending = nil
+        }
+    }
+
+    private func newThread() {
+        Task {
+            do {
+                let made = try await model.core { try $0.newThread() }
+                await model.loadThreads()
+                model.chatPath.append(ThreadLink(id: made.id, title: "New thread"))
+            } catch { model.show(error) }
         }
     }
 
@@ -373,35 +615,44 @@ struct FileChip: View {
     }
 }
 
-/// One message: the person's on the right, the box's on the left with
-/// what it is doing, or what its answer left waiting for a yes.
+/// One message: the person's on the right in a bubble, the box's on the
+/// left as plain words, with what it is doing while it works, or what
+/// its answer left waiting for a yes.
 struct ChatBubble: View {
     @EnvironmentObject var model: AppModel
     let message: ChatRow
 
     var body: some View {
-        VStack(alignment: message.mine ? .trailing : .leading, spacing: 6) {
+        VStack(alignment: message.mine ? .trailing : .leading, spacing: 8) {
             if message.thinking {
-                HStack(spacing: 8) {
+                HStack(spacing: 10) {
                     ProgressView()
                     Text(message.doing.isEmpty ? "Thinking" : message.doing).foregroundStyle(.secondary)
                 }
-                .padding(.horizontal, 14).padding(.vertical, 10)
-                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .frame(minHeight: 28)
             } else {
-                ForEach(message.files, id: \.id) { FileChip(file: $0, mine: message.mine) }
+                ForEach(message.files, id: \.id) { file in
+                    if file.kind == "photo" {
+                        PhotoThumb(file: file)
+                    } else if file.kind == "voice note" {
+                        VoiceChip(file: file, mine: message.mine)
+                    } else {
+                        FileChip(file: file, mine: message.mine)
+                    }
+                }
             }
             if !message.thinking && !message.text.isEmpty {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    if message.failed { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.spriteAmber) }
+                if message.mine {
                     Text(words).textSelection(.enabled)
+                        .padding(.horizontal, 14).padding(.vertical, 10)
+                        .foregroundStyle(Color.spriteCream)
+                        .background(Color.spriteNavy, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                } else {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        if message.failed { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.spriteAmber) }
+                        Text(words).textSelection(.enabled)
+                    }
                 }
-                .padding(.horizontal, 14).padding(.vertical, 10)
-                .foregroundStyle(message.mine ? Color.spriteCream : Color.primary)
-                .background(
-                    message.mine ? Color.spriteNavy : Color(.secondarySystemBackground),
-                    in: RoundedRectangle(cornerRadius: 18, style: .continuous)
-                )
             }
             ForEach(message.waits, id: \.id) { wait in
                 if wait.kind == "workflow" {
@@ -427,7 +678,7 @@ struct ChatBubble: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: message.mine ? .trailing : .leading)
-        .padding(message.mine ? .leading : .trailing, 44)
+        .padding(message.mine ? .leading : .trailing, message.mine ? 44 : 20)
     }
 
     /// The box writes simple Markdown; the person's own words are shown as typed.

@@ -15,7 +15,7 @@ sprited -p sprite-testkit`. Until then CI cannot build this branch.
 
 ## Native behavior
 
-Chat's globe button opens manual browsing. Settings > Browser manages exact
+Chat's globe button opens manual browsing. Box > Browser manages exact
 allowed hosts, clears the profile, and opens history grouped by session.
 An incoming step opens the browser sheet; it must appear before execution.
 While the agent owns it, use Take over before interacting with the page.

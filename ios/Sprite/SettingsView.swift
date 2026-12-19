@@ -11,8 +11,8 @@ enum SettingsPage: Hashable {
     case contacts
 }
 
-/// The last tab: the box, what is connected to it, who may use it, and
-/// what they were given. Each line leads to a page of its own.
+/// The last tab, Box: the box, what is connected to it, who may use it,
+/// and what they were given. Each line leads to a page of its own.
 struct SettingsView: View {
     @EnvironmentObject var model: AppModel
 
@@ -44,7 +44,7 @@ struct SettingsView: View {
                     }
                 }
             }
-            .navigationTitle("Settings")
+            .navigationTitle("Box")
             .navigationDestination(for: SettingsPage.self) { page in
                 switch page {
                 case .sources: PluginsView()

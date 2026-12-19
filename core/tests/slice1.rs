@@ -175,6 +175,15 @@ fn phone_note_agent_edit_merge_and_restart() {
     assert_eq!(phone.notes().len(), 2);
     assert!(phone.access_log(10).unwrap().iter().any(|e| e.agent == "claude" && e.tool == "save"));
 
+    // ---- a photo and a voice note handed to the box come back as they went ----
+    let photo = [b"\x89PNG\r\n\x1a\n".as_slice(), &[7; 32]].concat();
+    let kept = phone.attach("IMG_1".into(), photo.clone(), String::new()).unwrap();
+    assert_eq!((kept.kind.as_str(), kept.heard.as_str()), ("photo", ""));
+    let back = phone.file(kept.id).unwrap();
+    assert_eq!((back.kind.as_str(), back.data), ("photo", photo));
+    let note = phone.attach("Voice note.m4a".into(), vec![0, 1, 2], "Call Sam".into()).unwrap();
+    assert_eq!((note.kind.as_str(), note.heard.as_str()), ("voice note", "Call Sam"));
+
     // ---- the box goes away: the phone keeps working offline ----
     drop(agent);
     let (data, addr) = sprite_box.stop();

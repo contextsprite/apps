@@ -144,12 +144,22 @@ pub struct ChatRow {
 pub struct ChatFileRow {
     pub id: String,
     pub name: String,
-    /// What it is, in a word: PDF, CSV, text.
+    /// What it is, in a word: PDF, CSV, text, photo, voice note.
     pub kind: String,
     /// Its size in bytes.
     pub size: u64,
     /// What the box made of it, in a sentence.
     pub about: String,
+    /// For a voice note: what the phone heard said in it.
+    pub heard: String,
+}
+
+/// A file as it was handed over, to show or play again.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FileBody {
+    pub name: String,
+    pub kind: String,
+    pub data: Vec<u8>,
 }
 
 /// The conversation as last read from the box.
@@ -352,7 +362,10 @@ fn chat_row(m: sprite_proto::ChatMessage) -> ChatRow {
         mine: m.from == "you",
         thinking: m.state == "thinking",
         failed: m.state == "failed",
-        doing: if m.state == "thinking" {
+        // The model's own words for what it is doing; without them, a few for the tool it uses.
+        doing: if m.state == "thinking" && !m.doing.is_empty() {
+            m.doing
+        } else if m.state == "thinking" {
             m.steps.last().map(|tool| doing(tool)).unwrap_or_default()
         } else {
             String::new()
@@ -370,6 +383,7 @@ fn file_row(f: sprite_proto::ChatFile) -> ChatFileRow {
         kind: f.kind,
         size: f.size,
         about: f.about,
+        heard: f.heard,
     }
 }
 
@@ -1259,12 +1273,26 @@ impl Sprite {
     }
 
     /// Hand the box a file to say something with next. The box reads it
-    /// and says what it made of it.
-    pub fn attach(&self, name: String, data: Vec<u8>) -> Result<ChatFileRow> {
-        let up = sprite_proto::FileUp { name, data: b64(&data) };
+    /// and says what it made of it. `heard` is what the phone heard in a
+    /// voice note; empty for anything else.
+    pub fn attach(&self, name: String, data: Vec<u8>, heard: String) -> Result<ChatFileRow> {
+        let up = sprite_proto::FileUp { name, data: b64(&data), heard };
         let inner = self.lock();
         let kept: sprite_proto::ChatFile = client_of(&inner)?.post_slow("/v1/files", &up, 180)?;
         Ok(file_row(kept))
+    }
+
+    /// A file as it was handed over: a photo to show, a voice note to play.
+    pub fn file(&self, id: String) -> Result<FileBody> {
+        // Don't hold the lock while waiting on the network: a photo
+        // coming down must not hold up what is said meanwhile.
+        let client = client_of(&self.lock())?.clone();
+        let down: sprite_proto::FileDown = client.get_slow(&format!("/v1/files/{id}"), 60)?;
+        Ok(FileBody {
+            name: down.name,
+            kind: down.kind,
+            data: sprite_proto::unb64(&down.data).map_err(|_| SpriteError::invalid("The file did not arrive whole"))?,
+        })
     }
 
     /// The threads beside the main conversation, the latest spoken in first.

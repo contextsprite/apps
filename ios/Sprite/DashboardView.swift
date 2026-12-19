@@ -1,13 +1,13 @@
 import MapKit
 import SwiftUI
 
-/// The first tab: what the person's workflows show them, what waits for
-/// their answer, and what the box told them lately. Nothing here is about
-/// the box or how it is set up; that lives under Settings.
+/// The Today tab: what waits for the person's answer, what their day
+/// holds, and what they keep on the box: notes, workflows and views.
+/// One list with one left edge, the title's. Nothing here is about the
+/// box or how it is set up; that lives under Box.
 struct DashboardView: View {
     @EnvironmentObject var model: AppModel
 
-    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var path: [Page] = []
 
     private enum Page: String, Hashable {
@@ -16,6 +16,8 @@ struct DashboardView: View {
         case goals = "Goals"
         case views = "Views"
         case earlier = "Earlier"
+        case notes = "Notes"
+        case workflows = "Workflows"
     }
 
     private var waiting: Int {
@@ -39,12 +41,11 @@ struct DashboardView: View {
                         .textCase(nil)
                     }
                 }
-                tiles
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
+                Section("Today") { today }
+                Section("Kept") { kept }
             }
-            .listStyle(.insetGrouped)
+            // Plain, so every row starts where the title does.
+            .listStyle(.plain)
             .toolbar {
                 if !pluginTiles.isEmpty {
                     ToolbarItem(placement: .topBarTrailing) {
@@ -82,14 +83,19 @@ struct DashboardView: View {
             }
             .navigationTitle(Date.now.formatted(.dateTime.weekday(.wide)))
             .navigationDestination(for: Page.self) { page in
-                List { rows(page) }
-                    .navigationTitle(page.rawValue)
-                    .refreshable { await reload() }
-                    .overlay {
-                        if count(page) == 0 {
-                            ContentUnavailableView("Nothing here right now", systemImage: "checkmark.circle")
+                switch page {
+                case .notes: NotesListView()
+                case .workflows: WorkflowsView()
+                default:
+                    List { rows(page) }
+                        .navigationTitle(page.rawValue)
+                        .refreshable { await reload() }
+                        .overlay {
+                            if count(page) == 0 {
+                                ContentUnavailableView("Nothing here right now", systemImage: "checkmark.circle")
+                            }
                         }
-                    }
+                }
             }
             .refreshable { await reload() }
             .task { await model.refresh() }
@@ -97,10 +103,11 @@ struct DashboardView: View {
                 DailyReportSheet(card: report.card)
             }
         }
-        .disabled(closed)
-        .opacity(closed ? 0.3 : 1)
+        .disabled(shut)
+        .opacity(shut ? 0.3 : 1)
         .overlay {
-            if closed {
+            if shut {
+                VStack(spacing: 4) {
                 Button { model.showBox = true } label: {
                     VStack(spacing: 10) {
                         Image(systemName: model.offline ? "wifi.slash" : "lock.fill")
@@ -113,6 +120,11 @@ struct DashboardView: View {
                     }
                 }
                 .buttonStyle(SecondaryButtonStyle())
+                // Notes are kept on this device too: they can be read and written meanwhile.
+                Button("Open your notes") { path = [.notes] }
+                    .buttonStyle(SecondaryButtonStyle())
+                }
+                .padding(.horizontal, 28)
             }
         }
     }
@@ -129,6 +141,8 @@ struct DashboardView: View {
         case .goals: return model.goals.count
         case .views: return otherViews.count
         case .earlier: return earlier.count
+        case .notes: return model.notes.count
+        case .workflows: return model.workflows.count
         }
     }
 
@@ -140,8 +154,10 @@ struct DashboardView: View {
             Button { model.showApprovals = true } label: {
                 WaitingLine(title: ask.subject.isEmpty ? ask.about : ask.subject,
                             text: ask.to.isEmpty ? "Review message" : "Review message to " + ask.to.joined(separator: ", "))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
             }
-            .actionRow(neutral: true)
+            .buttonStyle(.plain)
         }
         ForEach(model.workflows.filter(\.waiting), id: \.id) { workflow in
             NavigationLink {
@@ -201,46 +217,63 @@ struct DashboardView: View {
         return result
     }
 
-    private var tiles: some View {
+    /// What the day holds: a row for each, with a few words of where it stands.
+    @ViewBuilder
+    private var today: some View {
         let overdue = due.filter { TimeInterval($0.dueAt) < Date.now.timeIntervalSince1970 }.count
         let behind = model.goals.filter { $0.state == "behind" || $0.state == "over" }.count
-        let columns = Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: typeSize.isAccessibilitySize ? 1 : 2)
-        return LazyVGrid(columns: columns, spacing: 12) {
-            ForEach(pluginTiles.filter { pinned.contains($0.id) }) { plugin in
-                Button { selectedPlugin = plugin } label: {
-                    DashboardTile(title: plugin.title, icon: plugin.icon, badge: 0, detail: plugin.summary)
-                }
-                .contextMenu {
-                    Button("Unpin", systemImage: "pin.slash") { pinBinding(plugin.id).wrappedValue = false }
-                }
+        ForEach(pluginTiles.filter { pinned.contains($0.id) }) { plugin in
+            Button { selectedPlugin = plugin } label: {
+                TodayRow(symbol: plugin.icon, title: plugin.title, detail: plugin.summary, opens: true)
             }
-            if reportView != nil || reportCard != nil {
-                Button {
-                    if let view = reportView {
-                        model.shownView = ViewLink(id: view.id, title: "Daily report")
-                    } else if let card = reportCard {
-                        openReport = ReportSnapshot(card: card)
-                    }
-                } label: {
-                    DashboardTile(title: "Daily report", icon: "newspaper", badge: 0, detail: nil)
-                }
-            }
-            tile(.tasks, "checklist", badge: overdue, detail: overdue > 0 ? "\(overdue) overdue" : "\(due.count) due today")
-            tile(.tracking, "square.stack", detail: tracking.count == 1 ? tracking.first?.name : "\(tracking.count) workflows")
-            tile(.goals, "target", badge: behind, detail: behind > 0 ? "\(behind) off track" : "\(model.goals.filter { $0.state == "met" }.count) of \(model.goals.count) met")
-            tile(.views, "rectangle.on.rectangle", detail: otherViews.count == 1 ? "1 saved view" : "\(otherViews.count) saved views")
-            tile(.earlier, "clock", detail: earlier.count == 1 ? "1 update" : "\(earlier.count) updates")
+            .todayButton()
+            .swipeActions { Button("Unpin", systemImage: "pin.slash") { pinBinding(plugin.id).wrappedValue = false } }
         }
-        .buttonStyle(TileStyle())
+        if reportView != nil || reportCard != nil {
+            Button {
+                if let view = reportView {
+                    model.shownView = ViewLink(id: view.id, title: "Daily report")
+                } else if let card = reportCard {
+                    openReport = ReportSnapshot(card: card)
+                }
+            } label: {
+                TodayRow(symbol: "newspaper", title: "Daily report", detail: "", opens: true)
+            }
+            .todayButton()
+        }
+        page(.tasks, "checklist", detail: overdue > 0 ? "\(overdue) overdue" : "\(due.count) due today", alert: overdue > 0)
+        if count(.goals) > 0 {
+            page(.goals, "target", detail: behind > 0 ? "\(behind) off track" : "\(model.goals.filter { $0.state == "met" }.count) of \(model.goals.count) met", alert: behind > 0)
+        }
+        if count(.tracking) > 0 {
+            page(.tracking, "square.stack", detail: tracking.count == 1 ? (tracking.first?.name ?? "") : "\(tracking.count) workflows")
+        }
+        page(.earlier, "clock", detail: earlier.count == 1 ? "1 update" : "\(earlier.count) updates")
     }
 
+    /// What the person keeps on the box, each a page of its own.
     @ViewBuilder
-    private func tile(_ page: Page, _ icon: String, badge: Int = 0, detail: String?) -> some View {
-        if count(page) > 0 || page == .tasks || page == .earlier {
-            Button { path.append(page) } label: {
-                DashboardTile(title: page.rawValue, icon: icon, badge: badge, detail: detail)
-            }
+    private var kept: some View {
+        page(.notes, "note.text", detail: model.notes.isEmpty ? "" : model.notes.count.formatted())
+        page(.workflows, "arrow.triangle.branch", detail: workflowsLine, alert: model.waitingWorkflows > 0)
+        if count(.views) > 0 {
+            page(.views, "rectangle.on.rectangle", detail: otherViews.count.formatted())
         }
+    }
+
+    private var workflowsLine: String {
+        if model.waitingWorkflows > 0 { return "\(model.waitingWorkflows) to review" }
+        let on = model.workflows.filter(\.enabled).count
+        return on == 0 ? "" : "\(on) on"
+    }
+
+    /// A row that leads to a page; the list draws its arrow.
+    private func page(_ page: Page, _ symbol: String, detail: String, alert: Bool = false) -> some View {
+        NavigationLink(value: page) {
+            TodayRow(symbol: symbol, title: page.rawValue, detail: detail, alert: alert)
+        }
+        // The line under it starts where its words do.
+        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] + TodayRow.indent }
     }
 
     @ViewBuilder
@@ -293,6 +326,9 @@ struct DashboardView: View {
             }
         case .earlier:
             noticeRows(earlier)
+        case .notes, .workflows:
+            // Pages of their own: see the destination above.
+            EmptyView()
         }
     }
 
@@ -371,6 +407,8 @@ struct DashboardView: View {
     }
 
     private var closed: Bool { model.locked || model.offline }
+    /// Today is shut while the box is; the notes page, which works without it, is not.
+    private var shut: Bool { closed && !path.contains(.notes) }
 
     private var told: [NoticeRow] { model.dashboardNotices }
 
@@ -674,47 +712,48 @@ private struct DailyReportSheet: View {
     }
 }
 
-private struct DashboardTile: View {
-    let title: String
-    let icon: String
-    let badge: Int
-    let detail: String?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack {
-                SymbolTile(symbol: icon, tint: .spriteAmber, size: 36)
-                Spacer()
-                if badge > 0 {
-                    Text(badge.formatted())
-                        .font(.caption.bold().monospacedDigit())
-                        .padding(.horizontal, 7).frame(minHeight: 22)
-                        .foregroundStyle(Color.spriteNavy)
-                        .background(Color.spriteAmber, in: Capsule())
-                }
-            }
-            .accessibilityHidden(true)
-            Spacer(minLength: 10)
-            Text(title).font(.headline)
-            if let detail {
-                Text(detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
-            }
-        }
-        .padding(15)
-        .frame(maxWidth: .infinity, minHeight: 126, alignment: .topLeading)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
+private extension View {
+    /// A Today row that is a button: it keeps the list's own margins, so it
+    /// lines up with the rows that are links, and takes a tap across its width.
+    func todayButton() -> some View {
+        buttonStyle(.plain)
+            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] + TodayRow.indent }
     }
 }
 
-private struct TileStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .multilineTextAlignment(.leading)
-            .foregroundStyle(.primary)
-            .background(Color(uiColor: .secondarySystemGroupedBackground))
-            .overlay(Color.primary.opacity(configuration.isPressed ? 0.12 : 0).allowsHitTesting(false))
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .contentShape(Rectangle())
+/// One line of Today: a symbol in a column of its own, so every title
+/// starts at the same place, the title, and a few words at the end.
+private struct TodayRow: View {
+    /// Where a row's words start, from its leading edge.
+    static let indent: CGFloat = 40
+
+    let symbol: String
+    let title: String
+    let detail: String
+    var alert = false
+    /// For a row that is a button: draw the arrow a link gets by itself.
+    var opens = false
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol)
+                .font(.body.weight(.medium))
+                .foregroundStyle(Color.accentColor)
+                .frame(width: 28, alignment: .center)
+                .accessibilityHidden(true)
+            Text(title).foregroundStyle(.primary)
+            Spacer(minLength: 8)
+            if !detail.isEmpty {
+                Text(detail)
+                    .font(.subheadline.weight(alert ? .semibold : .regular))
+                    .foregroundStyle(alert ? Color.red : Color.secondary)
+                    .lineLimit(1)
+            }
+            if opens {
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+            }
+        }
+        .frame(minHeight: 32)
+        .contentShape(Rectangle())
     }
 }
