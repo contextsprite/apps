@@ -15,6 +15,8 @@ enum SettingsPage: Hashable {
 /// and what they were given. Each line leads to a page of its own.
 struct SettingsView: View {
     @EnvironmentObject var model: AppModel
+    /// The version the box says it runs; none until it has answered.
+    @State private var boxVersion: String?
 
     var body: some View {
         NavigationStack(path: $model.settingsPath) {
@@ -42,8 +44,11 @@ struct SettingsView: View {
                     NavigationLink(value: SettingsPage.audit) {
                         Label("What assistants were given", systemImage: "list.bullet.rectangle")
                     }
+                } footer: {
+                    Text(versionsLine).frame(maxWidth: .infinity, alignment: .center).padding(.top, 12)
                 }
             }
+            .task { boxVersion = try? await model.core { try $0.status().version } }
             .navigationTitle("Box")
             .navigationDestination(for: SettingsPage.self) { page in
                 switch page {
@@ -68,6 +73,14 @@ struct SettingsView: View {
             if trouble { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.spriteAmber) }
             Text(value).foregroundStyle(.secondary).lineLimit(1)
         }
+    }
+
+    /// Which app this is and which version the box runs.
+    private var versionsLine: String {
+        let info = Bundle.main.infoDictionary
+        let app = "\(info?["CFBundleShortVersionString"] as? String ?? "") (\(info?["CFBundleVersion"] as? String ?? ""))"
+        guard let boxVersion, !boxVersion.isEmpty else { return "App \(app)" }
+        return "App \(app) · Box \(boxVersion)"
     }
 
     private var boxLine: String { model.offline ? "Out of reach" : model.locked ? "Locked" : "Open" }

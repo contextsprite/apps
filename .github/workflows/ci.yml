@@ -1,8 +1,10 @@
 name: ci
+# A push to main starts nothing. Pull requests are tested, and the tests
+# can be started by hand. A build for TestFlight starts from a tag: see
+# testflight.yml.
 on:
-  push:
-    branches: [main]
   pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}

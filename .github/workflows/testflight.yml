@@ -1,15 +1,65 @@
 name: testflight
-# Builds the signed iOS app and uploads it to TestFlight. Started by hand.
+# Builds the signed iOS app and uploads it to TestFlight. Started by a tag:
+#   build-N   a new build of the version in ios/project.yml; N is its build
+#             number and has to be higher than every build before it.
+#   vX.Y.Z    a new version, equal to MARKETING_VERSION in ios/project.yml;
+#             it takes the next build number, and this workflow adds the
+#             tag build-N for it.
+# Started by hand it takes the next build number the same way.
 # Needs four secrets in the `testflight` environment: APPLE_TEAM_ID,
 # ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_P8 (an App Store Connect API key).
 # Optional secret APPLE_BUNDLE_ID signs the build under your own bundle id
 # instead of the one in project.yml; the notification extension is signed as
 # that id plus ".notify".
 on:
+  push:
+    tags: ["build-*", "v*"]
   workflow_dispatch:
 
 jobs:
+  # Which build this is. Every build that is uploaded has a tag build-N.
+  number:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      build: ${{ steps.number.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: number
+        run: |
+          set -euo pipefail
+          latest="$(git ls-remote --tags origin 'refs/tags/build-*' | sed -n 's|.*refs/tags/build-\([0-9][0-9]*\)$|\1|p' | sort -n | tail -1)"
+          version="$(sed -n 's/^ *MARKETING_VERSION: "\(.*\)"/\1/p' ios/project.yml)"
+          case "$GITHUB_REF" in
+            refs/tags/build-*)
+              build="${GITHUB_REF_NAME#build-}"
+              [ "$build" = "$latest" ] || { echo "build-$build is not the highest build tag (build-$latest is)"; exit 1; }
+              ;;
+            *)
+              if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+                echo "tag $GITHUB_REF_NAME, but ios/project.yml says $version"; exit 1
+              fi
+              build=$(( ${latest:-0} + 1 ))
+              git tag "build-$build"
+              git push origin "build-$build"
+              ;;
+          esac
+          echo "Sprite $version, build $build"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+
+  core:
+    name: core (linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: scripts/leak-check.sh
+      - run: cargo test --workspace --locked
+
   ios:
+    needs: [number, core]
     runs-on: macos-26
     environment: testflight
     steps:
@@ -45,7 +95,7 @@ jobs:
           printf '%s\n' "$KEY_P8" > "$key"
           trap 'rm -f "$key"' EXIT
           auth=(-allowProvisioningUpdates -authenticationKeyPath "$key" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER")
-          settings=(DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION="${{ github.run_number }}")
+          settings=(DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION="${{ needs.number.outputs.build }}")
           if [ -n "${BUNDLE_ID:-}" ]; then settings+=(SPRITE_BUNDLE_ID="$BUNDLE_ID"); fi
           /usr/libexec/PlistBuddy -c "Add :teamID string $TEAM" ExportOptions.plist
           xcodebuild archive -project Sprite.xcodeproj -scheme Sprite -destination 'generic/platform=iOS' \
