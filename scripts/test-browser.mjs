@@ -28,6 +28,9 @@ const server=createServer(async(req,res)=>{
           refused({op:'type',document:page.document,reference:ref('Code'),text:'no'});
         }
         if(location.pathname.includes('dynamic')) {
+          const sends=label=>spriteBrowser.inspect({document:page.document,reference:ref(label)}).submits;
+          check(sends('Send it')===true,'a posting form should ask first');
+          check(sends('Find')===false&&sends('Original')===false,'only a posting form asks');
           const original=ref('Original');
           spriteBrowser.act({op:'tap',document:page.document,reference:original});
           check(document.getElementById('target').textContent==='Changed','tap failed');

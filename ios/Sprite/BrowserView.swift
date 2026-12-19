@@ -53,7 +53,7 @@ struct BrowserView: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { browser.close() } } }
             .sheet(item: $browser.question) { question in
                 VStack(alignment: .leading, spacing: 18) {
-                    Text("Allow this step?").font(.title2.bold())
+                    Text(question.title).font(.title2.bold())
                     Text(browser.address).font(.footnote)
                     Text(question.why)
                     Text(question.action)
@@ -64,6 +64,8 @@ struct BrowserView: View {
             }
         }
         .interactiveDismissDisabled()
+        // A new website met while the person uses the page: asked about at once.
+        .onChange(of: browser.blockedHost) { if browser.blockedHost != nil && browser.personDrives { allowing = true } }
         .onAppear { entered = browser.address; browser.surface(true) }
         .onDisappear { browser.surface(false) }
     }

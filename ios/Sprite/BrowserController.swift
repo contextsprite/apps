@@ -11,6 +11,7 @@ struct BrowserAction: Codable {
     var direction: String?
     var amount: UInt32?
     var seconds: UInt32?
+    var host: String?
 }
 struct BrowserCommand: Codable {
     var id: String
@@ -47,6 +48,7 @@ struct BrowserResult: Codable {
 }
 struct BrowserQuestion: Identifiable {
     let id = UUID()
+    var title = "Allow this step?"
     let why: String
     let action: String
 }
@@ -85,6 +87,11 @@ final class BrowserController: NSObject, ObservableObject, WKNavigationDelegate,
     private var lifecycleTask: Task<Void, Never>?
     /// Files handed to the box since the last step that reported any.
     private var saved: [String] = []
+    /// The website a step was last stopped at for being new, and where it was going.
+    private var lastBlocked: String?
+    private var blockedURL: URL?
+    /// Whether the person, not Sprite, is using the page now.
+    var personDrives: Bool { paused || session.isEmpty || asking != nil }
     private var downloading = 0
     private var targets: [ObjectIdentifier: URL] = [:]
     private static let mostFiles = 10
@@ -211,7 +218,7 @@ final class BrowserController: NSObject, ObservableObject, WKNavigationDelegate,
         var r = result(d)
         let token = generation
         boundary = d
-        notices = []; navigationError = ""; problem = ""
+        notices = []; navigationError = ""; problem = ""; lastBlocked = nil
         defer { boundary = nil }
         do {
             try check(d, token)
@@ -228,25 +235,28 @@ final class BrowserController: NSObject, ObservableObject, WKNavigationDelegate,
             try check(d, token)
             let a = d.step.action
             let approvedPage = navigationVersion
+            var asked = d.step.confirm
             var c = try command(a)
-            if !["open", "close"].contains(a.op) { try permit(web.url) }
+            if !["open", "close", "permit"].contains(a.op) { try permit(web.url) }
             if ["tap", "type", "select"].contains(a.op) {
                 let details = try await js("return spriteBrowser.inspect(command)", ["command": c]) as? [String: Any]
                 c["expected"] = details?["signature"]
-                if d.step.confirm {
+                // A tap that sends a form which changes something is asked about, whoever asked for it.
+                if a.op == "tap" && details?["submits"] as? Bool == true { asked = true }
+                if asked {
                     let label = details?["label"] as? String ?? "this element"
                     let detail = a.op == "type" ? "Type \(a.text ?? "") into \(label)" : "\(a.op.capitalized) \(label)"
-                    guard await ask(d.step.why, detail) else { throw failure("the person did not approve this step") }
+                    guard await ask(d.step.why, detail, until: d.expires_at) else { throw failure("the person did not approve this step") }
                 }
-            } else if d.step.confirm {
-                guard await ask(d.step.why, a.op.capitalized + " " + (a.url ?? "")) else { throw failure("the person did not approve this step") }
+            } else if d.step.confirm && a.op != "permit" {
+                guard await ask(d.step.why, a.op.capitalized + " " + (a.url ?? ""), until: d.expires_at) else { throw failure("the person did not approve this step") }
             }
             try check(d, token)
-            if d.step.confirm && approvedPage != navigationVersion { throw failure("the page changed; read it again") }
+            if asked && approvedPage != navigationVersion { throw failure("the page changed; read it again") }
             // Settings may have changed while a confirmation was visible.
             sites = try await call { try $0.browserSites() }
             try check(d, token)
-            if !["open", "close"].contains(a.op) { try permit(web.url) }
+            if !["open", "close", "permit"].contains(a.op) { try permit(web.url) }
             var marker = r; marker.execution = "unknown"; marker.code = "interrupted"; marker.error = "the action may have happened; read the page before retrying"
             try save(marker)
             r.execution = "unknown"
@@ -264,6 +274,14 @@ final class BrowserController: NSObject, ObservableObject, WKNavigationDelegate,
             case "wait":
                 guard let seconds = a.seconds, seconds <= 10 else { throw failure("wait is at most 10 seconds") }
                 try await Task.sleep(for: .seconds(seconds))
+            case "permit":
+                guard let host = a.host?.lowercased(), !host.isEmpty else { throw failure("no website was named") }
+                if !sites.contains(host) {
+                    guard await ask("Sprite wants to use this website for what you asked.", host, title: "Let Sprite use \(host)?", until: d.expires_at) else { throw failure("the person did not approve this step") }
+                    let current = try await call { try $0.browserSites() }
+                    sites = try await call { try $0.setBrowserSites(hosts: current + [host]) }
+                }
+                if blockedHost == host { blockedHost = nil }
             case "ask":
                 guard let text = a.text, !text.isEmpty else { throw failure("nothing was asked") }
                 guard await request(text, until: d.expires_at) else { throw failure("the person did not do this") }
@@ -278,7 +296,7 @@ final class BrowserController: NSObject, ObservableObject, WKNavigationDelegate,
             if a.op != "close" { try await downloads(d, token) }
             if !navigationError.isEmpty { throw failure(navigationError) }
             r.execution = "executed"
-            if a.op != "close" {
+            if a.op != "close" && a.op != "permit" {
                 try permit(web.url)
                 let seen = try await js("return spriteBrowser.read()") as? [String: Any] ?? [:]
                 try check(d, token)
@@ -293,6 +311,8 @@ final class BrowserController: NSObject, ObservableObject, WKNavigationDelegate,
             if !saved.isEmpty { r.files = saved; saved = [] }
         } catch {
             r.code = paused && session.isEmpty ? "closed" : paused ? "taken_over" : token != generation ? "backgrounded" : "refused"
+            // Stopped at a website that is new: the box has the person asked about it.
+            if r.code == "refused", let host = lastBlocked, host.utf8.count <= 90 { r.code = "site:" + host }
             // JavaScript exceptions may quote page text. Keep those out of logs.
             let native = error as NSError
             let scriptError = native.userInfo["WKJavaScriptExceptionMessage"] as? String ?? ""
@@ -317,13 +337,15 @@ final class BrowserController: NSObject, ObservableObject, WKNavigationDelegate,
             try await Task.sleep(for: .milliseconds(100))
         }
     }
-    private func ask(_ why: String, _ action: String) async -> Bool {
+    private func ask(_ why: String, _ action: String, title: String = "Allow this step?", until: UInt64) async -> Bool {
         let id = UUID()
-        question = BrowserQuestion(why: why, action: action)
+        question = BrowserQuestion(title: title, why: why, action: action)
         confirmationID = id
+        // The step is void once its time is up: the question goes with it.
+        let left = max(5, Double(until) - Date().timeIntervalSince1970 - 3)
         return await withCheckedContinuation { pending in
             confirmation = pending
-            Task { try? await Task.sleep(for: .seconds(150)); if self.confirmationID == id { self.answer(false) } }
+            Task { try? await Task.sleep(for: .seconds(left)); if self.confirmationID == id { self.answer(false) } }
         }
     }
     private var confirmationID: UUID?
@@ -448,7 +470,14 @@ final class BrowserController: NSObject, ObservableObject, WKNavigationDelegate,
     }
     func allowBlocked() async {
         guard let host = blockedHost else { return }
-        do { let current = try await call { try $0.browserSites() }; sites = try await call { try $0.setBrowserSites(hosts: current + [host]) }; blockedHost = nil }
+        do {
+            let current = try await call { try $0.browserSites() }
+            sites = try await call { try $0.setBrowserSites(hosts: current + [host]) }
+            blockedHost = nil; problem = ""
+            // Go on to where they were headed when it stopped.
+            if personDrives, let url = blockedURL, url.host?.lowercased() == host { web.load(URLRequest(url: url)) }
+            blockedURL = nil
+        }
         catch { problem = error.localizedDescription }
     }
     func clearData() async {
@@ -468,7 +497,7 @@ final class BrowserController: NSObject, ObservableObject, WKNavigationDelegate,
     private func permit(_ url: URL?) throws {
         guard let url, url.scheme?.lowercased() == "https", let raw = url.host, url.user == nil, url.password == nil, url.port == nil || url.port == 443 else { throw failure("use an HTTPS website on its standard port") }
         let host = raw.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
-        guard sites.contains(host) else { blockedHost = host; throw failure("Sprite cannot use \(host) yet") }
+        guard sites.contains(host) else { blockedHost = host; lastBlocked = host; blockedURL = url; throw failure("Sprite cannot use \(host) yet") }
     }
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         if action.shouldPerformDownload {

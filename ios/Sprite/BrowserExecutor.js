@@ -77,9 +77,15 @@
     walk(document.body);
     return {document:documentId,outline:lines.join('\n')+(truncated?'\n[outline truncated]':''),truncated};
   }
+  // A control that sends a form which changes something: the person is asked first.
+  const submits = e => {
+    const f = e.form || e.closest('form');
+    return !!f && e.matches('button:not([type]),button[type="submit"],input[type="submit"],input[type="image"]') &&
+      (e.getAttribute('formmethod') || f.getAttribute('method') || 'get').toLowerCase() === 'post';
+  };
   function inspect(c) {
     const e=target(c);
-    return {label:label(e), signature:signature(e), kind:e.tagName.toLowerCase()};
+    return {label:label(e), signature:signature(e), kind:e.tagName.toLowerCase(), submits:submits(e)};
   }
   function act(c) {
     if(c.op==='scroll') {
