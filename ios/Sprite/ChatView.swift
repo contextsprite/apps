@@ -276,16 +276,18 @@ struct Conversation: View {
                 Label(problem, systemImage: "exclamationmark.triangle.fill")
                     .font(.footnote)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 4)
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
             VStack(alignment: .leading, spacing: 0) {
                 if sending == nil && (!attached.isEmpty || attaching > 0) { attachments }
                 if recorder.recording || hearing { recordingRow } else { writingRow }
             }
-            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .composerGlass()
         }
+        // No bar behind it: the field floats over the conversation, which
+        // scrolls on underneath.
         .padding(.horizontal, 12).padding(.vertical, 8)
-        .background(.bar)
     }
 
     private var hasRoom: Bool { attached.count + attaching < Self.most }
@@ -319,8 +321,8 @@ struct Conversation: View {
             .frame(minHeight: 44)
             if canSend || !hasRoom || sending != nil {
                 Button { send() } label: {
-                    Image(systemName: "arrow.up")
-                        .font(.system(size: 16, weight: .bold))
+                    Image(systemName: "paperplane.fill")
+                        .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(Color.spriteNavy)
                         .frame(width: 32, height: 32)
                         .background(Color.spriteAmber, in: Circle())
@@ -691,5 +693,23 @@ struct ChatBubble: View {
             return rich
         }
         return AttributedString(message.text)
+    }
+}
+
+private extension View {
+    /// The message field's own surface: glass where the system has it,
+    /// its blurred material before that.
+    @ViewBuilder
+    func composerGlass() -> some View {
+        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, macCatalyst 26.0, *) {
+            glassEffect(.regular, in: shape)
+        } else {
+            background(.regularMaterial, in: shape)
+        }
+        #else
+        background(.regularMaterial, in: shape)
+        #endif
     }
 }

@@ -10,6 +10,8 @@ struct BoxView: View {
     @State private var status: BoxStatus?
     @State private var update: UpdateInfo?
     @State private var checking = false
+    /// Set when a look for an update found none: the box runs the newest.
+    @State private var newest = false
     /// The version being installed, while the box swaps to it.
     @State private var installing: String?
     @State private var problem: String?
@@ -69,6 +71,14 @@ struct BoxView: View {
                         } else {
                             Button(checking ? "Looking…" : "Look for an update") { check() }.actionRow().disabled(checking)
                         }
+                    }
+                    if newest, installing == nil, update?.available == nil {
+                        Label {
+                            Text("Your box runs the newest version")
+                        } icon: {
+                            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                        }
+                        .font(.subheadline)
                     }
                     if let update, !update.lastResult.isEmpty, installing == nil {
                         Label(lastLine(update), systemImage: update.lastResult == "installed" ? "checkmark.circle" : "arrow.uturn.backward.circle")
@@ -155,7 +165,8 @@ struct BoxView: View {
         Task {
             do {
                 update = try await model.core { try $0.updateCheck() }
-                problem = update?.available == nil ? "Your box runs the newest version." : nil
+                newest = update?.available == nil
+                problem = nil
             } catch { problem = model.text(error) }
             checking = false
         }

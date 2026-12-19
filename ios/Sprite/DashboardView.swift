@@ -99,9 +99,6 @@ struct DashboardView: View {
             }
             .refreshable { await reload() }
             .task { await model.refresh() }
-            .sheet(item: $openReport) { report in
-                DailyReportSheet(card: report.card)
-            }
         }
         .disabled(shut)
         .opacity(shut ? 0.3 : 1)
@@ -229,18 +226,11 @@ struct DashboardView: View {
             .todayButton()
             .swipeActions { Button("Unpin", systemImage: "pin.slash") { pinBinding(plugin.id).wrappedValue = false } }
         }
-        if reportView != nil || reportCard != nil {
-            Button {
-                if let view = reportView {
-                    model.shownView = ViewLink(id: view.id, title: "Daily report")
-                } else if let card = reportCard {
-                    openReport = ReportSnapshot(card: card)
-                }
-            } label: {
-                TodayRow(symbol: "newspaper", title: "Daily report", detail: "", opens: true)
-            }
-            .todayButton()
+        // The day page is the box's own, drawn from what it holds now.
+        Button { model.shownView = ViewLink(id: ViewLink.day, title: "Today") } label: {
+            TodayRow(symbol: "calendar", title: "Your day", detail: "", opens: true)
         }
+        .todayButton()
         page(.tasks, "checklist", detail: overdue > 0 ? "\(overdue) overdue" : "\(due.count) due today", alert: overdue > 0)
         if count(.goals) > 0 {
             page(.goals, "target", detail: behind > 0 ? "\(behind) off track" : "\(model.goals.filter { $0.state == "met" }.count) of \(model.goals.count) met", alert: behind > 0)
@@ -376,17 +366,9 @@ struct DashboardView: View {
         }
     }
 
-    private struct ReportSnapshot: Identifiable {
-        let id = UUID()
-        let card: CardRow
-    }
-    @State private var openReport: ReportSnapshot?
-
-    // The hub currently supplies display names, not a report type or view ID.
-    private var reportView: ViewRow? {
-        model.views.first { ["daily report", "morning report"].contains($0.title.lowercased()) }
-    }
-
+    // The morning report's card is not shown beside the day page, which
+    // says the same from what the box holds now. The hub supplies display
+    // names, not a report type.
     private var reportCard: CardRow? {
         model.cards.first { card in
             guard !card.urgent, card.choices.isEmpty, card.route.isEmpty, card.marks.isEmpty else { return false }
@@ -396,7 +378,7 @@ struct DashboardView: View {
         }
     }
 
-    private var otherViews: [ViewRow] { model.views.filter { $0.id != reportView?.id } }
+    private var otherViews: [ViewRow] { model.views }
     private var remaining: [CardRow] {
         let reportID = reportCard?.workflowId
         return model.cards.filter { $0.workflowId != reportID }
@@ -501,7 +483,7 @@ struct CardView: View {
             if !card.parts.isEmpty {
                 ForEach(Array(card.parts.enumerated()), id: \.offset) { _, part in CardPartView(part: part) }
             } else if !card.text.isEmpty {
-                Text(card.text).font(.subheadline).foregroundStyle(.secondary)
+                CardText(text: card.text)
             }
             if !card.route.isEmpty || !card.marks.isEmpty {
                 Button { large = true } label: {
@@ -520,6 +502,57 @@ struct CardView: View {
             Text(Date(timeIntervalSince1970: TimeInterval(card.at)).formatted(.relative(presentation: .named))).font(.caption).foregroundStyle(.secondary)
         }
         .padding(.vertical, 4)
+    }
+}
+
+/// A card's words. Lines that begin with a dash are a list: each is a row,
+/// with what follows its last comma at the end, as "Rent, by Friday".
+/// Anything else is a sentence.
+struct CardText: View {
+    let text: String
+
+    private struct Row: Identifiable {
+        let id: Int
+        let item: Bool
+        let title: String
+        let detail: String
+    }
+
+    private var rows: [Row] {
+        text.split(separator: "\n").enumerated().compactMap { index, raw in
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            guard !line.isEmpty else { return nil }
+            guard line.hasPrefix("- ") || line.hasPrefix("• ") else {
+                return Row(id: index, item: false, title: line, detail: "")
+            }
+            let words = String(line.dropFirst(2))
+            guard let comma = words.range(of: ", ", options: .backwards) else {
+                return Row(id: index, item: true, title: words, detail: "")
+            }
+            return Row(id: index, item: true, title: String(words[..<comma.lowerBound]), detail: String(words[comma.upperBound...]))
+        }
+    }
+
+    var body: some View {
+        let rows = self.rows
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(rows) { row in
+                if row.item {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Text(row.title).font(.subheadline)
+                        Spacer(minLength: 8)
+                        if !row.detail.isEmpty {
+                            Text(row.detail).font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.vertical, 8)
+                    .accessibilityElement(children: .combine)
+                    if row.id != rows.last?.id { Divider() }
+                } else {
+                    Text(row.title).font(.subheadline).foregroundStyle(.secondary).padding(.vertical, 2)
+                }
+            }
+        }
     }
 }
 
@@ -674,48 +707,6 @@ struct LargeMap: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
-    }
-}
-
-/// Older workflows send the report as a structured card, without a saved view.
-private struct DailyReportSheet: View {
-    let card: CardRow
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            SealedPage(html: html)
-                .navigationTitle("Daily report")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-        }
-    }
-
-    private func escape(_ value: String) -> String {
-        value.replacingOccurrences(of: "&", with: "&amp;")
-            .replacingOccurrences(of: "<", with: "&lt;")
-            .replacingOccurrences(of: ">", with: "&gt;")
-    }
-
-    private var html: String {
-        var page = """
-        <!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">
-        <meta name="color-scheme" content="light dark">
-        <style>body{font:-apple-system-body;margin:20px;overflow-wrap:anywhere}
-        h2{font:-apple-system-headline;margin:1.6em 0 .4em}
-        article{display:flex;gap:12px;padding:10px 0;border-bottom:1px solid #8884}
-        span{flex:1;min-width:0}small{display:block;opacity:.75}p{white-space:pre-wrap}</style>
-        <p>\(escape(card.headline))</p>
-        """
-        if card.parts.isEmpty { page += "<p>\(escape(card.text))</p>" }
-        for part in card.parts {
-            page += "<h2>\(escape(part.title))</h2>"
-            if part.lines.isEmpty { page += "<p>\(escape(part.empty))</p>" }
-            for line in part.lines {
-                page += "<article>\(escape(line.lead))<span>\(escape(line.title))<small>\(escape(line.detail))</small></span>\(escape(line.figure))</article>"
-            }
-        }
-        return page
     }
 }
 

@@ -5,6 +5,9 @@ import WebKit
 struct ViewLink: Identifiable, Hashable {
     let id: String
     let title: String
+
+    /// The day page, which every box has.
+    static let day = "day"
 }
 
 /// A view from the box, shown as a sheet: a page drawn from the person's
@@ -47,7 +50,11 @@ struct ViewSheet: View {
             problem = nil
         } catch {
             page = nil
-            problem = model.text(error)
+            // A box from before the day page does not know it.
+            let said = model.text(error)
+            problem = id == ViewLink.day && said.localizedCaseInsensitiveContains("no such view")
+                ? "Your box needs an update to show this page. Update it under Box, Your box."
+                : said
         }
     }
 }

@@ -13,6 +13,20 @@ struct ComposerField: UIViewRepresentable {
     var pasted: ([UIImage]) -> Void
 
     static let lines: CGFloat = 6
+    /// How tall one line of it is: the height of the buttons beside it.
+    static let row: CGFloat = 44
+
+    /// Room above and below the words so that one line is as tall as the
+    /// buttons, whatever the text size: the last line's middle is then
+    /// the buttons' middle.
+    private static func inset(_ view: UITextView) {
+        let line = view.font?.lineHeight ?? 22
+        let room = max(4, (row - line) / 2)
+        if view.textContainerInset.top != room {
+            view.textContainerInset = UIEdgeInsets(top: room, left: 0, bottom: room, right: 0)
+            view.invalidateIntrinsicContentSize()
+        }
+    }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -22,7 +36,7 @@ struct ComposerField: UIViewRepresentable {
         view.font = .preferredFont(forTextStyle: .body)
         view.adjustsFontForContentSizeCategory = true
         view.backgroundColor = .clear
-        view.textContainerInset = UIEdgeInsets(top: 10, left: 0, bottom: 10, right: 0)
+        Self.inset(view)
         view.textContainer.lineFragmentPadding = 0
         view.isScrollEnabled = false
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -34,6 +48,7 @@ struct ComposerField: UIViewRepresentable {
     func updateUIView(_ view: PastingTextView, context: Context) {
         context.coordinator.parent = self
         view.pasted = pasted
+        Self.inset(view)
         if view.text != text {
             view.text = text
             view.invalidateIntrinsicContentSize()
