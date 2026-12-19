@@ -352,6 +352,7 @@ final class AppModel: ObservableObject {
         if let list = try? await core({ try $0.cards() }) { cards = list }
         if let list = try? await core({ try $0.views() }) { views = list }
         if let list = try? await core({ try $0.todo() }) { todo = list }
+        await CalendarKeeper.shared.run(self)
         if let list = try? await core({ try $0.goals() }) { goals = list }
         await loadApprovals()
         // A notification that started the app may have asked for a conversation.

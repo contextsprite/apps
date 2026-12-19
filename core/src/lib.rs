@@ -221,6 +221,21 @@ pub struct ContactRow {
     pub phones: Vec<String>,
 }
 
+/// Something the box read out of a mail for the calendar, for this
+/// phone to put there.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct CalendarAddRow {
+    pub key: String,
+    pub title: String,
+    /// A day as YYYY-MM-DD, or a moment on the person's clock as YYYY-MM-DDTHH:MM.
+    pub start: String,
+    /// As `start`; empty when none was given.
+    pub end: String,
+    pub place: String,
+    /// Where it comes from, for the event's notes.
+    pub note: String,
+}
+
 /// How many contacts the box holds, and since when.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ContactsState {
@@ -1368,6 +1383,31 @@ impl Sprite {
     pub fn todo_done(&self, id: String) -> Result<()> {
         let inner = self.lock();
         let _: serde_json::Value = client_of(&inner)?.post(&format!("/v1/todo/{id}/done"), &serde_json::json!({}))?;
+        Ok(())
+    }
+
+    /// What waits to be put in the calendar.
+    pub fn calendar_adds(&self) -> Result<Vec<CalendarAddRow>> {
+        let client = client_of(&self.lock())?.clone();
+        let all: Vec<sprite_proto::CalendarAdd> = client.get("/v1/calendar/adds")?;
+        Ok(all
+            .into_iter()
+            .map(|a| CalendarAddRow {
+                key: a.key,
+                title: a.title,
+                start: a.start,
+                end: a.end,
+                place: a.place,
+                note: a.note,
+            })
+            .collect())
+    }
+
+    /// This phone put one in the calendar (`event_id` is the calendar's
+    /// own id of it), or left it out (empty).
+    pub fn calendar_added(&self, key: String, event_id: String) -> Result<()> {
+        let client = client_of(&self.lock())?.clone();
+        let _: serde_json::Value = client.post("/v1/calendar/adds", &sprite_proto::CalendarAdded { key, event_id })?;
         Ok(())
     }
 

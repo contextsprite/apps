@@ -9,6 +9,7 @@ enum SettingsPage: Hashable {
     case rounds
     case decisions
     case contacts
+    case calendar
 }
 
 /// The last tab, Box: the box, what is connected to it, who may use it,
@@ -43,6 +44,7 @@ struct SettingsView: View {
                 Section {
                     NavigationLink(value: SettingsPage.rounds) { Label("On its own", systemImage: "arrow.triangle.2.circlepath") }
                     NavigationLink(value: SettingsPage.contacts) { Label("Contacts", systemImage: "person.2.fill") }
+                    NavigationLink(value: SettingsPage.calendar) { Label("Calendar", systemImage: "calendar") }
                     NavigationLink(value: SettingsPage.browser) { Label("Browser", systemImage: "globe") }
                     NavigationLink(value: SettingsPage.audit) {
                         Label("What assistants were given", systemImage: "list.bullet.rectangle")
@@ -62,6 +64,7 @@ struct SettingsView: View {
                 case .rounds: RoundsView()
                 case .decisions: DecisionsView()
                 case .contacts: ContactsView()
+                case .calendar: CalendarSettingsView()
                 }
             }
             .refreshable { await model.loadOverview() }
