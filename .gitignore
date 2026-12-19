@@ -11,3 +11,4 @@
 .DS_Store
 /.cargo/config.toml
 /ios/SpriteNotify/Info.plist
+/ios/SpriteShare/Info.plist

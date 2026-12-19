@@ -251,3 +251,54 @@ pub fn answer_run(secrets: Arc<dyn SecretStore>, run: String, word: String) -> b
     };
     answer().is_some()
 }
+
+/// Something another app handed over through the share sheet.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct SharedFile {
+    pub name: String,
+    pub data: Vec<u8>,
+}
+
+/// Say something in the main conversation from the share sheet: the files
+/// are handed to the box first, then the words go with them. Like
+/// `notice_text`, it works from the keychain alone, since the share
+/// extension cannot read the app's folder. Empty when it was said;
+/// otherwise why not, in a sentence for the person.
+#[uniffi::export]
+pub fn share_to_chat(secrets: Arc<dyn SecretStore>, text: String, files: Vec<SharedFile>) -> String {
+    let send = || -> Result<()> {
+        let paired: Paired = secrets
+            .get(crate::SECRET_BOX.into())
+            .and_then(|s| serde_json::from_slice(&s).ok())
+            .ok_or(SpriteError::NotPaired)?;
+        let key = secrets
+            .get(SECRET_DEVICE.into())
+            .and_then(|s| DeviceKey::from_secret(&s).ok())
+            .ok_or(SpriteError::NotPaired)?;
+        let client = Client::pinned(&paired.addr, &paired.cert_pem, paired.device_id.clone(), key)?;
+        let mut ids = Vec::new();
+        for file in &files {
+            let up = sprite_proto::FileUp {
+                name: file.name.clone(),
+                data: b64(&file.data),
+                heard: String::new(),
+            };
+            let kept: sprite_proto::ChatFile = client.post_slow("/v1/files", &up, 180)?;
+            ids.push(kept.id);
+        }
+        let say = sprite_proto::ChatSay {
+            text: text.clone(),
+            thread: String::new(),
+            files: ids,
+        };
+        let _: sprite_proto::Chat = client.post("/v1/chat", &say)?;
+        Ok(())
+    };
+    match send() {
+        Ok(()) => String::new(),
+        Err(SpriteError::Offline { .. }) => "Your box can't be reached right now.".into(),
+        Err(SpriteError::Locked) => "Your box is locked. Open Sprite to unlock it, then share again.".into(),
+        Err(SpriteError::NotPaired) => "Open Sprite and set up your box first.".into(),
+        Err(e) => e.to_string(),
+    }
+}
