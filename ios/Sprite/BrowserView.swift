@@ -14,29 +14,30 @@ struct BrowserView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                if browser.session.isEmpty || browser.paused {
-                    HStack {
-                        TextField("Website", text: $entered).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
-                            .onSubmit { browser.browse(entered) }
-                        Button("Go") { browser.browse(entered) }
-                    }.padding(12)
-                } else {
-                    Text(browser.address).font(.footnote).lineLimit(1).padding(10)
-                }
                 if let asking = browser.asking {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(asking).font(.headline).frame(maxWidth: .infinity, alignment: .leading)
-                        HStack(spacing: 10) {
-                            Button("Done") { browser.answer(true) }.buttonStyle(PrimaryButtonStyle())
-                            Button("I can't") { browser.answer(false) }.buttonStyle(SecondaryButtonStyle())
-                        }
-                    }.padding(.horizontal, 12).padding(.bottom, 10)
-                } else if !browser.why.isEmpty { Text(browser.why).font(.subheadline).padding(.horizontal).padding(.bottom, 8) }
+                    // Kept to one small strip: the page and the keyboard need the room.
+                    HStack(spacing: 8) {
+                        Text(asking).font(.footnote).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
+                        Button("I can't") { browser.answer(false) }.font(.footnote).buttonStyle(.borderless)
+                        Button("Done") { browser.answer(true) }.font(.footnote.weight(.semibold)).buttonStyle(.borderedProminent).controlSize(.small)
+                    }.padding(.horizontal, 12).padding(.vertical, 6)
+                } else {
+                    if browser.session.isEmpty || browser.paused {
+                        HStack {
+                            TextField("Website", text: $entered).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
+                                .onSubmit { browser.browse(entered) }
+                            Button("Go") { browser.browse(entered) }
+                        }.padding(12)
+                    } else {
+                        Text(browser.address).font(.footnote).lineLimit(1).padding(10)
+                    }
+                    if !browser.why.isEmpty { Text(browser.why).font(.subheadline).padding(.horizontal).padding(.bottom, 8) }
+                }
                 if let web = browser.web { BrowserSurface(web: web).allowsHitTesting(browser.paused || browser.session.isEmpty || browser.asking != nil) }
-                if !browser.problem.isEmpty { Text(browser.problem).font(.footnote).padding(10).accessibilityIdentifier("browserProblem") }
+                if !browser.problem.isEmpty { Text(browser.problem).font(.footnote).lineLimit(2).padding(.horizontal, 10).padding(.vertical, 4).accessibilityIdentifier("browserProblem") }
                 if let host = browser.blockedHost {
                     Button("Let Sprite use \(host)?") { allowing = true }
-                        .buttonStyle(SecondaryButtonStyle())
+                        .font(.footnote).buttonStyle(.bordered).controlSize(.small).padding(.vertical, 4)
                         .confirmationDialog("Let Sprite use \(host)?", isPresented: $allowing, titleVisibility: .visible) {
                             Button("Allow website") { Task { await browser.allowBlocked() } }
                         }
