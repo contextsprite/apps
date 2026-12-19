@@ -42,6 +42,8 @@ struct BrowserResult: Codable {
     var truncated = false
     var dialogs: [String] = []
     var shot: String? = nil
+    /// The files this step downloaded, by the ids the box gave them; left out when none.
+    var files: [String]? = nil
 }
 struct BrowserQuestion: Identifiable {
     let id = UUID()
@@ -52,7 +54,7 @@ struct BrowserQuestion: Identifiable {
 /// The phone executes only while visible. The journal is written before an
 /// action so a crash cannot turn a repeated delivery into another click.
 @MainActor
-final class BrowserController: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
+final class BrowserController: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
     @Published var showing = false
     @Published var session = ""
     @Published var paused = false
@@ -61,6 +63,8 @@ final class BrowserController: NSObject, ObservableObject, WKNavigationDelegate,
     @Published var problem = ""
     @Published var blockedHost: String?
     @Published var question: BrowserQuestion?
+    /// What Sprite asks the person to do in the page themselves, while it waits.
+    @Published var asking: String?
     @Published var sites: [String] = []
     private(set) var web: WKWebView!
     private let sprite: Sprite
@@ -79,6 +83,12 @@ final class BrowserController: NSObject, ObservableObject, WKNavigationDelegate,
     private var boundary: BrowserEnvelope?
     private var lifecycle: (String, String)?
     private var lifecycleTask: Task<Void, Never>?
+    /// Files handed to the box since the last step that reported any.
+    private var saved: [String] = []
+    private var downloading = 0
+    private var targets: [ObjectIdentifier: URL] = [:]
+    private static let mostFiles = 10
+    private static let mostBytes = 8 * 1024 * 1024
 
     init(sprite: Sprite) { self.sprite = sprite; super.init() }
 
@@ -254,11 +264,18 @@ final class BrowserController: NSObject, ObservableObject, WKNavigationDelegate,
             case "wait":
                 guard let seconds = a.seconds, seconds <= 10 else { throw failure("wait is at most 10 seconds") }
                 try await Task.sleep(for: .seconds(seconds))
+            case "ask":
+                guard let text = a.text, !text.isEmpty else { throw failure("nothing was asked") }
+                guard await request(text, until: d.expires_at) else { throw failure("the person did not do this") }
+                // The page is theirs while they work in it; what was read before no longer holds.
+                _ = try? await js("spriteBrowser.invalidate()")
+                try await settle(d, token)
             case "close":
                 web.stopLoading(); showing = false; session = ""
             default: throw failure("unsupported browser action")
             }
             try check(d, token)
+            if a.op != "close" { try await downloads(d, token) }
             if !navigationError.isEmpty { throw failure(navigationError) }
             r.execution = "executed"
             if a.op != "close" {
@@ -273,6 +290,7 @@ final class BrowserController: NSObject, ObservableObject, WKNavigationDelegate,
                 address = r.url
             }
             r.ok = true
+            if !saved.isEmpty { r.files = saved; saved = [] }
         } catch {
             r.code = paused && session.isEmpty ? "closed" : paused ? "taken_over" : token != generation ? "backgrounded" : "refused"
             // JavaScript exceptions may quote page text. Keep those out of logs.
@@ -309,7 +327,81 @@ final class BrowserController: NSObject, ObservableObject, WKNavigationDelegate,
         }
     }
     private var confirmationID: UUID?
-    func answer(_ yes: Bool) { let pending = confirmation; confirmation = nil; confirmationID = nil; question = nil; pending?.resume(returning: yes) }
+    func answer(_ yes: Bool) { let pending = confirmation; confirmation = nil; confirmationID = nil; question = nil; asking = nil; pending?.resume(returning: yes) }
+    /// Show the person what to do in the page and wait until they say it is done.
+    private func request(_ text: String, until: UInt64) async -> Bool {
+        let id = UUID()
+        asking = text
+        confirmationID = id
+        let left = max(5, Double(until) - Date().timeIntervalSince1970 - 5)
+        return await withCheckedContinuation { pending in
+            confirmation = pending
+            Task { try? await Task.sleep(for: .seconds(left)); if self.confirmationID == id { self.answer(false) } }
+        }
+    }
+
+    // Downloads: a file goes to the box, and the step that caused it names it.
+    private var canSave: Bool { !session.isEmpty && downloading + saved.count < Self.mostFiles }
+    private func downloads(_ d: BrowserEnvelope, _ token: Int) async throws {
+        // A download starts a moment after the tap that asks for it.
+        try await Task.sleep(for: .milliseconds(400))
+        while downloading > 0 {
+            try check(d, token)
+            try await Task.sleep(for: .milliseconds(100))
+        }
+    }
+    private func keep(name: String, data: Data) async {
+        guard !data.isEmpty, data.count <= Self.mostBytes else { navigationError = "the file is larger than 8 MB"; return }
+        do {
+            let kept = try await call { try $0.attach(name: name, data: data, heard: "") }
+            saved.append(kept.id)
+        } catch { navigationError = "the file did not reach the box" }
+    }
+    private func begin(_ download: WKDownload) { downloading += 1; download.delegate = self }
+    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) { begin(download) }
+    func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) { begin(download) }
+    func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String, completionHandler: @escaping (URL?) -> Void) {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("SpriteDownload-" + UUID().uuidString, isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let name = (suggestedFilename as NSString).lastPathComponent
+        let file = folder.appendingPathComponent(name.isEmpty ? "Download" : name)
+        targets[ObjectIdentifier(download)] = file
+        completionHandler(file)
+    }
+    func downloadDidFinish(_ download: WKDownload) {
+        guard let file = targets.removeValue(forKey: ObjectIdentifier(download)) else { downloading -= 1; return }
+        Task {
+            if let data = try? Data(contentsOf: file) { await keep(name: file.lastPathComponent, data: data) }
+            else { navigationError = "the download did not finish" }
+            try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
+            downloading -= 1
+        }
+    }
+    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        if let file = targets.removeValue(forKey: ObjectIdentifier(download)) { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        downloading -= 1
+        navigationError = "the download did not finish"
+    }
+    /// A file the page made itself and opened in a new window: read inside the page.
+    private func fetchMade(_ url: URL) {
+        guard canSave else { navigationError = "downloads are not supported"; return }
+        downloading += 1
+        Task {
+            defer { downloading -= 1 }
+            do {
+                let got = try await js("""
+                    const r = await fetch(url); const b = await r.blob();
+                    if (b.size > 8388608) throw Error('too large');
+                    const s = await new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result); f.onerror = () => no(Error('unreadable')); f.readAsDataURL(b); });
+                    return {type: b.type, data: s.slice(s.indexOf(',') + 1)};
+                    """, ["url": url.absoluteString]) as? [String: Any]
+                guard let text = got?["data"] as? String, let data = Data(base64Encoded: text) else { throw failure("the file could not be read") }
+                let kind = (got?["type"] as? String ?? "").lowercased()
+                let ending = kind.contains("pdf") ? ".pdf" : kind.contains("csv") ? ".csv" : kind.hasPrefix("text/") ? ".txt" : kind.contains("jpeg") ? ".jpg" : kind.contains("png") ? ".png" : ""
+                await keep(name: "Download" + ending, data: data)
+            } catch { navigationError = "the download did not finish" }
+        }
+    }
 
     private func scheduleLifecycle(_ state: String) {
         guard !session.isEmpty else { return }
@@ -379,7 +471,15 @@ final class BrowserController: NSObject, ObservableObject, WKNavigationDelegate,
         guard sites.contains(host) else { blockedHost = host; throw failure("Sprite cannot use \(host) yet") }
     }
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        if action.shouldPerformDownload { navigationError = "downloads are not supported"; decisionHandler(.cancel); return }
+        if action.shouldPerformDownload {
+            if canSave { decisionHandler(.download) } else { navigationError = "downloads are not supported"; decisionHandler(.cancel) }
+            return
+        }
+        // A file the page made itself: let it come as far as its answer, where it becomes a download.
+        if action.request.url?.scheme?.lowercased() == "blob", action.targetFrame?.isMainFrame == true {
+            if canSave { decisionHandler(.allow) } else { navigationError = "downloads are not supported"; decisionHandler(.cancel) }
+            return
+        }
         if action.targetFrame?.isMainFrame == true || action.targetFrame == nil {
             do { try permit(action.request.url) }
             catch { navigationError = error.localizedDescription; problem = navigationError; decisionHandler(.cancel); return }
@@ -387,8 +487,13 @@ final class BrowserController: NSObject, ObservableObject, WKNavigationDelegate,
         decisionHandler(.allow)
     }
     func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
-        if !response.canShowMIMEType || (response.response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Disposition")?.lowercased().contains("attachment") == true {
-            navigationError = "downloads are not supported"; decisionHandler(.cancel); return
+        let attachment = (response.response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Disposition")?.lowercased().contains("attachment") == true
+        let made = response.response.url?.scheme?.lowercased() == "blob" && response.isForMainFrame
+        // While Sprite works, a PDF is a file to keep, not a page to show.
+        let document = response.isForMainFrame && response.response.mimeType?.lowercased() == "application/pdf" && !session.isEmpty
+        if !response.canShowMIMEType || attachment || made || document {
+            if canSave { decisionHandler(.download) } else { navigationError = "downloads are not supported"; decisionHandler(.cancel) }
+            return
         }
         if response.isForMainFrame {
             do { try permit(response.response.url) }
@@ -402,6 +507,7 @@ final class BrowserController: NSObject, ObservableObject, WKNavigationDelegate,
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { if navigationError.isEmpty { navigationError = "the page could not load" } }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { takeOver(); problem = "The browser stopped. Reload the page." }
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        if let url = navigationAction.request.url, url.scheme?.lowercased() == "blob" { fetchMade(url); return nil }
         do { try permit(navigationAction.request.url); webView.load(navigationAction.request) }
         catch { navigationError = error.localizedDescription }
         return nil
