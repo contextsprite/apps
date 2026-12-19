@@ -11,22 +11,17 @@ struct MainView: View {
 
     var body: some View {
         TabView(selection: $model.tab) {
+            // Three places: the conversation, the day, and the box itself.
+            // Notes and Workflows are pages under Today.
             ChatView()
-                .tabItem { Label("Sprite", systemImage: "bubble.left.and.bubble.right.fill") }
+                .tabItem { Label("Sprite", systemImage: "bubble.left.fill") }
                 .tag(4)
             DashboardView().id(dashboardID)
-                .tabItem { Label("Dashboard", systemImage: "square.grid.2x2.fill") }
+                .tabItem { Label("Today", systemImage: "sun.max.fill") }
                 .badge(model.attentionItems.count)
                 .tag(0)
-            NotesListView()
-                .tabItem { Label("Notes", systemImage: "note.text") }
-                .tag(2)
-            WorkflowsView()
-                .tabItem { Label("Workflows", systemImage: "arrow.triangle.branch") }
-                .badge(model.waitingWorkflows)
-                .tag(3)
             SettingsView()
-                .tabItem { Label("Settings", systemImage: "gearshape.fill") }
+                .tabItem { Label("Box", systemImage: "lock.fill") }
                 .badge(model.sources.filter { $0.state == "trouble" }.count)
                 .tag(1)
         }
@@ -43,6 +38,10 @@ struct MainView: View {
                 }
             }
         }
+        // What went wrong, wherever in the app it did.
+        .alert("Sprite", isPresented: .constant(model.message != nil), presenting: model.message) { _ in
+            Button("OK") { model.message = nil }
+        } message: { Text($0) }
         .sheet(isPresented: $model.showAssistants) { AssistantsView().environmentObject(model) }
         .sheet(isPresented: $model.showBox) { BoxView().environmentObject(model) }
         .sheet(isPresented: $model.showApprovals) { ApprovalsView().environmentObject(model) }
@@ -176,7 +175,7 @@ private struct AttentionBanner: View {
                 .padding(.vertical, 10)
                 .contentShape(Rectangle())
             }
-            .accessibilityHint("Open the dashboard")
+            .accessibilityHint("Open Today")
             Button(action: dismiss) {
                 Image(systemName: "xmark")
                     .frame(width: 48, height: 48)

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The Workflows tab. A workflow waits for something a source brings in,
+/// The Workflows page, under Today. A workflow waits for something a source brings in,
 /// such as arriving somewhere or a new email, and then does its steps on
 /// the box. An assistant writes it; here the person reads it in words,
 /// says yes, switches it off and on, and sees what its runs did.
@@ -11,74 +11,75 @@ struct WorkflowsView: View {
     private var mine: [WorkflowRow] { model.workflows.filter { !$0.waiting } }
 
     var body: some View {
-        NavigationStack {
-            List {
-                if model.locked || model.offline {
-                    Section {
-                        Label(model.offline ? "Your box can't be reached, so this may be out of date." : "Your box is locked. Workflows rest until it is unlocked.", systemImage: model.offline ? "wifi.slash" : "lock.fill")
-                            .font(.footnote)
-                    }
-                }
-                if !waiting.isEmpty {
-                    Section {
-                        ForEach(waiting, id: \.id) { workflow in
-                            NavigationLink(value: workflow.id) {
-                                HStack(spacing: 12) {
-                                    SymbolTile(symbol: "sparkles", tint: .spriteAmber, size: 40)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(workflow.name).font(.headline)
-                                        Text(workflow.replaces.isEmpty ? "Written by \(workflow.writtenBy)" : "A change by \(workflow.writtenBy)")
-                                            .font(.footnote).foregroundStyle(.secondary)
-                                    }
-                                }
-                            }
-                        }
-                    } header: {
-                        Text("Waiting for your yes")
-                    } footer: {
-                        Text("An assistant wrote these. They do nothing until you read them and switch them on.")
-                    }
-                }
-                if !mine.isEmpty {
-                    Section(waiting.isEmpty ? "" : "Yours") {
-                        ForEach(mine, id: \.id) { workflow in
-                            NavigationLink(value: workflow.id) {
-                                HStack(spacing: 12) {
-                                    SymbolTile(symbol: "arrow.triangle.branch", tint: workflow.enabled ? .spriteAmber : .spriteSky, size: 40)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(workflow.name).font(.headline)
-                                        Text(workflow.status).font(.footnote).foregroundStyle(.secondary)
-                                    }
-                                    Spacer()
-                                    Toggle("On", isOn: Binding(
-                                        get: { workflow.enabled },
-                                        set: { on in Task { await model.setWorkflow(workflow.id, on: on) } }
-                                    )).labelsHidden()
-                                }
-                            }
-                        }
-                    }
-                }
+        List {
+            if model.locked || model.offline {
                 Section {
-                    ForEach(asks, id: \.self) { ask in
-                        Label(ask, systemImage: "quote.opening").font(.callout)
-                    }
-                    if model.assistants.isEmpty {
-                        Button { model.showAssistants = true } label: { Label("Connect an assistant", systemImage: "plus") }.actionRow()
-                    }
-                } header: {
-                    Text("New workflow")
-                } footer: {
-                    Text(model.assistants.isEmpty
-                        ? "Workflows are written by an assistant you connect to your box, in a conversation with you. Connect one first."
-                        : "Ask \(assistantNames) in your own words. It writes the workflow from what your sources bring in, and it shows up here for you to read and switch on. It can only build on sources you share with it. Once on, a workflow runs on your box whether or not this app or the assistant is open.")
+                    Label(model.offline ? "Your box can't be reached, so this may be out of date." : "Your box is locked. Workflows rest until it is unlocked.", systemImage: model.offline ? "wifi.slash" : "lock.fill")
+                        .font(.footnote)
                 }
             }
-            .navigationTitle("Workflows")
-            .navigationDestination(for: String.self) { WorkflowView(id: $0) }
-            .refreshable { await model.loadOverview() }
-            .task { await model.loadOverview() }
+            if !waiting.isEmpty {
+                Section {
+                    ForEach(waiting, id: \.id) { workflow in
+                        NavigationLink {
+                            WorkflowView(id: workflow.id)
+                        } label: {
+                            HStack(spacing: 12) {
+                                SymbolTile(symbol: "sparkles", tint: .spriteAmber, size: 40)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(workflow.name).font(.headline)
+                                    Text(workflow.replaces.isEmpty ? "Written by \(workflow.writtenBy)" : "A change by \(workflow.writtenBy)")
+                                        .font(.footnote).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                } header: {
+                    Text("Waiting for your yes")
+                } footer: {
+                    Text("An assistant wrote these. They do nothing until you read them and switch them on.")
+                }
+            }
+            if !mine.isEmpty {
+                Section(waiting.isEmpty ? "" : "Yours") {
+                    ForEach(mine, id: \.id) { workflow in
+                        NavigationLink {
+                            WorkflowView(id: workflow.id)
+                        } label: {
+                            HStack(spacing: 12) {
+                                SymbolTile(symbol: "arrow.triangle.branch", tint: workflow.enabled ? .spriteAmber : .spriteSky, size: 40)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(workflow.name).font(.headline)
+                                    Text(workflow.status).font(.footnote).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Toggle("On", isOn: Binding(
+                                    get: { workflow.enabled },
+                                    set: { on in Task { await model.setWorkflow(workflow.id, on: on) } }
+                                )).labelsHidden()
+                            }
+                        }
+                    }
+                }
+            }
+            Section {
+                ForEach(asks, id: \.self) { ask in
+                    Label(ask, systemImage: "quote.opening").font(.callout)
+                }
+                if model.assistants.isEmpty {
+                    Button { model.showAssistants = true } label: { Label("Connect an assistant", systemImage: "plus") }.actionRow()
+                }
+            } header: {
+                Text("New workflow")
+            } footer: {
+                Text(model.assistants.isEmpty
+                    ? "Workflows are written by an assistant you connect to your box, in a conversation with you. Connect one first."
+                    : "Ask \(assistantNames) in your own words. It writes the workflow from what your sources bring in, and it shows up here for you to read and switch on. It can only build on sources you share with it. Once on, a workflow runs on your box whether or not this app or the assistant is open.")
+            }
         }
+        .navigationTitle("Workflows")
+        .refreshable { await model.loadOverview() }
+        .task { await model.loadOverview() }
     }
 
     private var assistantNames: String {

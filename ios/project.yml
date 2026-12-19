@@ -55,7 +55,9 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         LSApplicationCategoryType: public.app-category.productivity
-        NSCameraUsageDescription: Sprite uses the camera to scan the code your Sprite box shows when you set it up.
+        NSCameraUsageDescription: Sprite uses the camera to scan the code your Sprite box shows when you set it up, and to take a photo you send to your box in a conversation.
+        NSMicrophoneUsageDescription: Sprite uses the microphone to record a voice note you send to your own Sprite box in a conversation.
+        NSSpeechRecognitionUsageDescription: Sprite writes down what you say in a voice note on this device, so your box can read it. The sound is not sent anywhere to be recognised.
         NSLocalNetworkUsageDescription: Sprite talks to your Sprite box on your home network.
         NSContactsUsageDescription: With Contacts on, Sprite gives your contacts to your own Sprite box, and nowhere else, so it can tell people you know from strangers.
         NSLocationWhenInUseUsageDescription: With the Location plugin on, Sprite sends where this phone is to your own Sprite box, and nowhere else.

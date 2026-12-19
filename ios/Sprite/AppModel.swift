@@ -20,7 +20,7 @@ final class AppModel: ObservableObject {
     /// Set by that link too: go straight to the screen where requests appear.
     @Published var approving = false
     @Published var showBox = false
-    /// The tab showing: 0 Dashboard, 1 Settings, 2 Notes, 3 Workflows, 4 the conversation.
+    /// The tab showing: 0 Today, 1 the box and its settings, 4 the conversation.
     @Published var tab = 4
     /// The pages open under Settings, so other screens can lead into one.
     @Published var settingsPath = NavigationPath()
