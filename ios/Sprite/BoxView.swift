@@ -9,11 +9,6 @@ struct BoxView: View {
 
     @State private var status: BoxStatus?
     @State private var update: UpdateInfo?
-    @State private var checking = false
-    /// Set when a look for an update found none: the box runs the newest.
-    @State private var newest = false
-    /// The version being installed, while the box swaps to it.
-    @State private var installing: String?
     @State private var problem: String?
     @State private var confirmLock = false
     @State private var confirmForget = false
@@ -63,36 +58,14 @@ struct BoxView: View {
 
                 Section {
                     LabeledContent("Version", value: update?.running ?? status?.version ?? "…")
-                    if let installing {
-                        HStack(spacing: 10) { ProgressView(); Text("Updating to \(installing). Nobody gets locked out.") }
-                    } else if let update, update.canUpdate, status?.role == "admin" {
-                        if let available = update.available {
-                            Button("Update to \(available) now") { install(available) }.fontWeight(.semibold).actionRow()
-                        } else {
-                            Button(checking ? "Looking…" : "Look for an update") { check() }.actionRow().disabled(checking)
-                        }
+                    NavigationLink {
+                        UpdatesList()
+                    } label: {
+                        LabeledContent("Updates", value: model.updateCount == 0 ? "Up to date" : "\(model.updateCount) ready")
                     }
-                    if newest, installing == nil, update?.available == nil {
-                        Label {
-                            Text("Your box runs the newest version")
-                        } icon: {
-                            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                        }
-                        .font(.subheadline)
-                    }
-                    if let update, !update.lastResult.isEmpty, installing == nil {
-                        Label(lastLine(update), systemImage: update.lastResult == "installed" ? "checkmark.circle" : "arrow.uturn.backward.circle")
-                            .font(.footnote).foregroundStyle(.secondary)
-                    }
-                } header: {
-                    Text("Updates")
                 } footer: {
                     if let update, !update.canUpdate {
                         Text("This box doesn't update itself. Whoever runs it updates its container image.")
-                    } else if status?.role != nil && status?.role != "admin" {
-                        Text("The person who set this box up can update it.")
-                    } else {
-                        Text("An update swaps the box's software while it keeps running. If the new version doesn't come up, the box puts the old one back.")
                     }
                 }
 
@@ -141,60 +114,16 @@ struct BoxView: View {
         }
     }
 
-    private func lastLine(_ update: UpdateInfo) -> String {
-        switch update.lastResult {
-        case "installed": return "Updated to \(update.lastVersion)."
-        case "rolled_back": return "The update to \(update.lastVersion) didn't come up. The version before it was put back and nothing was lost."
-        default: return update.lastReason.isEmpty ? "The last update was refused." : update.lastReason
-        }
-    }
-
     private func load() async {
         lastWake = LastWake.load()
         do {
             status = try await model.core { try $0.status() }
             update = try await model.core { try $0.updateState() }
+            model.boxUpdate = update
             problem = nil
         } catch SpriteError.Offline {
             problem = nil
         } catch { problem = model.text(error) }
-    }
-
-    private func check() {
-        checking = true
-        Task {
-            do {
-                update = try await model.core { try $0.updateCheck() }
-                newest = update?.available == nil
-                problem = nil
-            } catch { problem = model.text(error) }
-            checking = false
-        }
-    }
-
-    /// Start the update, then ask the box how it went until it says. The box
-    /// stops answering for a few seconds while it swaps versions.
-    private func install(_ version: String) {
-        installing = version
-        problem = nil
-        Task {
-            do {
-                _ = try await model.core { try $0.updateInstall() }
-            } catch {
-                problem = model.text(error)
-                installing = nil
-                return
-            }
-            for _ in 0..<90 {
-                try? await Task.sleep(for: .seconds(1))
-                if let state = try? await model.core({ try $0.updateState() }), state.lastVersion == version {
-                    update = state
-                    break
-                }
-            }
-            installing = nil
-            await load()
-        }
     }
 
     private func lockNow() {

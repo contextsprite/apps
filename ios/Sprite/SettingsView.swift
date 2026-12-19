@@ -25,6 +25,9 @@ struct SettingsView: View {
                     Button { model.showBox = true } label: {
                         SummaryLine(title: "Your box", symbol: "lock.open.fill", value: boxLine, trouble: false)
                     }.actionRow(neutral: true)
+                    Button { model.showUpdates = true } label: {
+                        SummaryLine(title: "Updates", symbol: "arrow.down.circle.fill", value: updatesLine, trouble: false)
+                    }.actionRow(neutral: true)
                 }
                 Section {
                     NavigationLink(value: SettingsPage.sources) {
@@ -84,6 +87,8 @@ struct SettingsView: View {
     }
 
     private var boxLine: String { model.offline ? "Out of reach" : model.locked ? "Locked" : "Open" }
+
+    private var updatesLine: String { model.updateCount == 0 ? "Up to date" : "\(model.updateCount) ready" }
 
     private var sourcesLine: String {
         let names = model.plugins.filter { plugin in model.sources.contains { $0.connector == plugin.id } }.map(\.name)

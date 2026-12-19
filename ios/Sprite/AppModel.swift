@@ -20,6 +20,9 @@ final class AppModel: ObservableObject {
     /// Set by that link too: go straight to the screen where requests appear.
     @Published var approving = false
     @Published var showBox = false
+    @Published var showUpdates = false
+    /// What the box says about a newer version of itself.
+    @Published var boxUpdate: UpdateInfo?
     /// The tab showing: 0 Today, 1 the box and its settings, 4 the conversation.
     @Published var tab = 4
     /// The pages open under Settings, so other screens can lead into one.
@@ -274,6 +277,16 @@ final class AppModel: ObservableObject {
         if let asks = try? await core({ try $0.approvals() }) { approvals = asks }
     }
 
+    /// The installed plugins the box's index has a newer version of.
+    var pluginUpdates: [PluginOfferRow] {
+        offers.filter { !$0.installed.isEmpty && !$0.available.isEmpty && $0.available != $0.installed }
+    }
+
+    /// How many things have a newer version: the box itself and its plugins.
+    var updateCount: Int {
+        pluginUpdates.count + (boxUpdate?.canUpdate == true && boxUpdate?.available != nil ? 1 : 0)
+    }
+
     /// Have the box install a plugin from its index, or update it.
     func install(_ plugin: String) async {
         installing.insert(plugin)
@@ -329,6 +342,7 @@ final class AppModel: ObservableObject {
     func loadOverview() async {
         if let list = try? await core({ try $0.connectors() }) { plugins = list }
         if let found = try? await core({ try $0.pluginOffers() }) { offers = found.plugins; offersProblem = found.problem }
+        if let state = try? await core({ try $0.updateState() }) { boxUpdate = state }
         if let list = try? await core({ try $0.sources() }) { sources = list }
         if let found = try? await core({ try $0.model() }) { modelInfo = found }
         if let list = try? await core({ try $0.assistants() }) { assistants = list.filter { !$0.revoked } }

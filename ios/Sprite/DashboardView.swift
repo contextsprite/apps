@@ -338,7 +338,7 @@ struct DashboardView: View {
                                 AnswerButtons(run: notice.run, choices: notice.choices) { await model.refresh() }
                             }
                             if notice.aboutUpdate {
-                                Button("Open your box") { model.showBox = true }.buttonStyle(.borderedProminent)
+                                Button("See updates") { model.showUpdates = true }.buttonStyle(.borderedProminent)
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -357,9 +357,9 @@ struct DashboardView: View {
                 }
                 // Only the latest thing a run said can still be answered.
                 if answerable(notice) { AnswerButtons(run: notice.run, choices: notice.choices) { await model.refresh() } }
-                // The update itself is started from "Your box".
+                // The update itself is started from the list of updates.
                 if notice.aboutUpdate {
-                    Button("Open your box") { model.showBox = true }.buttonStyle(.bordered).controlSize(.small)
+                    Button("See updates") { model.showUpdates = true }.buttonStyle(.bordered).controlSize(.small)
                 }
             }
             .swipeActions { Button("Done") { done(notice) }.tint(.spriteAmber) }

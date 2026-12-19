@@ -53,7 +53,7 @@ struct ViewSheet: View {
             // A box from before the day page does not know it.
             let said = model.text(error)
             problem = id == ViewLink.day && said.localizedCaseInsensitiveContains("no such view")
-                ? "Your box needs an update to show this page. Update it under Box, Your box."
+                ? "Your box needs an update to show this page. Update it under Box, Updates."
                 : said
         }
     }

@@ -44,6 +44,7 @@ struct MainView: View {
         } message: { Text($0) }
         .sheet(isPresented: $model.showAssistants) { AssistantsView().environmentObject(model) }
         .sheet(isPresented: $model.showBox) { BoxView().environmentObject(model) }
+        .sheet(isPresented: $model.showUpdates) { UpdatesView().environmentObject(model) }
         .sheet(isPresented: $model.showApprovals) { ApprovalsView().environmentObject(model) }
         .modifier(BrowserPresentation(browser: model.browser))
         .sheet(item: $model.shownView) { ViewSheet(link: $0) }
