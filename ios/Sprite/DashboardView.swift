@@ -567,6 +567,18 @@ struct CardPartView: View {
                 .font(.caption.weight(.semibold))
                 .tracking(0.8)
                 .foregroundStyle(Color.spriteAmber)
+            CardLinesView(part: part)
+        }
+        .padding(.top, 6)
+    }
+}
+
+/// The lines of a card's part: the time or day in front, a figure at the end.
+struct CardLinesView: View {
+    let part: CardPart
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
             if part.lines.isEmpty {
                 Text(part.empty).font(.subheadline).foregroundStyle(.secondary)
             }
@@ -589,7 +601,6 @@ struct CardPartView: View {
                 }
             }
         }
-        .padding(.top, 6)
     }
 }
 

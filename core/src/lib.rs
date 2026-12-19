@@ -137,6 +137,18 @@ pub struct ChatRow {
     pub waits: Vec<ChatWaitRow>,
     /// The files handed over with it.
     pub files: Vec<ChatFileRow>,
+    /// What the box laid out under its answer.
+    pub cards: Vec<ChatCardRow>,
+}
+
+/// A few things laid out under an answer: a title, a main line, and
+/// parts of lines as a dashboard card has them.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ChatCardRow {
+    pub title: String,
+    pub headline: String,
+    pub text: String,
+    pub parts: Vec<workflows::CardPart>,
 }
 
 /// A file handed to the box in a conversation.
@@ -373,6 +385,16 @@ fn chat_row(m: sprite_proto::ChatMessage) -> ChatRow {
         text: m.text,
         waits: m.waits.into_iter().map(|w| ChatWaitRow { kind: w.kind, id: w.id }).collect(),
         files: m.files.into_iter().map(file_row).collect(),
+        cards: m
+            .cards
+            .into_iter()
+            .map(|c| ChatCardRow {
+                title: c.title,
+                headline: c.headline,
+                text: c.text,
+                parts: c.sections.into_iter().map(workflows::card_part).collect(),
+            })
+            .collect(),
     }
 }
 

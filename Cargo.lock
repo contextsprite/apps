@@ -3605,8 +3605,8 @@ dependencies = [
 
 [[package]]
 name = "sprite-flow"
-version = "0.2.1"
-source = "git+https://github.com/contextsprite/hub#598064027eed597313b16cab4efb2009479d14c3"
+version = "0.2.3"
+source = "git+https://github.com/contextsprite/hub#ef291b4b6fb6c83af6ca4da510d8bd688b108854"
 dependencies = [
  "chrono",
  "indexmap",
@@ -3617,8 +3617,8 @@ dependencies = [
 
 [[package]]
 name = "sprite-notes"
-version = "0.2.1"
-source = "git+https://github.com/contextsprite/hub#598064027eed597313b16cab4efb2009479d14c3"
+version = "0.2.3"
+source = "git+https://github.com/contextsprite/hub#ef291b4b6fb6c83af6ca4da510d8bd688b108854"
 dependencies = [
  "loro",
  "serde",
@@ -3636,8 +3636,8 @@ dependencies = [
 
 [[package]]
 name = "sprite-proto"
-version = "0.2.1"
-source = "git+https://github.com/contextsprite/hub#598064027eed597313b16cab4efb2009479d14c3"
+version = "0.2.3"
+source = "git+https://github.com/contextsprite/hub#ef291b4b6fb6c83af6ca4da510d8bd688b108854"
 dependencies = [
  "base64 0.22.1",
  "chacha20poly1305",
@@ -3654,8 +3654,8 @@ dependencies = [
 
 [[package]]
 name = "sprite-testkit"
-version = "0.2.1"
-source = "git+https://github.com/contextsprite/hub#598064027eed597313b16cab4efb2009479d14c3"
+version = "0.2.3"
+source = "git+https://github.com/contextsprite/hub#ef291b4b6fb6c83af6ca4da510d8bd688b108854"
 dependencies = [
  "libc",
  "reqwest",
@@ -3671,8 +3671,8 @@ dependencies = [
 
 [[package]]
 name = "sprite-wasm"
-version = "0.2.1"
-source = "git+https://github.com/contextsprite/hub#598064027eed597313b16cab4efb2009479d14c3"
+version = "0.2.3"
+source = "git+https://github.com/contextsprite/hub#ef291b4b6fb6c83af6ca4da510d8bd688b108854"
 dependencies = [
  "anyhow",
  "bytes",
@@ -3686,8 +3686,8 @@ dependencies = [
 
 [[package]]
 name = "sprited"
-version = "0.2.1"
-source = "git+https://github.com/contextsprite/hub#598064027eed597313b16cab4efb2009479d14c3"
+version = "0.2.3"
+source = "git+https://github.com/contextsprite/hub#ef291b4b6fb6c83af6ca4da510d8bd688b108854"
 dependencies = [
  "anyhow",
  "axum",

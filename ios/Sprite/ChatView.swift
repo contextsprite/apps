@@ -213,7 +213,7 @@ struct Conversation: View {
                         ChatBubble(message: message).id(message.seq)
                     }
                     if let sending {
-                        ChatBubble(message: ChatRow(seq: 0, at: 0, mine: true, text: sending, thinking: false, failed: false, doing: "", waits: [], files: attached))
+                        ChatBubble(message: ChatRow(seq: 0, at: 0, mine: true, text: sending, thinking: false, failed: false, doing: "", waits: [], files: attached, cards: []))
                             .opacity(0.6)
                     }
                     Color.clear.frame(height: 1).id("end")
@@ -656,6 +656,9 @@ struct ChatBubble: View {
                     }
                 }
             }
+            ForEach(Array(message.cards.enumerated()), id: \.offset) { _, card in
+                ChatCardView(card: card)
+            }
             ForEach(message.waits, id: \.id) { wait in
                 if wait.kind == "workflow" {
                     if let workflow = model.workflows.first(where: { $0.id == wait.id }) {
@@ -693,6 +696,39 @@ struct ChatBubble: View {
             return rich
         }
         return AttributedString(message.text)
+    }
+}
+
+/// A few things the box laid out under its answer: what it is, a main
+/// line, then its parts as a dashboard card shows them.
+struct ChatCardView: View {
+    let card: ChatCardRow
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(card.title.uppercased())
+                .font(.caption.weight(.semibold))
+                .tracking(0.8)
+                .foregroundStyle(.secondary)
+            if !card.headline.isEmpty {
+                Text(card.headline).font(.title3.weight(.semibold))
+            }
+            if !card.text.isEmpty {
+                Text(card.text).font(.subheadline).foregroundStyle(.secondary)
+            }
+            ForEach(Array(card.parts.enumerated()), id: \.offset) { _, part in
+                if part.title.isEmpty {
+                    // One list with no heading of its own: the lines alone.
+                    CardLinesView(part: part).padding(.top, 6)
+                } else {
+                    CardPartView(part: part)
+                }
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .textSelection(.enabled)
     }
 }
 

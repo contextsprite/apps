@@ -276,7 +276,7 @@ pub struct MapMark {
 }
 
 /// One line of a card's part: "09:30", "Dentist", "Main street", "€40".
-#[derive(Debug, Clone, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct CardLine {
     /// What stands in front, such as a time or a day; may be empty.
     pub lead: String,
@@ -287,7 +287,7 @@ pub struct CardLine {
 }
 
 /// A part of a card that is a page, such as "This week".
-#[derive(Debug, Clone, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct CardPart {
     pub title: String,
     pub lines: Vec<CardLine>,
@@ -620,5 +620,24 @@ mod tests {
             name: "amount".into(),
             value: "82.4".into()
         }));
+    }
+}
+
+/// A card's section as the app draws it.
+pub(crate) fn card_part(s: sprite_proto::CardSection) -> CardPart {
+    CardPart {
+        title: s.title,
+        lines: s
+            .rows
+            .into_iter()
+            .map(|r| CardLine {
+                lead: r.lead,
+                title: r.title,
+                detail: r.detail,
+                figure: r.figure,
+            })
+            .collect(),
+        empty: s.empty,
+        source: s.source,
     }
 }
