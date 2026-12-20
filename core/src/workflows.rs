@@ -236,6 +236,8 @@ pub struct WorkflowRow {
     pub would_start: Vec<String>,
     pub would_start_count: u64,
     pub looked_at: u64,
+    /// While it waits: why it needs the person's yes.
+    pub needs_yes: Vec<String>,
     /// Newest first.
     pub recent: Vec<RunRow>,
 }
@@ -427,6 +429,7 @@ fn row(info: WorkflowInfo) -> WorkflowRow {
         would_start: info.would_start,
         would_start_count: info.would_start_count,
         looked_at: info.looked_at,
+        needs_yes: info.needs_yes,
         recent: info.recent.into_iter().map(run_row).collect(),
     }
 }

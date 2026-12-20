@@ -220,7 +220,7 @@ struct Conversation: View {
 
     private func putAway() {
         writing = false
-        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        hideKeyboard()
     }
 
     @ViewBuilder
@@ -724,16 +724,18 @@ struct ChatBubble: View {
                             Label(workflow.enabled ? "\(workflow.name) is on" : "Read \(workflow.name)", systemImage: "arrow.triangle.branch")
                         }
                         .buttonStyle(.bordered)
+                        // The keyboard would come back with the conversation otherwise.
+                        .simultaneousGesture(TapGesture().onEnded { hideKeyboard() })
                     }
                 } else if wait.kind == "view" {
                     if let view = model.views.first(where: { $0.id == wait.id }) {
-                        Button { model.shownView = ViewLink(id: view.id, title: view.title) } label: {
+                        Button { hideKeyboard(); model.shownView = ViewLink(id: view.id, title: view.title) } label: {
                             Label("Open \(view.title)", systemImage: "rectangle.on.rectangle")
                         }
                         .buttonStyle(.bordered)
                     }
                 } else if model.approvals.contains(where: { $0.id == wait.id && $0.state == "waiting" }) {
-                    Button { model.showApprovals = true } label: {
+                    Button { hideKeyboard(); model.showApprovals = true } label: {
                         Label("See what waits for your yes", systemImage: "paperplane.fill")
                     }
                     .buttonStyle(.bordered)
@@ -806,4 +808,10 @@ private extension View {
         background(.regularMaterial, in: shape)
         #endif
     }
+}
+
+/// Put the keyboard away before leaving a page: one that is up when a
+/// page is left comes back with it.
+@MainActor func hideKeyboard() {
+    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
 }

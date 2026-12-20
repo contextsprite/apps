@@ -257,7 +257,7 @@ struct WorkflowView: View {
                         .disabled(!workflow.needsModel.isEmpty && !(model.modelInfo?.set ?? false))
                         Button(role: .destructive) { answer(yes: false) } label: { Label("Decline", systemImage: "xmark.circle") }.actionRow()
                     } footer: {
-                        Text("If it isn't what you meant, decline it and tell \(workflow.writtenBy) what to change.")
+                        Text((workflow.needsYes.isEmpty ? "" : "It waits because \(workflow.needsYes.joined(separator: ", and ")). ") + "If it isn't what you meant, decline it and tell \(workflow.writtenBy) what to change.")
                     }
                 } else {
                     Section {
