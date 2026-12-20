@@ -252,6 +252,64 @@ pub fn answer_run(secrets: Arc<dyn SecretStore>, run: String, word: String) -> b
     answer().is_some()
 }
 
+/// One thing said while asking the box what goes into a form.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct FillTurn {
+    /// The person said it; otherwise the box did.
+    pub mine: bool,
+    pub text: String,
+}
+
+/// A value the box found for a form: what it is, and exactly what is typed in.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct FillRow {
+    pub label: String,
+    pub value: String,
+}
+
+/// The box's answer to a question from a form: values to type in, a line
+/// it says beside them, or why it could not answer.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct FillReply {
+    pub problem: String,
+    pub say: String,
+    pub values: Vec<FillRow>,
+}
+
+/// Ask the box what goes into a form in another app. `said` is what was
+/// said so far, ending with what the person said last. Like
+/// `share_to_chat`, it works from the keychain alone.
+#[uniffi::export]
+pub fn fill_ask(secrets: Arc<dyn SecretStore>, said: Vec<FillTurn>) -> FillReply {
+    let ask = || -> Result<sprite_proto::FillAnswer> {
+        let paired: Paired = secrets
+            .get(crate::SECRET_BOX.into())
+            .and_then(|s| serde_json::from_slice(&s).ok())
+            .ok_or(SpriteError::NotPaired)?;
+        let key = secrets
+            .get(SECRET_DEVICE.into())
+            .and_then(|s| DeviceKey::from_secret(&s).ok())
+            .ok_or(SpriteError::NotPaired)?;
+        let client = Client::pinned(&paired.addr, &paired.cert_pem, paired.device_id.clone(), key)?;
+        let fill = sprite_proto::Fill {
+            said: said.iter().map(|s| sprite_proto::FillSaid { mine: s.mine, text: s.text.clone() }).collect(),
+        };
+        client.post_slow("/v1/fill", &fill, 120)
+    };
+    let (problem, answer) = match ask() {
+        Ok(answer) => (String::new(), answer),
+        Err(SpriteError::Offline { .. }) => ("Your box can't be reached right now.".into(), Default::default()),
+        Err(SpriteError::Locked) => ("Your box is locked. Open Sprite to unlock it, then try again.".into(), Default::default()),
+        Err(SpriteError::NotPaired) => ("Open Sprite and set up your box first.".into(), Default::default()),
+        Err(e) => (e.to_string(), Default::default()),
+    };
+    FillReply {
+        problem,
+        say: answer.say,
+        values: answer.values.into_iter().map(|v| FillRow { label: v.label, value: v.value }).collect(),
+    }
+}
+
 /// Something another app handed over through the share sheet.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct SharedFile {

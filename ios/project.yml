@@ -17,7 +17,7 @@ settings:
     DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO
     CURRENT_PROJECT_VERSION: "1"
     # The app's bundle id; the notification extension's is this plus ".notify",
-    # the share extension's this plus ".share".
+    # the share extension's this plus ".share", the AutoFill extension's this plus ".fill".
     SPRITE_BUNDLE_ID: app.contextsprite.sprite
 targets:
   Sprite:
@@ -37,6 +37,9 @@ targets:
         platformFilter: iOS
       # "Sprite" on other apps' share sheet. iPhone and iPad only.
       - target: SpriteShare
+        platformFilter: iOS
+      # "Sprite" under AutoFill in other apps' text fields. iPhone and iPad only.
+      - target: SpriteFill
         platformFilter: iOS
     settings:
       base:
@@ -135,6 +138,38 @@ targets:
               NSExtensionActivationSupportsText: true
               NSExtensionActivationSupportsImageWithMaxCount: 4
               NSExtensionActivationSupportsFileWithMaxCount: 4
+  SpriteFill:
+    type: app-extension
+    platform: iOS
+    sources:
+      - SpriteFill
+      - Sprite/KeychainSecrets.swift
+      - path: ../bindings/swift/sprite_core.swift
+        group: Generated
+    dependencies:
+      - framework: build/SpriteCore.xcframework
+        embed: false
+      - sdk: Security.framework
+      - sdk: SystemConfiguration.framework
+      - sdk: AuthenticationServices.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(SPRITE_BUNDLE_ID).fill
+        SUPPORTS_MACCATALYST: NO
+        "CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]": SpriteFill/SpriteFill.entitlements
+    info:
+      path: SpriteFill/Info.plist
+      properties:
+        CFBundleDisplayName: Sprite
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        SpriteKeychainPrefix: $(AppIdentifierPrefix)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.authentication-services-credential-provider-ui
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).FillViewController
+          NSExtensionAttributes:
+            ASCredentialProviderExtensionCapabilities:
+              ProvidesTextToInsert: true
   SpriteTests:
     type: bundle.unit-test
     platform: iOS
