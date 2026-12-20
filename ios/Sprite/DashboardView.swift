@@ -164,6 +164,16 @@ struct DashboardView: View {
             } label: {
                 WaitingLine(title: workflow.name, text: "Review proposed workflow")
             }
+            // Several tries at the same thing are cleared from here, without opening each.
+            .swipeActions(edge: .trailing) {
+                Button("Decline", role: .destructive) {
+                    let id = workflow.id
+                    Task {
+                        do { try await model.core { try $0.removeWorkflow(id: id) } } catch { model.show(error) }
+                        await model.loadOverview()
+                    }
+                }
+            }
         }
     }
 
