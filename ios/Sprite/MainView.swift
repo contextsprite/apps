@@ -13,7 +13,7 @@ struct MainView: View {
         TabView(selection: $model.tab) {
             // Three places: the conversation, the day, and the box itself.
             // Notes and Workflows are pages under Today.
-            ChatView()
+            ChatView().outOfReach()
                 .tabItem { Label("Sprite", systemImage: "bubble.left.fill") }
                 .tag(4)
             DashboardView().id(dashboardID)

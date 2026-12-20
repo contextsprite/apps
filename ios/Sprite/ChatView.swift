@@ -205,25 +205,9 @@ struct Conversation: View {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 
-    /// The box does not answer and there is nothing to show yet.
-    private var unreached: some View {
-        VStack(spacing: 10) {
-            Spacer()
-            SymbolTile(symbol: "wifi.slash", size: 52)
-            Text("Your box is out of reach").font(.title3.bold())
-            Text("The conversation shows once this device can reach it again.")
-                .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            Spacer()
-        }
-        .padding(28)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
     @ViewBuilder
     private var content: some View {
-        if !loaded && model.offline {
-            unreached
-        } else if loaded && !hasModel {
+        if loaded && !hasModel {
             needsKey
         } else if loaded && messages.isEmpty && sending == nil {
             empty
@@ -299,13 +283,6 @@ struct Conversation: View {
     /// microphone.
     private var composer: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if model.offline && loaded {
-                Label("Your box is out of reach", systemImage: "wifi.slash")
-                    .font(.footnote)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 12).padding(.vertical, 8)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            }
             if let problem {
                 Label(problem, systemImage: "exclamationmark.triangle.fill")
                     .font(.footnote)

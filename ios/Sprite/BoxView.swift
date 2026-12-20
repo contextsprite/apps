@@ -11,6 +11,7 @@ struct BoxView: View {
     @State private var update: UpdateInfo?
     @State private var problem: String?
     @State private var confirmLock = false
+    @State private var trying = false
     @State private var confirmForget = false
     @State private var lastWake = LastWake.load()
 
@@ -28,6 +29,12 @@ struct BoxView: View {
                             Text(stateLine).font(.footnote).foregroundStyle(.secondary)
                         }
                     }
+                    if model.offline {
+                        Button(trying ? "Trying" : "Try again") {
+                            trying = true
+                            Task { await model.reach(); await load(); trying = false }
+                        }.actionRow().disabled(trying)
+                    }
                     if model.locked && !model.offline {
                         Button("Unlock with this device") { Task { await model.unlock(); await load() } }.actionRow()
                     }
@@ -39,6 +46,7 @@ struct BoxView: View {
                         get: { model.backgroundUnlock },
                         set: { on in Task { if on { await model.enableBackgroundUnlock() } else { await model.disableBackgroundUnlock() } } }
                     ))
+                    .disabled(model.offline)
                     if model.notificationsDenied {
                         Button("Allow notifications in Settings") {
                             if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
@@ -63,6 +71,7 @@ struct BoxView: View {
                     } label: {
                         LabeledContent("Updates", value: model.updateCount == 0 ? "Up to date" : "\(model.updateCount) ready")
                     }
+                    .disabled(model.offline)
                 } footer: {
                     if let update, !update.canUpdate {
                         Text("This box doesn't update itself. Whoever runs it updates its container image.")

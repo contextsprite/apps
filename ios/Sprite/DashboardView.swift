@@ -103,7 +103,9 @@ struct DashboardView: View {
         .disabled(shut)
         .opacity(shut ? 0.3 : 1)
         .overlay {
-            if shut {
+            if model.offline {
+                OutOfReachCard()
+            } else if shut {
                 VStack(spacing: 4) {
                 Button { model.showBox = true } label: {
                     VStack(spacing: 10) {
@@ -397,7 +399,7 @@ struct DashboardView: View {
 
     private var closed: Bool { model.locked || model.offline }
     /// Today is shut while the box is; the notes page, which works without it, is not.
-    private var shut: Bool { closed && !path.contains(.notes) }
+    private var shut: Bool { model.offline || (closed && !path.contains(.notes)) }
 
     private var told: [NoticeRow] { model.dashboardNotices }
 

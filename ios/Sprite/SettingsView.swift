@@ -18,17 +18,29 @@ struct SettingsView: View {
     @EnvironmentObject var model: AppModel
     /// The version the box says it runs; none until it has answered.
     @State private var boxVersion: String?
+    @State private var trying = false
 
     var body: some View {
         NavigationStack(path: $model.settingsPath) {
             List {
+                if model.offline {
+                    Section {
+                        Label("Your box is out of reach", systemImage: "wifi.slash").font(.headline)
+                        Button(trying ? "Trying" : "Try again") {
+                            trying = true
+                            Task { await model.reach(); trying = false }
+                        }.actionRow().disabled(trying)
+                    } footer: {
+                        Text("Check that it is on, and that this device is on its network.")
+                    }
+                }
                 Section {
                     Button { model.showBox = true } label: {
                         SummaryLine(title: "Your box", symbol: "lock.open.fill", value: boxLine, trouble: false)
                     }.actionRow(neutral: true)
                     Button { model.showUpdates = true } label: {
                         SummaryLine(title: "Updates", symbol: "arrow.down.circle.fill", value: updatesLine, trouble: false)
-                    }.actionRow(neutral: true)
+                    }.actionRow(neutral: true).disabled(model.offline)
                 }
                 Section {
                     NavigationLink(value: SettingsPage.sources) {
@@ -41,6 +53,7 @@ struct SettingsView: View {
                         line("Model", symbol: "key.fill", value: modelLine, trouble: !(model.modelInfo?.trouble.isEmpty ?? true))
                     }
                 }
+                .disabled(model.offline)
                 Section {
                     NavigationLink(value: SettingsPage.rounds) { Label("On its own", systemImage: "arrow.triangle.2.circlepath") }
                     NavigationLink(value: SettingsPage.contacts) { Label("Contacts", systemImage: "person.2.fill") }
@@ -52,8 +65,11 @@ struct SettingsView: View {
                 } footer: {
                     Text(versionsLine).frame(maxWidth: .infinity, alignment: .center).padding(.top, 12)
                 }
+                .disabled(model.offline)
             }
             .task { boxVersion = try? await model.core { try $0.status().version } }
+            // A page further in would show what cannot be used: back to the list.
+            .onChange(of: model.offline) { if model.offline { model.settingsPath = NavigationPath() } }
             .navigationTitle("Box")
             .navigationDestination(for: SettingsPage.self) { page in
                 switch page {

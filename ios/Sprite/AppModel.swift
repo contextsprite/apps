@@ -344,7 +344,10 @@ final class AppModel: ObservableObject {
     func reach() async {
         do {
             _ = try await core { try $0.status() }
-            if offline { await refresh() }
+            if offline {
+                offline = false
+                await refresh()
+            }
         } catch SpriteError.Offline {
             offline = true
         } catch {}
