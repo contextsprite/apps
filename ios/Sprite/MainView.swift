@@ -22,7 +22,7 @@ struct MainView: View {
                 .tag(0)
             SettingsView()
                 .tabItem { Label("Box", systemImage: "lock.fill") }
-                .badge(model.sources.filter { $0.state == "trouble" }.count)
+                .badge(model.sources.filter { $0.state == "trouble" }.count + ((model.modelInfo?.trouble.isEmpty ?? true) ? 0 : 1))
                 .tag(1)
         }
         .safeAreaInset(edge: .top, spacing: 0) {

@@ -34,6 +34,24 @@ struct SettingsView: View {
                         Text("Check that it is on, and that this device is on its network.")
                     }
                 }
+                if !model.offline && !problems.isEmpty {
+                    Section("Needs a look") {
+                        ForEach(problems, id: \.id) { problem in
+                            Button { open(problem) } label: {
+                                HStack(alignment: .top, spacing: 12) {
+                                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.spriteAmber)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(problem.title).font(.headline).foregroundStyle(Color.primary)
+                                        Text(problem.text).font(.footnote).foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                                }
+                                .padding(.horizontal, 16).padding(.vertical, 10)
+                            }.actionRow(neutral: true)
+                        }
+                    }
+                }
                 Section {
                     Button { model.showBox = true } label: {
                         SummaryLine(title: "Your box", symbol: "lock.open.fill", value: boxLine, trouble: false)
@@ -85,6 +103,38 @@ struct SettingsView: View {
             }
             .refreshable { await model.loadOverview() }
         }
+    }
+
+    /// Something on the box that is not working, said where the warning is.
+    private struct Problem {
+        let id: String
+        let title: String
+        let text: String
+        /// The plugin whose page it is on; empty for the model.
+        let plugin: String
+    }
+
+    private var problems: [Problem] {
+        var out = model.sources.filter { $0.state == "trouble" }.map { source in
+            let kind = model.plugins.first { $0.id == source.connector }?.name ?? "A source"
+            let name = source.name.isEmpty || source.name == kind ? kind : "\(kind), \(source.name)"
+            return Problem(id: source.id, title: name, text: source.error.isEmpty ? "It is not working." : source.error, plugin: source.connector)
+        }
+        if let trouble = model.modelInfo?.trouble, !trouble.isEmpty {
+            out.append(Problem(id: "model", title: "Model", text: "The last time it was asked: \(trouble).", plugin: ""))
+        }
+        return out
+    }
+
+    private func open(_ problem: Problem) {
+        var path = NavigationPath()
+        if problem.plugin.isEmpty {
+            path.append(SettingsPage.model)
+        } else {
+            path.append(SettingsPage.sources)
+            path.append(problem.plugin)
+        }
+        model.settingsPath = path
     }
 
     /// A line that leads on by itself: the list draws its arrow.
