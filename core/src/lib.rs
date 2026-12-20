@@ -132,6 +132,8 @@ pub struct ChatRow {
     pub thinking: bool,
     /// The box could not answer; the text says why.
     pub failed: bool,
+    /// The person stopped the answer; there is no text.
+    pub stopped: bool,
     /// In a few words, what the box is doing or did for this answer.
     pub doing: String,
     pub waits: Vec<ChatWaitRow>,
@@ -389,6 +391,7 @@ fn chat_row(m: sprite_proto::ChatMessage) -> ChatRow {
         mine: m.from == "you",
         thinking: m.state == "thinking",
         failed: m.state == "failed",
+        stopped: m.state == "stopped",
         // The model's own words for what it is doing; without them, a few for the tool it uses.
         doing: if m.state == "thinking" && !m.doing.is_empty() {
             m.doing
@@ -1307,6 +1310,14 @@ impl Sprite {
         let inner = self.lock();
         let chat: sprite_proto::Chat = client_of(&inner)?.post("/v1/chat", &sprite_proto::ChatSay { text, thread, files })?;
         Ok(chat.messages.into_iter().map(chat_row).collect())
+    }
+
+    /// Stop the answer being worked on in a conversation; what was said
+    /// meanwhile is answered next.
+    pub fn chat_stop(&self, thread: String) -> Result<()> {
+        let inner = self.lock();
+        let _: serde_json::Value = client_of(&inner)?.post(&format!("/v1/chat/stop?thread={thread}"), &serde_json::json!({}))?;
+        Ok(())
     }
 
     /// Hand the box a file to say something with next. The box reads it

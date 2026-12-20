@@ -200,6 +200,24 @@ struct Conversation: View {
         .accessibilityLabel("More")
     }
 
+    /// The answer the box is working on now, if any.
+    private var answering: ChatRow? { messages.last { $0.thinking } }
+
+    /// Said while an answer was being worked on: it waits on the box for its turn.
+    private func queued(_ message: ChatRow) -> Bool {
+        guard message.mine, let answering else { return false }
+        return message.seq > answering.seq
+    }
+
+    /// Stop the answer being worked on; what waits is answered next.
+    private func stop() {
+        Task {
+            let id = thread
+            do { try await model.core { try $0.chatStop(thread: id) } } catch { problem = model.text(error) }
+            _ = await load()
+        }
+    }
+
     private func putAway() {
         writing = false
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
@@ -221,10 +239,10 @@ struct Conversation: View {
             ScrollView {
                 LazyVStack(spacing: 14) {
                     ForEach(messages, id: \.seq) { message in
-                        ChatBubble(message: message).id(message.seq)
+                        ChatBubble(message: message, queued: queued(message)) { stop() }.id(message.seq)
                     }
                     if let sending {
-                        ChatBubble(message: ChatRow(seq: 0, at: 0, mine: true, text: sending, thinking: false, failed: false, doing: "", waits: [], files: attached, cards: []))
+                        ChatBubble(message: ChatRow(seq: 0, at: 0, mine: true, text: sending, thinking: false, failed: false, stopped: false, doing: "", waits: [], files: attached, cards: []))
                             .opacity(0.6)
                     }
                     Color.clear.frame(height: 1).id("end")
@@ -330,7 +348,18 @@ struct Conversation: View {
                 ComposerField(text: $draft, writing: $writing, live: shown) { attach(photos: $0) }
             }
             .frame(minHeight: 44)
-            if canSend || !hasRoom || sending != nil {
+            if answering != nil && !canSend && sending == nil {
+                Button { stop() } label: {
+                    Image(systemName: "stop.fill")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Color.spriteCream)
+                        .frame(width: 32, height: 32)
+                        .background(Color.spriteNavy, in: Circle())
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Stop")
+            } else if canSend || !hasRoom || sending != nil {
                 Button { send() } label: {
                     Image(systemName: "paperplane.fill")
                         .font(.system(size: 14, weight: .semibold))
@@ -639,9 +668,16 @@ struct FileChip: View {
 struct ChatBubble: View {
     @EnvironmentObject var model: AppModel
     let message: ChatRow
+    /// It waits on the box behind an answer still being worked on.
+    var queued = false
+    /// Stops that answer, so this one is answered now.
+    var sendNow: () -> Void = {}
 
     var body: some View {
         VStack(alignment: message.mine ? .trailing : .leading, spacing: 8) {
+            if message.stopped {
+                Label("Stopped", systemImage: "stop.circle").font(.footnote).foregroundStyle(.secondary)
+            }
             if message.thinking {
                 HStack(spacing: 10) {
                     ProgressView()
@@ -670,6 +706,12 @@ struct ChatBubble: View {
                         if message.failed { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.spriteAmber) }
                         Text(words).textSelection(.enabled)
                     }
+                }
+            }
+            if queued {
+                HStack(spacing: 10) {
+                    Label("Queued", systemImage: "clock").font(.footnote).foregroundStyle(.secondary)
+                    Button("Send now") { sendNow() }.font(.footnote.weight(.semibold))
                 }
             }
             ForEach(Array(message.cards.enumerated()), id: \.offset) { _, card in

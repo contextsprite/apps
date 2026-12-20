@@ -9,7 +9,12 @@ struct PluginsView: View {
     @EnvironmentObject var model: AppModel
 
     private func accounts(_ plugin: ConnectorRow) -> [SourceRow] { model.sources.filter { $0.connector == plugin.id } }
-    private var added: [ConnectorRow] { model.plugins.filter { !accounts($0).isEmpty } }
+    private func troubled(_ plugin: ConnectorRow) -> Bool { accounts(plugin).contains { $0.state == "trouble" } }
+    /// The ones in trouble first: that is what a warning led here for.
+    private var added: [ConnectorRow] {
+        let all = model.plugins.filter { !accounts($0).isEmpty }
+        return all.filter(troubled) + all.filter { !troubled($0) }
+    }
     private var available: [ConnectorRow] { model.plugins.filter { accounts($0).isEmpty } }
     private var toGet: [PluginOfferRow] { model.offers.filter { $0.installed.isEmpty } }
 
@@ -114,17 +119,24 @@ struct PluginLine: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            SymbolTile(symbol: plugin.symbol, tint: tint, size: 40)
+            SymbolTile(symbol: bad ? "exclamationmark.triangle.fill" : plugin.symbol, tint: tint, size: 40)
             VStack(alignment: .leading, spacing: 2) {
                 Text(plugin.name).font(.headline)
-                Text(line).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+                if bad {
+                    Text("Not working").font(.footnote.weight(.semibold))
+                    Text(line).font(.footnote).foregroundStyle(.secondary)
+                } else {
+                    Text(line).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+                }
             }
         }
     }
 
+    private var bad: Bool { accounts.contains { $0.state == "trouble" } }
+
     private var tint: Color {
         if accounts.isEmpty { return .spriteSky }
-        if accounts.contains(where: { $0.state == "trouble" }) { return .spriteCream }
+        if bad { return .spriteAmber }
         return accounts.allSatisfy(\.paused) ? .spriteSky : .spriteAmber
     }
 
@@ -338,7 +350,12 @@ struct SourceLine: View {
             SymbolTile(symbol: symbol, tint: tint, size: 36)
             VStack(alignment: .leading, spacing: 2) {
                 Text(source.name).font(.headline)
-                Text(line).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+                if source.state == "trouble" {
+                    Text("Not working").font(.footnote.weight(.semibold))
+                    Text(line).font(.footnote).foregroundStyle(.secondary)
+                } else {
+                    Text(line).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+                }
             }
         }
     }
@@ -355,12 +372,12 @@ struct SourceLine: View {
         }
     }
 
-    private var tint: Color { source.state == "working" ? .spriteAmber : source.state == "trouble" ? .spriteCream : .spriteSky }
+    private var tint: Color { source.state == "paused" || source.state == "starting" ? .spriteSky : .spriteAmber }
 
     private var line: String {
         switch source.state {
         case "paused": return "Off · \(count)"
-        case "trouble": return source.error
+        case "trouble": return source.error.isEmpty ? "It gave no reason." : source.error
         case "working": return "Up to date · \(count)"
         default: return "Starting…"
         }
