@@ -114,6 +114,8 @@ struct Conversation: View {
     @State private var forgetting = false
     /// Whether the keyboard is up for the message field.
     @State private var writing = false
+    /// Whether this conversation is the page in front.
+    @State private var shown = true
     @StateObject private var recorder = VoiceRecorder()
     /// A voice note is being written down.
     @State private var hearing = false
@@ -151,7 +153,8 @@ struct Conversation: View {
                 .ignoresSafeArea()
             }
             .task { await follow() }
-            .onDisappear { recorder.cancel() }
+            .onAppear { shown = true }
+            .onDisappear { shown = false; writing = false; recorder.cancel() }
     }
 
     /// The title. In the main conversation it leads to the threads.
@@ -170,6 +173,9 @@ struct Conversation: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            // The keyboard is put away before the page changes. Left up, it
+            // comes back with this page and stands over the message field.
+            .simultaneousGesture(TapGesture().onEnded { putAway() })
             .accessibilityLabel("Threads")
         } else {
             Text(title).font(.headline).lineLimit(1)
@@ -194,9 +200,30 @@ struct Conversation: View {
         .accessibilityLabel("More")
     }
 
+    private func putAway() {
+        writing = false
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+
+    /// The box does not answer and there is nothing to show yet.
+    private var unreached: some View {
+        VStack(spacing: 10) {
+            Spacer()
+            SymbolTile(symbol: "wifi.slash", size: 52)
+            Text("Your box is out of reach").font(.title3.bold())
+            Text("The conversation shows once this device can reach it again.")
+                .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Spacer()
+        }
+        .padding(28)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
     @ViewBuilder
     private var content: some View {
-        if loaded && !hasModel {
+        if !loaded && model.offline {
+            unreached
+        } else if loaded && !hasModel {
             needsKey
         } else if loaded && messages.isEmpty && sending == nil {
             empty
@@ -272,6 +299,13 @@ struct Conversation: View {
     /// microphone.
     private var composer: some View {
         VStack(alignment: .leading, spacing: 6) {
+            if model.offline && loaded {
+                Label("Your box is out of reach", systemImage: "wifi.slash")
+                    .font(.footnote)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
             if let problem {
                 Label(problem, systemImage: "exclamationmark.triangle.fill")
                     .font(.footnote)
@@ -316,7 +350,7 @@ struct Conversation: View {
                 if draft.isEmpty {
                     Text("Message").foregroundStyle(.tertiary).allowsHitTesting(false)
                 }
-                ComposerField(text: $draft, writing: $writing) { attach(photos: $0) }
+                ComposerField(text: $draft, writing: $writing, live: shown) { attach(photos: $0) }
             }
             .frame(minHeight: 44)
             if canSend || !hasRoom || sending != nil {
@@ -563,7 +597,11 @@ struct Conversation: View {
     /// Read the conversation; gives where to wait from for what comes next.
     private func load() async -> UInt64? {
         let id = thread
-        guard let page = try? await model.core({ try $0.chat(thread: id, before: 0) }) else { return nil }
+        guard let page = try? await model.core({ try $0.chat(thread: id, before: 0) }) else {
+            await model.reach()
+            return nil
+        }
+        if model.offline { await model.reach() }
         if page.messages != messages { messages = page.messages }
         await model.loadThreads()
         hasModel = page.hasModel
@@ -591,6 +629,7 @@ struct Conversation: View {
             } catch {
                 // The box could not be reached: start over once it can.
                 since = nil
+                await model.reach()
                 try? await Task.sleep(for: .seconds(3))
             }
         }

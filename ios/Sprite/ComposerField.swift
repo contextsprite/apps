@@ -9,6 +9,9 @@ struct ComposerField: UIViewRepresentable {
     @Binding var text: String
     /// Whether the keyboard is up for this field; setting it puts it up or away.
     @Binding var writing: Bool
+    /// Whether its page is the one in front. Behind another, it does not
+    /// take the keyboard back when that page is left.
+    var live = true
     /// Pictures that were pasted.
     var pasted: ([UIImage]) -> Void
 
@@ -80,6 +83,8 @@ struct ComposerField: UIViewRepresentable {
             parent.text = textView.text
             textView.invalidateIntrinsicContentSize()
         }
+
+        func textViewShouldBeginEditing(_ textView: UITextView) -> Bool { parent.live }
 
         func textViewDidBeginEditing(_ textView: UITextView) {
             if !parent.writing { parent.writing = true }

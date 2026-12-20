@@ -339,7 +339,21 @@ final class AppModel: ObservableObject {
     }
 
     /// What the Dashboard and Settings show. Quiet when the box is out of reach.
+    /// Whether the box answers at all. Asked from every screen, so that
+    /// one out of reach is seen wherever the app was opened.
+    func reach() async {
+        do {
+            _ = try await core { try $0.status() }
+            if offline { await refresh() }
+        } catch SpriteError.Offline {
+            offline = true
+        } catch {}
+    }
+
     func loadOverview() async {
+        await reach()
+        // Out of reach, the rest would only wait for nothing, one after the other.
+        guard !offline else { return }
         if let list = try? await core({ try $0.connectors() }) { plugins = list }
         if let found = try? await core({ try $0.pluginOffers() }) { offers = found.plugins; offersProblem = found.problem }
         if let state = try? await core({ try $0.updateState() }) { boxUpdate = state }
