@@ -10,6 +10,9 @@ enum SettingsPage: Hashable {
     case decisions
     case contacts
     case calendar
+    case modelUse
+    case modelCalls
+    case modelCall(UInt64)
 }
 
 /// The last tab, Box: the box, what is connected to it, who may use it,
@@ -99,6 +102,9 @@ struct SettingsView: View {
                 case .decisions: DecisionsView()
                 case .contacts: ContactsView()
                 case .calendar: CalendarSettingsView()
+                case .modelUse: ModelUseView()
+                case .modelCalls: ModelCallsView()
+                case .modelCall(let id): ModelCallView(id: id)
                 }
             }
             .refreshable { await model.loadOverview() }

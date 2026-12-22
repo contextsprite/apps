@@ -9,6 +9,7 @@ struct BoxView: View {
 
     @State private var status: BoxStatus?
     @State private var update: UpdateInfo?
+    @State private var machine: MachineRow?
     @State private var problem: String?
     @State private var confirmLock = false
     @State private var trying = false
@@ -78,6 +79,8 @@ struct BoxView: View {
                     }
                 }
 
+                if machine != nil { MachineSection(machine: machine) }
+
                 Section {
                     Button("Lock now") { confirmLock = true }.actionRow().disabled(model.locked || model.offline)
                         // On the button, so the question opens beside it and not at the top of the screen.
@@ -130,6 +133,8 @@ struct BoxView: View {
             update = try await model.core { try $0.updateState() }
             model.boxUpdate = update
             problem = nil
+            // An older box does not say what it runs on.
+            machine = try? await model.core { try $0.machine() }
         } catch SpriteError.Offline {
             problem = nil
         } catch { problem = model.text(error) }

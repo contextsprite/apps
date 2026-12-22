@@ -31,6 +31,9 @@ struct ModelView: View {
                 } footer: {
                     Text("A larger model reads more carefully and costs more for each use. The model's maker bills your key.")
                 }
+                Section {
+                    NavigationLink(value: SettingsPage.modelUse) { Text("Use") }
+                }
                 if !waiting.isEmpty {
                     Section("Ready to switch on") {
                         ForEach(waiting, id: \.id) { Label($0.name, systemImage: "arrow.triangle.branch") }

@@ -312,6 +312,141 @@ pub struct DecisionRow {
     pub tokens: u64,
 }
 
+/// What one kind of work used of one model on one day.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ModelUseRow {
+    /// The day, as `2026-12-22`.
+    pub day: String,
+    /// The kind of work in words: "Conversation", "Workflow".
+    pub what: String,
+    /// The workflow it was for; empty for other work.
+    pub workflow: String,
+    pub model: String,
+    pub calls: u64,
+    pub failed: u64,
+    pub tokens_in: u64,
+    pub tokens_out: u64,
+    /// The part of `tokens_in` read from a cache.
+    pub cached: u64,
+    pub took_ms: u64,
+}
+
+/// One request to the model and how it went.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ModelCallRow {
+    pub id: u64,
+    pub at: u64,
+    pub what: String,
+    /// The workflow it was for; empty for other work.
+    pub workflow: String,
+    pub model: String,
+    pub tokens_in: u64,
+    pub tokens_out: u64,
+    pub cached: u64,
+    pub took_ms: u64,
+    /// Why the model stopped, in words; empty when it ended as usual.
+    pub stop: String,
+    pub ok: bool,
+    pub error: String,
+    /// The tools the model asked for.
+    pub tools: Vec<String>,
+}
+
+/// One request to the model with what the model answered, as text.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ModelCallDetail {
+    pub call: ModelCallRow,
+    pub answer: String,
+}
+
+/// A graphics processor of the box's machine.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct AcceleratorRow {
+    pub name: String,
+    /// Its own memory in MB; 0 when it does not say.
+    pub memory_mb: u64,
+}
+
+/// The machine the box runs on.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct MachineRow {
+    /// The machine's name, or its processor's when it has none.
+    pub name: String,
+    pub cpu: String,
+    pub cores: u32,
+    pub memory_mb: u64,
+    pub memory_free_mb: u64,
+    pub disk_mb: u64,
+    pub disk_free_mb: u64,
+    pub accelerators: Vec<AcceleratorRow>,
+    /// What size of model it could run by itself: `none`, `small` or `large`.
+    pub local_models: String,
+}
+
+/// A kind of work for the model in words, and the workflow it was for.
+fn work(task: &str, step: &str) -> (String, String) {
+    if let Some(id) = task.strip_prefix("workflow:") {
+        let what = match step {
+            "start" => "Workflow, reading what came in",
+            "judge" => "Workflow, deciding",
+            "think" => "Workflow, thinking",
+            _ => "Workflow",
+        };
+        return (what.into(), id.to_string());
+    }
+    let what = match task {
+        "chat" => "Conversation",
+        "ask" => "Ask Sprite",
+        "fill" => "Filling a form",
+        "round" => "Looking by itself",
+        "browse" => "Browser",
+        other => other,
+    };
+    (what.to_string(), String::new())
+}
+
+fn model_call_row(c: sprite_proto::ModelCall) -> ModelCallRow {
+    let (what, workflow) = work(&c.task, &c.step);
+    ModelCallRow {
+        id: c.id,
+        at: c.at,
+        what,
+        workflow,
+        model: c.model,
+        tokens_in: c.tokens_in,
+        tokens_out: c.tokens_out,
+        cached: c.cached,
+        took_ms: c.took_ms,
+        stop: match c.stop.as_str() {
+            "" | "end_turn" | "tool_use" | "stop" | "tool_calls" => String::new(),
+            "max_tokens" | "length" => "Cut off at its longest answer".into(),
+            "refusal" => "Refused".into(),
+            other => other.to_string(),
+        },
+        ok: c.ok,
+        error: c.error,
+        tools: c.tools,
+    }
+}
+
+/// A model's answer as text: its words, and each tool it asked for with
+/// what it gave the tool.
+fn answer_text(answer: &str) -> String {
+    let Ok(serde_json::Value::Array(blocks)) = serde_json::from_str::<serde_json::Value>(answer) else {
+        return answer.to_string();
+    };
+    let parts: Vec<String> = blocks
+        .iter()
+        .filter_map(|b| match b["type"].as_str()? {
+            "text" => b["text"].as_str().map(str::to_string),
+            "tool_use" => Some(format!("{} {}", b["name"].as_str().unwrap_or("tool"), b["input"])),
+            _ => None,
+        })
+        .filter(|p| !p.trim().is_empty())
+        .collect();
+    parts.join("\n\n")
+}
+
 fn thread_row(t: sprite_proto::ChatThread) -> ThreadRow {
     ThreadRow {
         id: t.id,
@@ -1552,6 +1687,72 @@ impl Sprite {
     pub fn remove_model_key(&self) -> Result<ModelRow> {
         let inner = self.lock();
         Ok(model_row(client_of(&inner)?.delete("/v1/model")?))
+    }
+
+    /// What the model was used for over the last days, today included,
+    /// newest day first.
+    pub fn model_use(&self, days: u32) -> Result<Vec<ModelUseRow>> {
+        let inner = self.lock();
+        let all: Vec<sprite_proto::ModelUse> = client_of(&inner)?.get(&format!("/v1/model/use?days={days}"))?;
+        Ok(all
+            .into_iter()
+            .map(|u| {
+                let (what, workflow) = work(&u.task, &u.step);
+                ModelUseRow {
+                    day: u.day,
+                    what,
+                    workflow,
+                    model: u.model,
+                    calls: u.calls,
+                    failed: u.failed,
+                    tokens_in: u.tokens_in,
+                    tokens_out: u.tokens_out,
+                    cached: u.cached,
+                    took_ms: u.took_ms,
+                }
+            })
+            .collect())
+    }
+
+    /// The latest requests to the model, newest first.
+    pub fn model_calls(&self, limit: u32) -> Result<Vec<ModelCallRow>> {
+        let inner = self.lock();
+        let all: Vec<sprite_proto::ModelCall> = client_of(&inner)?.get(&format!("/v1/model/calls?limit={limit}"))?;
+        Ok(all.into_iter().map(model_call_row).collect())
+    }
+
+    /// One request to the model with what the model answered.
+    pub fn model_call(&self, id: u64) -> Result<ModelCallDetail> {
+        let inner = self.lock();
+        let full: sprite_proto::ModelCallFull = client_of(&inner)?.get(&format!("/v1/model/calls/{id}"))?;
+        Ok(ModelCallDetail {
+            answer: answer_text(&full.answer),
+            call: model_call_row(full.call),
+        })
+    }
+
+    /// The machine the box runs on.
+    pub fn machine(&self) -> Result<MachineRow> {
+        let inner = self.lock();
+        let m: sprite_proto::Machine = client_of(&inner)?.get("/v1/machine")?;
+        Ok(MachineRow {
+            name: if m.device.is_empty() { m.cpu.clone() } else { m.device },
+            cpu: m.cpu,
+            cores: m.cores,
+            memory_mb: m.memory_usable_mb,
+            memory_free_mb: m.memory_free_mb,
+            disk_mb: m.disk_mb,
+            disk_free_mb: m.disk_free_mb,
+            accelerators: m
+                .accelerators
+                .into_iter()
+                .map(|a| AcceleratorRow {
+                    name: if a.name.is_empty() { a.maker } else { a.name },
+                    memory_mb: a.memory_mb,
+                })
+                .collect(),
+            local_models: m.local_models,
+        })
     }
 
     // ---- sources ----

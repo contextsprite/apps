@@ -106,6 +106,12 @@ fn phone_note_agent_edit_merge_and_restart() {
         (LockState::Ready, "Samira", "admin")
     );
 
+    // The box says what machine it is on; the model was asked nothing yet.
+    let machine = phone.machine().unwrap();
+    assert!(machine.cores >= 1 && machine.memory_mb > 0, "{machine:?}");
+    assert!(phone.model_use(30).unwrap().is_empty() && phone.model_calls(50).unwrap().is_empty());
+    assert!(phone.model_call(1).is_err());
+
     // ---- write a quick note and sync it ----
     let id = phone.create_note("Buy milk\nCall the plumber about the boiler".into()).unwrap();
     assert!(phone.notes()[0].unsynced);
