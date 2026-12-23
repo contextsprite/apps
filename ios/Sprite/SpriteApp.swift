@@ -4,8 +4,15 @@ import UserNotifications
 /// Here to receive the push token, which SwiftUI has no hook for, and to
 /// handle notification presentation and actions.
 final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
-    /// The conversation a tapped notification asks for, until the app has opened it.
-    @MainActor static var tappedChat: (thread: String, title: String)?
+    struct Tap {
+        let id = UUID()
+        let destination: String?
+        let thread: String?
+        let title: String
+    }
+
+    // The delegate may run before MainView exists.
+    @MainActor static var pendingTap: Tap?
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
@@ -26,15 +33,18 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
         let info = response.notification.request.content.userInfo
         let word = response.actionIdentifier
-        // A plain tap on something said in a conversation opens that conversation.
-        if word == UNNotificationDefaultActionIdentifier, let thread = info["sprite-chat"] as? String {
-            let title = response.notification.request.content.title
+        if word == UNNotificationDefaultActionIdentifier {
+            let tap = Tap(destination: info[NoticeDestination.key] as? String,
+                          thread: info["sprite-chat"] as? String,
+                          title: response.notification.request.content.title)
             DispatchQueue.main.async {
-                AppDelegate.tappedChat = (thread, title)
-                NotificationCenter.default.post(name: .spriteOpenChat, object: nil)
+                AppDelegate.pendingTap = tap
+                NotificationCenter.default.post(name: .spriteTapped, object: nil)
+                completionHandler()
             }
+            return
         }
-        guard let run = info["sprite-run"] as? String, !run.isEmpty, word != UNNotificationDefaultActionIdentifier, word != UNNotificationDismissActionIdentifier else {
+        guard let run = info["sprite-run"] as? String, !run.isEmpty, word != UNNotificationDismissActionIdentifier else {
             completionHandler()
             return
         }
@@ -43,6 +53,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
                 let content = UNMutableNotificationContent()
                 content.title = "Your answer did not get through"
                 content.body = "Open Sprite to answer again."
+                content.userInfo[NoticeDestination.key] = NoticeDestination.today.rawValue
                 center.add(UNNotificationRequest(identifier: "sprite-answer-\(run)", content: content, trigger: nil))
             }
             // UIKit takes its snapshot of the app from this call, and stops

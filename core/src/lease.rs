@@ -197,6 +197,8 @@ pub struct NoticeText {
     /// Whether it is from a conversation, and which thread: empty is the
     /// main one.
     pub from_chat: bool,
+    /// Notice source for notification tap routing.
+    pub source: String,
     pub thread: String,
     /// A route to draw on a map with it, and places to mark; empty when
     /// it has none.
@@ -218,6 +220,7 @@ pub fn notice_text(secrets: Arc<dyn SecretStore>, number: u64) -> Option<NoticeT
     Some(NoticeText {
         from_chat: notice.by.starts_with("chat:"),
         thread: notice.by.strip_prefix("chat:").unwrap_or("").to_string(),
+        source: notice.by,
         title: notice.title,
         text: notice.text,
         run: notice.run,

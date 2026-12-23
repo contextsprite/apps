@@ -7,7 +7,7 @@ struct MainView: View {
 
     @State private var previousIDs: Set<String>?
     @State private var bannerIDs: Set<String> = []
-    @State private var dashboardID = UUID()
+    @State private var tapID = UUID()
 
     var body: some View {
         TabView(selection: $model.tab) {
@@ -16,7 +16,7 @@ struct MainView: View {
             ChatView().outOfReach()
                 .tabItem { Label("Sprite", systemImage: "bubble.left.fill") }
                 .tag(4)
-            DashboardView().id(dashboardID)
+            DashboardView().id(model.dashboardID)
                 .tabItem { Label("Today", systemImage: "sun.max.fill") }
                 .badge(model.attentionItems.count)
                 .tag(0)
@@ -31,7 +31,7 @@ struct MainView: View {
                 AttentionBanner(title: visible.count == 1 ? first.title : "\(visible.count) new items need attention") {
                     bannerIDs.removeAll()
                     // Return to the top even if the dashboard was left deep in a detail page.
-                    dashboardID = UUID()
+                    model.dashboardID = UUID()
                     model.tab = 0
                 } dismiss: {
                     bannerIDs.removeAll()
@@ -43,7 +43,7 @@ struct MainView: View {
             Button("OK") { model.message = nil }
         } message: { Text($0) }
         .sheet(isPresented: $model.showAssistants) { AssistantsView().environmentObject(model) }
-        .sheet(isPresented: $model.showBox) { BoxView().environmentObject(model) }
+        .sheet(isPresented: $model.showBox, onDismiss: { model.boxPath = [] }) { BoxView().environmentObject(model) }
         .sheet(isPresented: $model.showUpdates) { UpdatesView().environmentObject(model) }
         .sheet(isPresented: $model.showApprovals) { ApprovalsView().environmentObject(model) }
         .modifier(BrowserPresentation(browser: model.browser))
@@ -51,7 +51,10 @@ struct MainView: View {
         .onChange(of: phase) { model.browser.foreground(phase == .active) }
         .onAppear { model.browser.foreground(phase == .active) }
         .onDisappear { model.browser.foreground(false) }
-        .task(id: phase) {
+        .onReceive(NotificationCenter.default.publisher(for: .spriteTapped)) { _ in
+            tapID = UUID()
+        }
+        .task(id: phase == .active ? tapID : nil) {
             previousIDs = nil
             bannerIDs.removeAll()
             if phase == .active { await watch() }
@@ -61,6 +64,7 @@ struct MainView: View {
     /// Sources change state on their own; keep the overview fresh while the app is open.
     private func watch() async {
         while !Task.isCancelled {
+            await model.routePendingTap()
             await model.loadOverview()
             guard !Task.isCancelled, phase == .active else { return }
             if !model.offline && !model.locked {

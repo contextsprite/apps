@@ -19,6 +19,8 @@ final class AppModel: ObservableObject {
     @Published var showAssistants = false
     /// Set by that link too: go straight to the screen where requests appear.
     @Published var approving = false
+    @Published var dashboardID = UUID()
+    @Published var boxPath: [BoxPage] = []
     @Published var showBox = false
     @Published var showUpdates = false
     /// What the box says about a newer version of itself.
@@ -86,9 +88,6 @@ final class AppModel: ObservableObject {
         paired = sprite.isPaired()
         notes = sprite.notes()
         if paired { startWatching() }
-        NotificationCenter.default.addObserver(forName: .spriteOpenChat, object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor in self?.openTappedChat() }
-        }
         NotificationCenter.default.addObserver(forName: .spritePushToken, object: nil, queue: .main) { [weak self] note in
             let token = note.object as? String
             Task { @MainActor in await self?.gotPushToken(token) }
@@ -343,7 +342,8 @@ final class AppModel: ObservableObject {
     /// one out of reach is seen wherever the app was opened.
     func reach() async {
         do {
-            _ = try await core { try $0.status() }
+            let status = try await core { try $0.status() }
+            locked = status.state == .locked
             if offline {
                 offline = false
                 await refresh()
@@ -372,8 +372,6 @@ final class AppModel: ObservableObject {
         await CalendarKeeper.shared.run(self)
         if let list = try? await core({ try $0.goals() }) { goals = list }
         await loadApprovals()
-        // A notification that started the app may have asked for a conversation.
-        openTappedChat()
         await sendZone()
         // Places named from chat are watched from here on.
         await location.loadPlaces()
@@ -392,19 +390,54 @@ final class AppModel: ObservableObject {
         if let list = try? await core({ try $0.threads() }), list != threads { threads = list }
     }
 
-    /// Show a thread, from anywhere in the app.
-    /// Open the conversation a tapped notification was from, once.
-    func openTappedChat() {
-        guard let tapped = AppDelegate.tappedChat else { return }
-        AppDelegate.tappedChat = nil
-        if tapped.thread.isEmpty {
-            chatPath = NavigationPath()
-            tab = 4
-        } else {
-            openThread(tapped.thread, title: tapped.title)
+    /// Called only by the active paired view. Retry on the next foreground
+    /// poll if the box is unavailable or a sheet is still being dismissed.
+    func routePendingTap() async {
+        guard let tap = AppDelegate.pendingTap else { return }
+        guard let destination = NoticeDestination.tapped(value: tap.destination, thread: tap.thread) else {
+            AppDelegate.pendingTap = nil
+            return
+        }
+
+        // Box itself must remain accessible to unlock or retry a connection.
+        if destination != .box {
+            guard let status = try? await core({ try $0.status() }),
+                  !Task.isCancelled, AppDelegate.pendingTap?.id == tap.id else { return }
+            locked = status.state == .locked
+            guard !locked, !offline else { return }
+        }
+
+        let wantsBox = destination == .box || destination == .updates
+        if browser.showing || showAssistants || showUpdates || showApprovals || shownView != nil || (showBox && !wantsBox) {
+            browser.showing = false
+            showAssistants = false
+            showUpdates = false
+            showApprovals = false
+            shownView = nil
+            showBox = false
+            return
+        }
+        AppDelegate.pendingTap = nil
+        switch destination {
+        case .chat:
+            if let thread = tap.thread, !thread.isEmpty {
+                openThread(thread, title: tap.title)
+            } else {
+                chatPath = NavigationPath()
+                tab = 4
+            }
+        case .box, .updates:
+            settingsPath = NavigationPath()
+            tab = 1
+            boxPath = destination == .updates ? [.updates] : []
+            showBox = true
+        case .today:
+            dashboardID = UUID()
+            tab = 0
         }
     }
 
+    /// Show a thread, from anywhere in the app.
     func openThread(_ id: String, title: String) {
         var path = NavigationPath()
         path.append(ThreadLink(id: id, title: title))
@@ -437,7 +470,7 @@ extension Notification.Name {
     static let spriteNotesChanged = Notification.Name("spriteNotesChanged")
     /// Posted with this device's push token in hex, or nil when there is none.
     static let spritePushToken = Notification.Name("spritePushToken")
-    static let spriteOpenChat = Notification.Name("spriteOpenChat")
+    static let spriteTapped = Notification.Name("spriteTapped")
 }
 
 extension SpriteError {

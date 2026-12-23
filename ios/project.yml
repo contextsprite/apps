@@ -79,6 +79,7 @@ targets:
     platform: iOS
     sources:
       - SpriteNotify
+      - Sprite/NoticeDestination.swift
       - Sprite/KeychainSecrets.swift
       - path: ../bindings/swift/sprite_core.swift
         group: Generated
@@ -176,6 +177,7 @@ targets:
     # Not hosted by the app: the script is tested in a web view of its own.
     sources:
       - SpriteTests
+      - Sprite/NoticeDestination.swift
       - path: Sprite/BrowserExecutor.js
         buildPhase: resources
     settings:

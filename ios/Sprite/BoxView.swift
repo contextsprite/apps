@@ -1,5 +1,7 @@
 import SwiftUI
 
+enum BoxPage: Hashable { case updates }
+
 /// "Your box": whether it is open, whether this phone may unlock it unasked
 /// after a restart, updating it, locking it and forgetting it.
 struct BoxView: View {
@@ -17,7 +19,7 @@ struct BoxView: View {
     @State private var lastWake = LastWake.load()
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $model.boxPath) {
             List {
                 if let problem {
                     Section { Label(problem, systemImage: "exclamationmark.triangle.fill").font(.footnote) }
@@ -67,9 +69,7 @@ struct BoxView: View {
 
                 Section {
                     LabeledContent("Version", value: update?.running ?? status?.version ?? "…")
-                    NavigationLink {
-                        UpdatesList()
-                    } label: {
+                    NavigationLink(value: BoxPage.updates) {
                         LabeledContent("Updates", value: model.updateCount == 0 ? "Up to date" : "\(model.updateCount) ready")
                     }
                     .disabled(model.offline)
@@ -100,6 +100,7 @@ struct BoxView: View {
                         }
                 }
             }
+            .navigationDestination(for: BoxPage.self) { _ in UpdatesList() }
             .navigationTitle("Your box")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }

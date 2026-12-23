@@ -30,7 +30,9 @@ final class NotificationService: UNNotificationServiceExtension {
                     if let picture { self.content?.attachments = [picture] }
                     self.content?.title = notice.title
                     self.content?.body = notice.text
-                    // One from a conversation opens that conversation when tapped.
+                    if let destination = NoticeDestination.news(source: notice.source, hasRun: !notice.run.isEmpty) {
+                        self.content?.userInfo[NoticeDestination.key] = destination.rawValue
+                    }
                     if notice.fromChat { self.content?.userInfo["sprite-chat"] = notice.thread }
                     if !notice.run.isEmpty && !notice.choices.isEmpty {
                         // The words to answer with become buttons; the app
@@ -48,6 +50,7 @@ final class NotificationService: UNNotificationServiceExtension {
             deliver()
             return
         }
+        content?.userInfo[NoticeDestination.key] = NoticeDestination.box.rawValue
         DispatchQueue.global(qos: .userInitiated).async {
             let started = Date()
             let secrets = KeychainSecrets()
