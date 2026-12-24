@@ -1,65 +1,90 @@
+/* The one set of colours and shapes, used everywhere. The first four follow
+   the system's light or dark setting and its accent colour; on Omarchy
+   theme.js sets them from the theme in use. The rest are made from them. */
 :root {
   color-scheme: light dark;
-  --bg: #fbfaf7; --panel: #f1efe9; --line: #dedad0; --ink: #1d1c1a; --soft: #6b675f;
-  --mine: #e4ecf7; --accent: #2f5fb3; --bad: #b3261e;
-  font: 15px/1.5 system-ui, sans-serif;
+  --sprite-background: #fbfaf7;
+  --sprite-text: #1d1c1a;
+  --sprite-accent: #2f5fb3;
+  --sprite-danger: #b3261e;
+  --sprite-radius: 8px;
+  --sprite-surface: color-mix(in srgb, var(--sprite-text) 6%, var(--sprite-background));
+  --sprite-muted: color-mix(in srgb, var(--sprite-text) 62%, var(--sprite-background));
+  --sprite-border: color-mix(in srgb, var(--sprite-text) 16%, var(--sprite-background));
+  --sprite-accent-soft: color-mix(in srgb, var(--sprite-accent) 18%, var(--sprite-background));
+  --sprite-font: "Inter", system-ui, -apple-system, sans-serif;
+  font: 14px/1.5 var(--sprite-font);
 }
 @media (prefers-color-scheme: dark) {
-  :root { --bg: #171614; --panel: #1f1e1b; --line: #33312c; --ink: #ece9e2; --soft: #a19c91; --mine: #25344d; --accent: #8fb2ee; --bad: #f2b8b5; }
+  :root { --sprite-background: #171614; --sprite-text: #ece9e2; --sprite-accent: #8fb2ee; --sprite-danger: #f2b8b5; }
+}
+/* The system's own accent colour, where the window knows it. */
+@supports (color: AccentColor) {
+  :root:not([data-look=omarchy]) { --sprite-accent: AccentColor; }
 }
 * { box-sizing: border-box; }
-html, body { height: 100%; margin: 0; background: var(--bg); color: var(--ink); }
+html, body { height: 100%; margin: 0; background: var(--sprite-background); color: var(--sprite-text); }
 [hidden] { display: none !important; }
 button, input, textarea { font: inherit; color: inherit; }
-button { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 6px 14px; cursor: pointer; }
+button { border: 1px solid var(--sprite-border); background: var(--sprite-surface); border-radius: var(--sprite-radius); padding: 5px 12px; cursor: pointer; }
 button:disabled { opacity: .5; cursor: default; }
-button[type=submit] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
-button.quiet { border: 0; background: none; color: var(--soft); padding: 2px 6px; }
-input, textarea { width: 100%; border: 1px solid var(--line); background: var(--bg); border-radius: 8px; padding: 8px 10px; }
-input:focus, textarea:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+button[type=submit], button.main { background: var(--sprite-accent); border-color: var(--sprite-accent); color: var(--sprite-background); }
+button.quiet { border: 0; background: none; color: var(--sprite-muted); padding: 2px 6px; }
+input, textarea { width: 100%; border: 1px solid var(--sprite-border); background: var(--sprite-background); border-radius: var(--sprite-radius); padding: 7px 10px; }
+input[type=checkbox] { width: auto; accent-color: var(--sprite-accent); }
+input:focus, textarea:focus, button:focus-visible { outline: 2px solid var(--sprite-accent); outline-offset: 1px; }
+kbd { font: 11px var(--sprite-font); color: var(--sprite-muted); }
+h1 { font-size: 22px; margin: 0 0 16px; }
+h2 { font-size: 13px; font-weight: 600; color: var(--sprite-muted); margin: 28px 0 8px; text-transform: uppercase; letter-spacing: .04em; }
 
 #claim { min-height: 100%; display: grid; place-items: center; padding: 24px; }
 #claim form { width: min(440px, 100%); display: grid; gap: 14px; }
-#claim h1 { font-size: 22px; margin: 0; }
-label { display: grid; gap: 4px; color: var(--soft); font-size: 13px; }
-label.check { display: flex; align-items: center; gap: 8px; margin: 12px 0 4px; color: var(--ink); font-size: inherit; }
-label.check input { width: auto; }
-.note { margin: 0; color: var(--soft); font-size: 13px; }
+#claim h1 { margin: 0; }
+label { display: grid; gap: 4px; color: var(--sprite-muted); font-size: 13px; }
+label.check { display: flex; align-items: center; gap: 8px; margin: 12px 0 4px; color: var(--sprite-text); font-size: inherit; }
+.note { margin: 0; color: var(--sprite-muted); font-size: 13px; }
 .key { margin: 0; font-family: ui-monospace, monospace; }
-.error { margin: 0; color: var(--bad); }
+.error { margin: 0; color: var(--sprite-danger); }
 .row { display: flex; gap: 10px; justify-content: flex-end; align-items: center; }
-.row .quiet:first-child { margin-right: auto; padding-left: 0; }
-dialog { width: min(480px, 90vw); border: 1px solid var(--line); border-radius: 14px; background: var(--bg); color: var(--ink); padding: 20px; }
-dialog::backdrop { background: rgb(0 0 0 / .35); }
-dialog h2 { margin: 0 0 12px; font-size: 18px; }
-#device-list { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 8px; }
-#device-list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-#device-list small { display: block; color: var(--soft); }
-#device-list .answers { display: flex; gap: 8px; flex: none; }
+.row.start { justify-content: flex-start; margin-top: 12px; }
+#claim .row .quiet:first-child { margin-right: auto; padding-left: 0; }
 
-#app { height: 100%; display: grid; grid-template-columns: 260px 1fr; }
-aside { background: var(--panel); border-right: 1px solid var(--line); display: grid; grid-template-rows: auto 1fr auto; min-height: 0; }
-aside header, aside footer { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; }
-aside footer { color: var(--soft); font-size: 13px; border-top: 1px solid var(--line); }
-#threads { overflow-y: auto; padding: 0 8px 8px; }
-#threads button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 8px 10px; border-radius: 8px; }
-#threads button.on { background: var(--bg); }
-#threads .title { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#threads .unread .title { font-weight: 600; }
-#threads .last { display: block; color: var(--soft); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#app { height: 100%; display: grid; grid-template-columns: 208px 1fr; }
+#sidebar { background: var(--sprite-surface); border-right: 1px solid var(--sprite-border); display: flex; flex-direction: column; min-height: 0; padding: 10px 8px; gap: 10px; }
+#sidebar header { padding: 2px 8px; font-size: 15px; }
+/* On a Mac the window's buttons sit inside the sidebar: leave them room. */
+:root[data-os=macos] #sidebar { padding-top: 38px; background: color-mix(in srgb, var(--sprite-surface) 80%, transparent); }
+:root[data-os=macos] #sidebar header { display: none; }
+#ask-form { position: relative; }
+#ask-form kbd { position: absolute; right: 8px; top: 50%; translate: 0 -50%; pointer-events: none; }
+#ask:focus + kbd { display: none; }
+#sections { display: grid; gap: 2px; }
+#sections button { display: flex; justify-content: space-between; align-items: center; width: 100%; text-align: left; border: 0; background: none; padding: 6px 8px; }
+#sections button:hover { background: var(--sprite-border); }
+#sections button.on { background: var(--sprite-accent-soft); color: var(--sprite-text); font-weight: 600; }
+#sidebar footer { margin-top: auto; padding: 4px 8px; color: var(--sprite-muted); font-size: 13px; }
 
-section { display: grid; grid-template-rows: auto 1fr auto; min-height: 0; min-width: 0; }
-.banner { margin: 0; padding: 8px 16px; background: var(--panel); border-bottom: 1px solid var(--line); color: var(--soft); font-size: 13px; }
+#content { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.banner { margin: 0; padding: 8px 16px; background: var(--sprite-surface); border-bottom: 1px solid var(--sprite-border); color: var(--sprite-muted); font-size: 13px; }
 .banner button { margin-left: 8px; padding: 2px 10px; }
-#messages { overflow-y: auto; padding: 20px max(16px, calc(50% - 380px)); display: flex; flex-direction: column; gap: 12px; }
-.msg { max-width: 85%; white-space: pre-wrap; overflow-wrap: anywhere; }
-.msg.mine { align-self: flex-end; background: var(--mine); padding: 8px 12px; border-radius: 14px 14px 4px 14px; }
-.msg.failed { color: var(--bad); }
-.msg .doing { color: var(--soft); font-size: 13px; }
-.msg .doing.live::after { content: " …"; }
-.card { margin-top: 8px; border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; background: var(--panel); }
-.card b { display: block; font-size: 13px; color: var(--soft); font-weight: 500; }
-.files { color: var(--soft); font-size: 13px; }
-#composer { display: flex; gap: 8px; align-items: flex-end; padding: 12px max(16px, calc(50% - 380px)) 16px; }
-#text { resize: none; max-height: 180px; }
-@media (max-width: 640px) { #app { grid-template-columns: 1fr; } aside { display: none; } }
+.section { flex: 1; min-height: 0; min-width: 0; }
+.section.page { overflow-y: auto; padding: 24px max(24px, calc(50% - 440px)) 40px; }
+.section.split { display: grid; grid-template-columns: minmax(260px, 340px) 1fr; }
+.section.split > * { overflow-y: auto; padding: 24px; min-width: 0; }
+.section.split > :first-child { border-right: 1px solid var(--sprite-border); }
+
+/* Rows of things, the same in every section. */
+.list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--sprite-border); border-radius: var(--sprite-radius); background: var(--sprite-surface); }
+.list:empty { display: none; }
+.list > li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 9px 12px; }
+.list > li + li { border-top: 1px solid var(--sprite-border); }
+.list > li.pick { cursor: pointer; }
+.list > li.pick:hover, .list > li.on { background: var(--sprite-accent-soft); }
+.list small { display: block; color: var(--sprite-muted); }
+.list .end { flex: none; display: flex; gap: 8px; align-items: center; color: var(--sprite-muted); font-size: 13px; }
+.empty { color: var(--sprite-muted); margin: 0; }
+.bad { color: var(--sprite-danger); }
+dl.facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 20px; margin: 0; padding: 12px; border: 1px solid var(--sprite-border); border-radius: var(--sprite-radius); background: var(--sprite-surface); }
+dl.facts dt { color: var(--sprite-muted); }
+dl.facts dd { margin: 0; }
+@media (max-width: 760px) { #app { grid-template-columns: 150px 1fr; } #sections kbd, #ask-form kbd { display: none; } }

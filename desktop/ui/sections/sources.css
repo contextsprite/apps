@@ -1,0 +1,2 @@
+#s-sources .log { margin: 0; padding: 12px; border: 1px solid var(--sprite-border); border-radius: var(--sprite-radius); background: var(--sprite-surface); font: 12px/1.6 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+#s-sources label.check { margin: 0 0 12px; }

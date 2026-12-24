@@ -1,0 +1,9 @@
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.tile { border: 1px solid var(--sprite-border); border-radius: var(--sprite-radius); background: var(--sprite-surface); padding: 12px 14px; display: grid; gap: 4px; align-content: start; }
+.tile.urgent { border-color: var(--sprite-accent); }
+.tile small { color: var(--sprite-muted); }
+.tile strong { font-size: 16px; }
+.tile b { margin-top: 6px; font-size: 13px; color: var(--sprite-muted); font-weight: 600; }
+.tile p { margin: 0; white-space: pre-wrap; }
+.tile .line { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; }
+.tile .lead, .tile .figure { color: var(--sprite-muted); font-variant-numeric: tabular-nums; }

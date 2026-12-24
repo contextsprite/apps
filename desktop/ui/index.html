@@ -5,12 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sprite</title>
 <link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="sections/dashboard.css">
+<link rel="stylesheet" href="sections/chat.css">
+<link rel="stylesheet" href="sections/notes.css">
+<link rel="stylesheet" href="sections/sources.css">
+<link rel="stylesheet" href="sections/workflows.css">
+<link rel="stylesheet" href="sections/settings.css">
 </head>
 <body>
 <main id="claim" hidden>
   <form id="join-form" autocomplete="off">
     <h1>Join your Sprite</h1>
-    <p id="unkept" class="note" hidden>No keyring is running on this desktop, so nothing is kept: this pairing lasts until the window closes.</p>
+    <p id="unkept" class="note" hidden>This pairing lasts until the window closes.</p>
     <p class="note">On a device that already has your Sprite, open Devices and choose "Add a device". Type the code it shows here.</p>
     <label>Box address<input id="join-addr" placeholder="host:port" spellcheck="false" required></label>
     <label>Join code<input id="join-code" placeholder="XXXX-XXXX-XXXX" spellcheck="false" required></label>
@@ -37,34 +43,66 @@
 </main>
 
 <main id="app" hidden>
-  <aside>
-    <header><strong>Sprite</strong><button id="new-thread" title="New thread">+</button></header>
-    <nav id="threads"></nav>
-    <footer><span id="who"></span><button id="show-devices" class="quiet">Devices</button></footer>
+  <aside id="sidebar">
+    <header data-tauri-drag-region><strong data-tauri-drag-region>Sprite</strong></header>
+    <form id="ask-form"><input id="ask" placeholder="Ask" autocomplete="off" aria-label="Ask"><kbd>Ctrl K</kbd></form>
+    <nav id="sections">
+      <button data-section="dashboard"><span>Dashboard</span><kbd>1</kbd></button>
+      <button data-section="chat"><span>Chat</span><kbd>2</kbd></button>
+      <button data-section="notes"><span>Notes</span><kbd>3</kbd></button>
+      <button data-section="sources"><span>Sources</span><kbd>4</kbd></button>
+      <button data-section="workflows"><span>Workflows</span><kbd>5</kbd></button>
+      <button data-section="settings"><span>Settings</span><kbd>6</kbd></button>
+    </nav>
+    <footer><span id="who"></span></footer>
   </aside>
-  <section>
+  <div id="content">
     <p id="banner" class="banner" hidden></p>
-    <div id="messages"></div>
-    <form id="composer">
-      <textarea id="text" rows="1" placeholder="Message" autofocus></textarea>
-      <button type="submit" id="send">Send</button>
-      <button type="button" id="stop" hidden>Stop</button>
-    </form>
-  </section>
-</main>
-<dialog id="devices">
-  <h2>Devices</h2>
-  <ul id="device-list"></ul>
-  <p id="join-code-shown" class="key" hidden></p>
-  <label class="check"><input type="checkbox" id="unlock-alone"> Unlock the box by itself after a restart</label>
-  <p class="note">A box that restarts is locked until one of your devices opens it. This desktop does that while this window is open, and when it opens, as long as the box is where it was. Switched off, the box waits for you to press Unlock.</p>
-  <p id="devices-error" class="error" hidden></p>
-  <div class="row">
-    <button id="forget" class="quiet">Unpair this desktop</button>
-    <button id="add-device">Add a device</button>
-    <button id="close-devices">Done</button>
+    <section id="s-dashboard" class="section page" hidden></section>
+    <section id="s-chat" class="section" hidden>
+      <div id="thread-col">
+        <header><strong>Chat</strong><button id="new-thread" title="New thread (Ctrl N)">+</button></header>
+        <nav id="threads"></nav>
+      </div>
+      <div id="chat-pane">
+        <p id="chat-note" class="banner" hidden></p>
+        <div id="messages"></div>
+        <form id="composer">
+          <textarea id="text" rows="1" placeholder="Message"></textarea>
+          <button type="submit" id="send">Send</button>
+          <button type="button" id="stop" hidden>Stop</button>
+        </form>
+      </div>
+    </section>
+    <section id="s-notes" class="section" hidden><div id="notes-root"></div></section>
+    <section id="s-sources" class="section split" hidden></section>
+    <section id="s-workflows" class="section page" hidden>
+      <div id="workflows-root"></div>
+      <h2>On this machine</h2>
+      <div id="machine-root"></div>
+    </section>
+    <section id="s-settings" class="section page" hidden>
+      <h1>Settings</h1>
+      <div id="settings-box"></div>
+      <h2>Devices</h2>
+      <ul id="device-list" class="list"></ul>
+      <p id="join-code-shown" class="key" hidden></p>
+      <label class="check"><input type="checkbox" id="unlock-alone"> Unlock by itself after a restart</label>
+      <p id="devices-error" class="error" hidden></p>
+      <div class="row start">
+        <button id="add-device">Add a device</button>
+        <button id="forget" class="quiet">Unpair this desktop</button>
+      </div>
+    </section>
   </div>
-</dialog>
+</main>
 <script src="app.js"></script>
+<script src="theme.js"></script>
+<script src="sections/dashboard.js"></script>
+<script src="sections/chat.js"></script>
+<script src="sections/notes.js"></script>
+<script src="sections/sources.js"></script>
+<script src="sections/workflows.js"></script>
+<script src="sections/settings.js"></script>
 </body>
 </html>

@@ -1,0 +1,3 @@
+#workflows-root .words { padding: 12px; border: 1px solid var(--sprite-border); border-radius: var(--sprite-radius); background: var(--sprite-surface); display: grid; gap: 3px; }
+#workflows-root .note { margin-top: 8px; }
+#machine-root:empty { min-height: 24px; }

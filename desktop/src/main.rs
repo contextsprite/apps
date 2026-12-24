@@ -1,8 +1,9 @@
-//! Sprite on a desktop: one window to claim a box and talk with it.
+//! Sprite on a desktop: one window with the box's dashboard, conversations,
+//! sources, workflows and settings.
 //!
 //! Everything that talks to the box goes through `sprite-core`, the same
-//! core the phone apps use. This file only holds the secrets, hands the
-//! core's calls to the window, and turns its rows into JSON.
+//! core the phone apps use. This file holds the secrets and registers the
+//! commands; each section's commands are in its own module.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -11,13 +12,24 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use serde_json::{Value, json};
-use sprite_core::{ChatRow, LeaseOutcome, LockState, SecretStore, Sprite, SpriteError, ThreadRow, answer_lease_unwoken};
+use sprite_core::{LeaseOutcome, SecretStore, Sprite, SpriteError, answer_lease_unwoken};
+
+mod chat;
+mod dashboard;
+mod pairing;
+mod settings;
+mod sources;
+mod theme;
+mod workflows;
 
 const SERVICE: &str = "sprite-desktop";
 
 /// What this device is called on the box: the machine's name when it has one.
 fn device_name() -> String {
+    // `SPRITE_DESKTOP_NAME` gives it another name, for trying things out.
+    if let Some(name) = std::env::var("SPRITE_DESKTOP_NAME").ok().filter(|n| !n.trim().is_empty()) {
+        return name.trim().to_string();
+    }
     let host = std::fs::read_to_string("/etc/hostname").unwrap_or_default();
     match host.trim() {
         "" => "Desktop".into(),
@@ -193,204 +205,6 @@ async fn off<T: Send + 'static>(app: &tauri::State<'_, App>, call: impl FnOnce(A
         .map_err(|e| e.to_string())?
 }
 
-fn row(m: ChatRow) -> Value {
-    json!({
-        "seq": m.seq, "at": m.at, "mine": m.mine, "text": m.text,
-        "thinking": m.thinking, "failed": m.failed, "stopped": m.stopped, "doing": m.doing,
-        "waits": m.waits.len(),
-        "files": m.files.iter().map(|f| json!({ "name": f.name, "kind": f.kind })).collect::<Vec<_>>(),
-        // Cards as plain text for now: a title, a main line, what is under it.
-        "cards": m.cards.iter().map(|c| json!({ "title": c.title, "headline": c.headline, "text": c.text })).collect::<Vec<_>>(),
-    })
-}
-
-fn thread_row(t: ThreadRow) -> Value {
-    json!({ "id": t.id, "title": t.title, "by_sprite": t.by_sprite, "at": t.at, "last": t.last, "unread": t.unread })
-}
-
-/// Where the app stands: paired or not, and when paired what the box says.
-#[tauri::command]
-async fn start(app: tauri::State<'_, App>) -> Result<Value, String> {
-    let (kept, alone) = (app.kept, app.alone.clone());
-    off(&app, move |sprite| {
-        if !sprite.is_paired() {
-            return Ok(json!({ "paired": false, "kept": kept }));
-        }
-        let unlocks = alone.on();
-        let mut status = sprite.status();
-        if unlocks {
-            // A box that restarted is opened here, without a question.
-            if matches!(&status, Ok(s) if s.state == LockState::Locked && !s.needs_keys) && alone.answer() {
-                status = sprite.status();
-            }
-            // Found open: the lease is made, or renewed with a new key.
-            if matches!(&status, Ok(s) if s.state == LockState::Ready && !s.needs_keys) {
-                let _ = alone.keep(&sprite, false);
-            }
-        }
-        Ok(match status {
-            Ok(s) => json!({
-                "paired": true, "kept": kept, "unlocks": unlocks, "locked": s.state == LockState::Locked, "needs_keys": s.needs_keys,
-                "person": s.person_name, "role": s.role, "version": s.version,
-            }),
-            Err(e) => json!({ "paired": true, "kept": kept, "unlocks": unlocks, "error": e.to_string() }),
-        })
-    })
-    .await
-}
-
-/// The start of the key of the box at an address, to compare with its log
-/// before claiming. A claim link is read without contacting anything.
-#[tauri::command]
-async fn look(app: tauri::State<'_, App>, addr: String, link: String) -> Result<Value, String> {
-    off(&app, move |sprite| {
-        if link.trim().is_empty() {
-            return Ok(json!({ "box_key": sprite.box_key_at(addr.trim().to_string())? }));
-        }
-        let seen = sprite.read_claim_link(link.trim().to_string())?;
-        Ok(json!({ "box_key": seen.box_key, "addr": seen.addr }))
-    })
-    .await
-}
-
-#[tauri::command]
-async fn claim(app: tauri::State<'_, App>, addr: String, code: String, link: String, person: String) -> Result<(), String> {
-    let alone = app.alone.clone();
-    off(&app, move |sprite| {
-        let addr = addr.trim().to_string();
-        if link.trim().is_empty() {
-            sprite.claim_with_code(addr, code.trim().to_string(), person.trim().to_string(), device_name())?;
-        } else {
-            sprite.claim_with_link(
-                link.trim().to_string(),
-                (!addr.is_empty()).then_some(addr),
-                person.trim().to_string(),
-                device_name(),
-            )?;
-        }
-        alone.paired(&sprite);
-        Ok(())
-    })
-    .await
-}
-
-/// Join a box that is already claimed, with the code another device shows
-/// under Devices, "Add a device": typed with the address, or as its link.
-#[tauri::command]
-async fn join(app: tauri::State<'_, App>, addr: String, code: String) -> Result<(), String> {
-    let alone = app.alone.clone();
-    off(&app, move |sprite| {
-        let (addr, code) = (addr.trim().to_string(), code.trim().to_string());
-        if code.starts_with("sprite://") {
-            sprite.join_with_link(code, (!addr.is_empty()).then_some(addr), device_name())?;
-        } else {
-            sprite.join_with_code(addr, code, device_name())?;
-        }
-        alone.paired(&sprite);
-        Ok(())
-    })
-    .await
-}
-
-/// This person's devices, the one in hand first.
-#[tauri::command]
-async fn devices(app: tauri::State<'_, App>) -> Result<Vec<Value>, String> {
-    off(&app, |sprite| {
-        Ok(sprite
-            .devices()?
-            .into_iter()
-            .map(|d| json!({ "id": d.id, "name": d.name, "this": d.this, "how": d.how, "last_used": d.last_used, "in_use": d.in_use, "waiting": d.waiting }))
-            .collect())
-    })
-    .await
-}
-
-/// A code for one more device.
-#[tauri::command]
-async fn add_device(app: tauri::State<'_, App>) -> Result<Value, String> {
-    off(&app, |sprite| {
-        let made = sprite.add_device()?;
-        Ok(json!({ "code": made.code, "expires_at": made.expires_at }))
-    })
-    .await
-}
-
-#[tauri::command]
-async fn remove_device(app: tauri::State<'_, App>, id: String) -> Result<(), String> {
-    off(&app, move |sprite| sprite.remove_device(id, false)).await
-}
-
-/// Let in a device that asked to join through iCloud and waits, or turn it away.
-#[tauri::command]
-async fn answer_device(app: tauri::State<'_, App>, id: String, allow: bool) -> Result<(), String> {
-    off(&app, move |sprite| if allow { sprite.allow_device(id) } else { sprite.refuse_device(id) }).await
-}
-
-#[tauri::command]
-async fn unlock(app: tauri::State<'_, App>) -> Result<(), String> {
-    off(&app, |sprite| sprite.unlock()).await
-}
-
-/// The switch under Devices: whether this desktop opens the box by itself
-/// after a restart. Off drops the lease here and on the box. Answers where
-/// the switch now stands, and separately what went wrong with the lease.
-#[tauri::command]
-async fn set_unlock_alone(app: tauri::State<'_, App>, on: bool) -> Result<Value, String> {
-    let alone = app.alone.clone();
-    off(&app, move |sprite| {
-        let fault = alone.switch(&sprite, on)?;
-        Ok(json!({ "on": on, "error": fault.map(|e| e.to_string()) }))
-    })
-    .await
-}
-
-#[tauri::command]
-async fn forget(app: tauri::State<'_, App>) -> Result<(), String> {
-    off(&app, |sprite| sprite.forget()).await
-}
-
-#[tauri::command]
-async fn threads(app: tauri::State<'_, App>) -> Result<Vec<Value>, String> {
-    off(&app, |sprite| Ok(sprite.threads()?.into_iter().map(thread_row).collect())).await
-}
-
-#[tauri::command]
-async fn new_thread(app: tauri::State<'_, App>) -> Result<Value, String> {
-    off(&app, |sprite| Ok(thread_row(sprite.new_thread()?))).await
-}
-
-#[tauri::command]
-async fn chat(app: tauri::State<'_, App>, thread: String, before: u64) -> Result<Value, String> {
-    off(&app, move |sprite| {
-        let page = sprite.chat(thread, before)?;
-        Ok(json!({ "messages": page.messages.into_iter().map(row).collect::<Vec<_>>(), "has_model": page.has_model, "seq": page.seq }))
-    })
-    .await
-}
-
-#[tauri::command]
-async fn say(app: tauri::State<'_, App>, thread: String, text: String) -> Result<Vec<Value>, String> {
-    off(&app, move |sprite| Ok(sprite.say(thread, text, vec![])?.into_iter().map(row).collect())).await
-}
-
-#[tauri::command]
-async fn stop(app: tauri::State<'_, App>, thread: String) -> Result<(), String> {
-    off(&app, move |sprite| sprite.chat_stop(thread)).await
-}
-
-/// Wait for something to change in the conversations; the window asks again each time.
-#[tauri::command]
-async fn wait(app: tauri::State<'_, App>, since: u64) -> Result<Value, String> {
-    let alone = app.alone.clone();
-    off(&app, move |sprite| {
-        let news = sprite.chat_wait(since, 50)?;
-        // A window left open for weeks keeps its lease from running out.
-        let _ = alone.keep(&sprite, false);
-        Ok(json!({ "seq": news.seq, "changed": news.changed }))
-    })
-    .await
-}
-
 fn main() {
     // `SPRITE_DESKTOP_NO_KEYRING=1` keeps nothing on purpose: for trying a test box
     // without leaving its keys in the keyring.
@@ -420,24 +234,18 @@ fn main() {
             }),
         })
         .invoke_handler(tauri::generate_handler![
-            start,
-            look,
-            claim,
-            join,
-            devices,
-            add_device,
-            remove_device,
-            answer_device,
-            unlock,
-            set_unlock_alone,
-            forget,
-            threads,
-            new_thread,
-            chat,
-            say,
-            stop,
-            wait
+            pairing::start, pairing::look, pairing::claim, pairing::join, pairing::unlock, pairing::forget,
+            chat::threads, chat::new_thread, chat::chat, chat::say, chat::stop, chat::wait,
+            dashboard::dashboard, dashboard::todo_done, dashboard::reply_run,
+            sources::sources, sources::source, sources::pause_source, sources::refresh_source,
+            workflows::workflows, workflows::workflow, workflows::enable_workflow, workflows::run_workflow,
+            settings::settings, settings::devices, settings::add_device, settings::remove_device, settings::answer_device, settings::set_unlock_alone,
+            theme::theme
         ])
+        .setup(|app| {
+            theme::watch(app.handle().clone());
+            Ok(())
+        })
         .build(tauri::generate_context!())
         .expect("the window could not be opened")
         .run(move |_, event| {

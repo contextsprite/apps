@@ -1,0 +1,21 @@
+#s-chat { display: grid; grid-template-columns: 240px 1fr; }
+#thread-col { border-right: 1px solid var(--sprite-border); display: flex; flex-direction: column; min-height: 0; }
+#thread-col header { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; }
+#threads { overflow-y: auto; padding: 0 8px 8px; }
+#threads button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 8px 10px; }
+#threads button.on { background: var(--sprite-accent-soft); }
+#threads .title { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#threads .unread .title { font-weight: 600; }
+#threads .last { display: block; color: var(--sprite-muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#chat-pane { display: grid; grid-template-rows: auto 1fr auto; min-height: 0; min-width: 0; }
+#messages { overflow-y: auto; padding: 20px max(16px, calc(50% - 380px)); display: flex; flex-direction: column; gap: 12px; }
+.msg { max-width: 85%; white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg.mine { align-self: flex-end; background: var(--sprite-accent-soft); padding: 8px 12px; border-radius: var(--sprite-radius); }
+.msg.failed { color: var(--sprite-danger); }
+.msg .doing { color: var(--sprite-muted); font-size: 13px; }
+.msg .doing.live::after { content: " …"; }
+.msg .card { margin-top: 8px; border: 1px solid var(--sprite-border); border-radius: var(--sprite-radius); padding: 8px 12px; background: var(--sprite-surface); }
+.msg .card b { display: block; font-size: 13px; color: var(--sprite-muted); font-weight: 500; }
+.files { color: var(--sprite-muted); font-size: 13px; }
+#composer { display: flex; gap: 8px; align-items: flex-end; padding: 12px max(16px, calc(50% - 380px)) 16px; }
+#text { resize: none; max-height: 180px; }
