@@ -325,8 +325,8 @@ impl Sprite {
     /// the rest in the keychain that syncs. A box that has one already is
     /// left alone when this device does not hold it: the keychain has not
     /// caught up yet, or does not sync. Asking on another device first is
-    /// switched on with it, since that is how it starts out; `set_ask_first`
-    /// switches it off. Off: the box forgets the key, so the copy in the
+    /// switched on before it, since that is how it starts out, and the key
+    /// is not given if that fails; `set_ask_first` switches it off. Off: the box forgets the key, so the copy in the
     /// keychain lets nobody in.
     pub fn carry(&self, on: bool) -> Result<bool> {
         let inner = self.lock();
@@ -346,15 +346,20 @@ impl Sprite {
             Some(key) => key,
             None => DeviceKey::generate(),
         };
+        // Whoever holds the keychain cannot get in alone unless the person
+        // says so, and the box must have said it asks before it is given a
+        // key to let devices in with. If this fails nothing has been given,
+        // and switching on again starts over.
+        let ask: AskFirst = client.put("/v1/person/ask", &AskFirst { ask_first: true })?;
+        if !ask.ask_first {
+            return Err(refused("Sprite could not switch on asking on another device first. Try again."));
+        }
         let _: serde_json::Value = client.put(
             "/v1/person/key",
             &PersonKey {
                 public_key: person.public_b64(),
             },
         )?;
-        // Whoever holds the keychain cannot get in alone unless the person
-        // says so. A box from before the question has no such switch.
-        let _ = client.put::<AskFirst>("/v1/person/ask", &AskFirst { ask_first: true });
         let carried = Carried {
             box_id: paired.box_id.clone(),
             addr: paired.addr.clone(),

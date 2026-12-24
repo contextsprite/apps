@@ -38,7 +38,7 @@ final class NotificationService: UNNotificationServiceExtension {
                         // The words to answer with become buttons; the app
                         // gives the run the one that was tapped.
                         self.content?.userInfo["sprite-run"] = notice.run
-                        self.content?.categoryIdentifier = Self.category(for: notice.choices)
+                        self.content?.categoryIdentifier = Self.category(for: notice.choices, unlockFirst: notice.run.hasPrefix(NoticeDestination.deviceRun))
                     }
                     self.lock.unlock()
                 }
@@ -66,11 +66,16 @@ final class NotificationService: UNNotificationServiceExtension {
     }
 
     /// A notification category whose buttons are these words, registered
-    /// before the notification is shown. Returns its name.
-    private static func category(for choices: [String]) -> String {
-        let name = "sprite-answer-" + choices.joined(separator: "-")
+    /// before the notification is shown. Returns its name. Letting a new
+    /// device in asks for the phone to be unlocked first: whoever picks up
+    /// a locked phone must not be able to say yes. Refusing does not.
+    private static func category(for choices: [String], unlockFirst: Bool) -> String {
+        let name = (unlockFirst ? "sprite-unlock-" : "sprite-answer-") + choices.joined(separator: "-")
         let actions = choices.prefix(4).map { word in
-            UNNotificationAction(identifier: word, title: word.prefix(1).uppercased() + word.dropFirst(), options: word == "no" || word == "refuse" ? [.destructive] : [])
+            let no = word == "no" || word == "refuse"
+            var options: UNNotificationActionOptions = no ? [.destructive] : []
+            if unlockFirst && !no { options.insert(.authenticationRequired) }
+            return UNNotificationAction(identifier: word, title: word.prefix(1).uppercased() + word.dropFirst(), options: options)
         }
         let center = UNUserNotificationCenter.current()
         let done = DispatchSemaphore(value: 0)
