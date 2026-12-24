@@ -48,9 +48,9 @@ fn a_device_that_joins_through_the_keychain_waits_to_be_allowed() {
     assert_eq!(ask.choices, ["allow", "refuse"]);
 
     phone.allow_device(devices[1].id.clone()).unwrap();
-    assert_eq!(tablet.join_wait().unwrap(), JoinWait::In);
+    assert_eq!(tablet.join_wait().unwrap(), JoinWait::Joined);
     assert!(tablet.is_paired() && !tablet.join_waiting() && !tablet.needs_keys());
-    assert_eq!(tablet.join_wait().unwrap(), JoinWait::In, "asking again changes nothing");
+    assert_eq!(tablet.join_wait().unwrap(), JoinWait::Joined, "asking again changes nothing");
     let status = tablet.status().unwrap();
     assert_eq!(
         (status.state, status.person_name.as_str(), status.needs_keys),
@@ -87,7 +87,7 @@ fn a_device_that_joins_through_the_keychain_waits_to_be_allowed() {
     assert_eq!(third.join_wait().unwrap(), JoinWait::Locked);
     assert!(third.is_paired() && third.needs_keys());
     phone.unlock().unwrap();
-    assert_eq!(third.join_wait().unwrap(), JoinWait::In);
+    assert_eq!(third.join_wait().unwrap(), JoinWait::Joined);
     assert!(!third.needs_keys());
 
     // ---- a code from the phone is a yes: no more waiting ----
@@ -105,7 +105,7 @@ fn a_device_that_joins_through_the_keychain_waits_to_be_allowed() {
     let fifth = open("fifth", Secrets::new(&icloud));
     fifth.join_carried("Watch".into()).unwrap();
     assert!(fifth.is_paired() && !fifth.join_waiting());
-    assert_eq!(fifth.join_wait().unwrap(), JoinWait::In);
+    assert_eq!(fifth.join_wait().unwrap(), JoinWait::Joined);
 
     sprite_box.rt.shutdown_timeout(std::time::Duration::from_secs(2));
 }

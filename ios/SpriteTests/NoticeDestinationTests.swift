@@ -12,6 +12,10 @@ final class NoticeDestinationTests: XCTestCase {
         }
         XCTAssertEqual(NoticeDestination.news(source: "", hasRun: true), .today)
         XCTAssertNil(NoticeDestination.news(source: "unknown", hasRun: false))
+        let asks = NoticeDestination.news(source: "sprite", hasRun: true, run: "device:d1")
+        XCTAssertEqual(asks, .devices)
+        XCTAssertEqual(NoticeDestination.tapped(value: asks?.rawValue, thread: nil), .devices)
+        XCTAssertEqual(NoticeDestination.news(source: "sprite", hasRun: true, run: "r1"), .today)
     }
 
     func testDeliveredNotifications() {

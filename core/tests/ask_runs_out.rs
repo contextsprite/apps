@@ -39,7 +39,7 @@ fn a_device_nobody_answers_about_is_turned_away_and_may_ask_again() {
     assert_eq!(tablet.join_wait().unwrap(), JoinWait::Waiting);
     let waiting = phone.devices().unwrap().into_iter().find(|d| d.waiting).unwrap();
     phone.allow_device(waiting.id).unwrap();
-    assert_eq!(tablet.join_wait().unwrap(), JoinWait::In);
+    assert_eq!(tablet.join_wait().unwrap(), JoinWait::Joined);
     assert!(tablet.is_paired());
 
     sprite_box.rt.shutdown_timeout(Duration::from_secs(2));

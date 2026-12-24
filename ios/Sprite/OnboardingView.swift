@@ -5,7 +5,7 @@ import SwiftUI
 struct OnboardingView: View {
     @EnvironmentObject var model: AppModel
 
-    enum Step: Int, CaseIterable { case welcome, how, ready, name, connect, typed, done, join, joinTyped }
+    enum Step: Int, CaseIterable { case welcome, how, ready, name, connect, typed, done, join, joinTyped, waiting }
 
     @State private var step: Step = .welcome
     @State private var name = ""
@@ -17,6 +17,9 @@ struct OnboardingView: View {
     @State private var scanning = false
     /// The Sprite this person's iCloud Keychain carries, if any.
     @State private var carried: CarriedSprite?
+    /// This device asked to join and was refused on another device, or
+    /// nobody answered in time.
+    @State private var turnedAway = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -32,6 +35,7 @@ struct OnboardingView: View {
                 case .done: done
                 case .join: join
                 case .joinTyped: joinTyped
+                case .waiting: waiting
                 }
             }
             .transition(.opacity)
@@ -39,7 +43,11 @@ struct OnboardingView: View {
         .animation(.easeInOut(duration: 0.2), value: step)
         .onChange(of: model.pendingLink, initial: true) { linkArrived() }
         .onChange(of: step) { problem = nil; linkArrived() }
-        .task { carried = model.sprite.carriedSprite() }
+        .task {
+            carried = model.sprite.carriedSprite()
+            // It asked before the app was closed, and still waits.
+            if model.joinWaiting { step = .waiting }
+        }
         #if !targetEnvironment(macCatalyst)
         .fullScreenCover(isPresented: $scanning) {
             ScanSheet { link in
@@ -62,10 +70,16 @@ struct OnboardingView: View {
             Text("Sprite holds your notes, tasks and the things your assistants should know about you, on a box you own instead of someone else's cloud.")
                 .font(.title3).foregroundStyle(.secondary)
             if busy { Working("Joining your Sprite\u{2026}") }
+            if turnedAway {
+                Problem("This device was not let in. It was refused on your other device, or nobody answered within ten minutes. You can ask again.")
+            }
             if let problem { Problem(problem) }
         } actions: {
             if carried != nil {
-                Button("Join my Sprite") { run(where: carried?.addr) { try await model.joinCarried() } }
+                Button("Join my Sprite") {
+                    turnedAway = false
+                    run(where: carried?.addr) { try await model.joinCarried() }
+                }
                     .buttonStyle(PrimaryButtonStyle()).disabled(busy)
                 Button("Set up a new box") { step = .how }.buttonStyle(SecondaryButtonStyle()).disabled(busy)
             } else {
@@ -253,6 +267,54 @@ struct OnboardingView: View {
         }
     }
 
+    /// "Ask me on another device first" is on: this device is not in until
+    /// one that is says so.
+    private var waiting: some View {
+        Page {
+            SymbolTile(symbol: "hourglass", tint: .spriteAmber, size: 56)
+            Text("Waiting for your other device").font(.largeTitle.bold())
+            Text("Open Sprite on a device that already has it. It asks \u{201C}Allow a new device?\u{201D} Choose Allow there, and this device carries on by itself.")
+                .font(.title3).foregroundStyle(.secondary)
+            Text("Nothing of yours reaches this device until then. If nobody answers within ten minutes, it stops waiting and you can ask again.")
+                .font(.subheadline).foregroundStyle(.secondary)
+            Working("Waiting to be allowed\u{2026}")
+            if let problem { Problem(problem) }
+        } actions: {
+            Button("Use a code instead") { step = .join }.buttonStyle(SecondaryButtonStyle())
+            Button("Stop waiting") {
+                Task {
+                    await model.stopWaiting()
+                    step = .welcome
+                }
+            }
+            .buttonStyle(SecondaryButtonStyle())
+        }
+        .task { await waitToBeAllowed() }
+    }
+
+    /// Ask the box every few seconds whether this device was allowed. It
+    /// stops when the screen is left.
+    private func waitToBeAllowed() async {
+        while !Task.isCancelled, model.joinWaiting {
+            do {
+                switch try await model.joinWait() {
+                case .joined, .locked:
+                    step = .done
+                    return
+                case .turnedAway:
+                    turnedAway = true
+                    step = .welcome
+                    return
+                case .waiting:
+                    problem = nil
+                }
+            } catch {
+                problem = explain(error, addr: carried?.addr)
+            }
+            try? await Task.sleep(for: .seconds(3))
+        }
+    }
+
     private var done: some View {
         Page {
             SymbolTile(symbol: "checkmark", tint: .spriteAmber, size: 72)
@@ -313,16 +375,16 @@ struct OnboardingView: View {
         case .ready: return 2
         case .name: return 3
         case .connect, .typed, .done: return 4
-        case .join, .joinTyped: return 4
+        case .join, .joinTyped, .waiting: return 4
         }
     }
 
-    private var canGoBack: Bool { step != .welcome && step != .done && !busy }
+    private var canGoBack: Bool { step != .welcome && step != .done && step != .waiting && !busy }
 
     private func back() {
         switch step {
         case .typed: step = .connect
-        case .join: step = .welcome
+        case .join: step = model.joinWaiting ? .waiting : .welcome
         case .joinTyped: step = .join
         default: if let previous = Step(rawValue: step.rawValue - 1) { step = previous }
         }
@@ -389,7 +451,7 @@ struct OnboardingView: View {
         Task {
             do {
                 try await work()
-                if model.justPaired { step = .done }
+                if model.justPaired { step = .done } else if model.joinWaiting { step = .waiting }
             } catch {
                 problem = explain(error, addr: addr)
             }

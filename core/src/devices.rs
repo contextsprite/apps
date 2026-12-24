@@ -66,7 +66,7 @@ pub struct DeviceRow {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum JoinWait {
     /// It is in and holds its keys.
-    In,
+    Joined,
     /// The person asked to be asked first: one of their other devices has
     /// to allow this one. Ask again in a few seconds.
     Waiting,
@@ -190,7 +190,7 @@ impl Sprite {
             Some(p) => p.waiting,
         };
         if !waiting && self.secrets.get(SECRET_DATA.into()).is_some() {
-            return Ok(JoinWait::In);
+            return Ok(JoinWait::Joined);
         }
         let (status, body) = client_of(&inner)?.get_raw("/v1/keys")?;
         let said: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
@@ -199,7 +199,7 @@ impl Sprite {
                 let keys: DeviceKeys = serde_json::from_value(said).map_err(|_| refused("The box sent a key this app can't read"))?;
                 self.keep_keys(&keys)?;
                 self.let_in(&mut inner)?;
-                Ok(JoinWait::In)
+                Ok(JoinWait::Joined)
             }
             403 if said["state"] == STATE_WAITING => Ok(JoinWait::Waiting),
             // Allowed while the box is locked: in, and the keys follow.

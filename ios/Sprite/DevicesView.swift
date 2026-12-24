@@ -8,6 +8,9 @@ struct DevicesView: View {
     @EnvironmentObject var model: AppModel
     @State private var devices: [DeviceRow] = []
     @State private var carried = false
+    @State private var askFirst = false
+    /// The waiting device an answer is on its way for.
+    @State private var answering: String?
     @State private var problem: String?
     @State private var adding: JoinCodeRow?
     @State private var removing: DeviceRow?
@@ -21,15 +24,19 @@ struct DevicesView: View {
             }
             Section {
                 ForEach(devices, id: \.id) { device in
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(device.name.isEmpty ? "A device" : device.name).font(.headline)
-                        Text(line(device)).font(.footnote).foregroundStyle(.secondary)
-                    }
-                    .swipeActions(edge: .trailing) {
-                        if !device.this {
-                            Button("Remove", role: .destructive) { removing = device }
+                    if device.waiting {
+                        waitingRow(device)
+                    } else {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(device.name.isEmpty ? "A device" : device.name).font(.headline)
+                            Text(line(device)).font(.footnote).foregroundStyle(.secondary)
                         }
-                        Button("Rename") { newName = device.name; renaming = device }.tint(.spriteSky)
+                        .swipeActions(edge: .trailing) {
+                            if !device.this {
+                                Button("Remove", role: .destructive) { removing = device }
+                            }
+                            Button("Rename") { newName = device.name; renaming = device }.tint(.spriteSky)
+                        }
                     }
                 }
                 Button { add() } label: { Label("Add a device", systemImage: "plus") }
@@ -39,9 +46,22 @@ struct DevicesView: View {
             } footer: {
                 Text("Your other Apple devices join without a code. Each one is named here and you are told when it joins.")
             }
+            if carried {
+                Section {
+                    Toggle("Ask me on another device first", isOn: Binding(get: { askFirst }, set: { ask($0) }))
+                } footer: {
+                    Text("A device that joins through iCloud waits until you allow it here or on another device you already use. If nobody answers within ten minutes it is turned away. A device you add with a code never waits.")
+                }
+            }
         }
         .navigationTitle("Devices")
-        .task { await load() }
+        // A device that asks to join shows up while this screen is open.
+        .task {
+            while !Task.isCancelled {
+                await load()
+                try? await Task.sleep(for: .seconds(5))
+            }
+        }
         .refreshable { await load() }
         .sheet(item: $adding) { code in AddDeviceSheet(code: code) { Task { await load() } } }
         .confirmationDialog(
@@ -59,6 +79,52 @@ struct DevicesView: View {
             TextField("Name", text: $newName)
             Button("Save") { rename() }
             Button("Cancel", role: .cancel) {}
+        }
+    }
+
+    /// A device that asked to join through iCloud and is not in yet.
+    private func waitingRow(_ device: DeviceRow) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(device.name.isEmpty ? "A new device" : device.name).font(.headline)
+            Text("Asks to join through iCloud. Allow it only if it is yours.")
+                .font(.footnote).foregroundStyle(.secondary)
+            HStack(spacing: 10) {
+                Button("Allow") { answer(device, allow: true) }.buttonStyle(.borderedProminent)
+                Button("Refuse", role: .destructive) { answer(device, allow: false) }.buttonStyle(.bordered)
+            }
+            .disabled(answering != nil)
+        }
+        .padding(.vertical, 4)
+    }
+
+    private func answer(_ device: DeviceRow, allow: Bool) {
+        answering = device.id
+        Task {
+            do {
+                if allow {
+                    try await model.core { try $0.allowDevice(id: device.id) }
+                } else {
+                    try await model.core { try $0.refuseDevice(id: device.id) }
+                }
+                problem = nil
+                await load()
+            } catch {
+                // Answered meanwhile on another device, or it waited too long.
+                await load()
+                problem = model.text(error)
+            }
+            answering = nil
+            // The question about it leaves the dashboard as well.
+            await model.loadOverview()
+        }
+    }
+
+    private func ask(_ on: Bool) {
+        Task {
+            do {
+                askFirst = try await model.core { try $0.setAskFirst(on: on) }
+                problem = nil
+            } catch { problem = model.text(error) }
         }
     }
 
@@ -81,6 +147,8 @@ struct DevicesView: View {
         do {
             devices = try await model.core { try $0.devices() }
             carried = try await model.core { try $0.carriedOn() }
+            // A box from before the question has no such switch.
+            askFirst = (try? await model.core { try $0.askFirst() }) ?? false
             problem = nil
         } catch { problem = model.text(error) }
     }
@@ -120,6 +188,8 @@ struct DevicesView: View {
                 let now = try await model.core { try $0.carry(on: on) }
                 model.carryOff = !on
                 carried = now
+                // Switching it on switches asking first on with it.
+                askFirst = (try? await model.core { try $0.askFirst() }) ?? false
                 // On was asked for and the box keeps another device's key
                 // that has not reached this one.
                 problem = on && !now ? "iCloud Keychain has not brought your Sprite to this device yet. Check that iCloud Keychain is on." : nil

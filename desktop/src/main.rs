@@ -202,7 +202,7 @@ async fn devices(app: tauri::State<'_, App>) -> Result<Vec<Value>, String> {
         Ok(sprite
             .devices()?
             .into_iter()
-            .map(|d| json!({ "id": d.id, "name": d.name, "this": d.this, "how": d.how, "last_used": d.last_used, "in_use": d.in_use }))
+            .map(|d| json!({ "id": d.id, "name": d.name, "this": d.this, "how": d.how, "last_used": d.last_used, "in_use": d.in_use, "waiting": d.waiting }))
             .collect())
     })
     .await
@@ -221,6 +221,12 @@ async fn add_device(app: tauri::State<'_, App>) -> Result<Value, String> {
 #[tauri::command]
 async fn remove_device(app: tauri::State<'_, App>, id: String) -> Result<(), String> {
     off(&app, move |sprite| sprite.remove_device(id, false)).await
+}
+
+/// Let in a device that asked to join through iCloud and waits, or turn it away.
+#[tauri::command]
+async fn answer_device(app: tauri::State<'_, App>, id: String, allow: bool) -> Result<(), String> {
+    off(&app, move |sprite| if allow { sprite.allow_device(id) } else { sprite.refuse_device(id) }).await
 }
 
 #[tauri::command]
@@ -300,6 +306,7 @@ fn main() {
             devices,
             add_device,
             remove_device,
+            answer_device,
             unlock,
             forget,
             threads,

@@ -1,11 +1,16 @@
 /// Shared by the notification extension and the app. Only the extension
 /// sees the decrypted source. Never infer a destination from display text.
 enum NoticeDestination: String {
-    case chat, box, updates, today
+    case chat, box, updates, today, devices
 
     static let key = "sprite-destination"
 
-    static func news(source: String, hasRun: Bool) -> Self? {
+    /// What a run is called when it asks about a device that waits to join.
+    static let deviceRun = "device:"
+
+    static func news(source: String, hasRun: Bool, run: String = "") -> Self? {
+        // "Allow a new device?" is answered under Devices.
+        if run.hasPrefix(deviceRun) { return .devices }
         if source.hasPrefix("chat:") { return .chat }
         if source == "update" { return .updates }
         // Today lists workflow questions, proposal reviews and approvals.

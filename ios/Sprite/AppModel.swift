@@ -7,6 +7,9 @@ import UserNotifications
 @MainActor
 final class AppModel: ObservableObject {
     @Published var paired = false
+    /// This device asked to join through iCloud and waits for one of the
+    /// person's other devices to allow it.
+    @Published var joinWaiting = false
     /// True from a successful claim until setup's last screen is dismissed.
     @Published var justPaired = false
     @Published var notes: [NoteRow] = []
@@ -94,6 +97,7 @@ final class AppModel: ObservableObject {
         browser = BrowserController(sprite: Core.shared)
         location = LocationFeeder(sprite: sprite)
         paired = sprite.isPaired()
+        joinWaiting = sprite.joinWaiting()
         notes = sprite.notes()
         if paired { startWatching() }
         NotificationCenter.default.addObserver(forName: .spritePushToken, object: nil, queue: .main) { [weak self] note in
@@ -176,6 +180,7 @@ final class AppModel: ObservableObject {
         location.stop()
         do { try await core { try $0.forget() } } catch { show(error) }
         paired = false
+        joinWaiting = false
         justPaired = false
         locked = false
         offline = false
@@ -230,10 +235,34 @@ final class AppModel: ObservableObject {
     func joinCarried() async throws {
         let device = UIDevice.current.name
         try await core { try $0.joinCarried(deviceName: device) }
+        // "Ask me on another device first" is on: not in yet.
+        if sprite.joinWaiting() {
+            joinWaiting = true
+            return
+        }
         await didPair()
     }
 
+    /// Ask the box where this device stands while it waits to be allowed.
+    /// Allowed, it is paired from here on; turned away, it has forgotten the box.
+    func joinWait() async throws -> JoinWait {
+        let state = try await core { try $0.joinWait() }
+        switch state {
+        case .joined, .locked: await didPair()
+        case .turnedAway: joinWaiting = false
+        case .waiting: break
+        }
+        return state
+    }
+
+    /// The person gave up waiting to be allowed.
+    func stopWaiting() async {
+        _ = try? await core { try $0.forget() }
+        joinWaiting = false
+    }
+
     private func didPair() async {
+        joinWaiting = false
         justPaired = true
         paired = true
         await refresh()
@@ -337,7 +366,19 @@ final class AppModel: ObservableObject {
 
     /// Answer a run: yes or no to its question, or a word its message offered.
     func reply(run: String, word: String) async {
-        do { _ = try await core { try $0.replyRun(run: run, word: word) } } catch { show(error) }
+        do {
+            if run.hasPrefix(NoticeDestination.deviceRun) {
+                // "Allow a new device?" is answered to the device, not to a run.
+                let id = String(run.dropFirst(NoticeDestination.deviceRun.count))
+                if word == "allow" {
+                    try await core { try $0.allowDevice(id: id) }
+                } else {
+                    try await core { try $0.refuseDevice(id: id) }
+                }
+            } else {
+                _ = try await core { try $0.replyRun(run: run, word: word) }
+            }
+        } catch { show(error) }
         await loadOverview()
     }
 
@@ -475,6 +516,8 @@ final class AppModel: ObservableObject {
         case .today:
             dashboardID = UUID()
             tab = 0
+        case .devices:
+            openSettings(.devices)
         }
     }
 

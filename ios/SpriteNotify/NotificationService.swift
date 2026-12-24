@@ -30,7 +30,7 @@ final class NotificationService: UNNotificationServiceExtension {
                     if let picture { self.content?.attachments = [picture] }
                     self.content?.title = notice.title
                     self.content?.body = notice.text
-                    if let destination = NoticeDestination.news(source: notice.source, hasRun: !notice.run.isEmpty) {
+                    if let destination = NoticeDestination.news(source: notice.source, hasRun: !notice.run.isEmpty, run: notice.run) {
                         self.content?.userInfo[NoticeDestination.key] = destination.rawValue
                     }
                     if notice.fromChat { self.content?.userInfo["sprite-chat"] = notice.thread }
@@ -70,7 +70,7 @@ final class NotificationService: UNNotificationServiceExtension {
     private static func category(for choices: [String]) -> String {
         let name = "sprite-answer-" + choices.joined(separator: "-")
         let actions = choices.prefix(4).map { word in
-            UNNotificationAction(identifier: word, title: word.prefix(1).uppercased() + word.dropFirst(), options: word == "no" ? [.destructive] : [])
+            UNNotificationAction(identifier: word, title: word.prefix(1).uppercased() + word.dropFirst(), options: word == "no" || word == "refuse" ? [.destructive] : [])
         }
         let center = UNUserNotificationCenter.current()
         let done = DispatchSemaphore(value: 0)

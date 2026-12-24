@@ -73,20 +73,41 @@ const how = { claim: 'set the box up', code: 'joined with a code', icloud: 'join
 async function loadDevices() {
   let all;
   try { all = await call('devices'); } catch (e) { return devicesError(e); }
+  // A press on "Remove" that waits for its second press stays as it is.
+  if ($('device-list').querySelector('[data-sure="1"]')) return;
   $('device-list').replaceChildren(...all.map(d => {
     const item = document.createElement('li');
     const text = document.createElement('div');
     text.textContent = d.name || 'A device';
     const small = document.createElement('small');
-    small.textContent = (d.this ? 'This desktop · ' : '') + (how[d.how] || '');
+    small.textContent = d.waiting
+      ? 'Asks to join through iCloud. Allow it only if it is yours.'
+      : (d.this ? 'This desktop · ' : '') + (how[d.how] || '');
     text.append(small);
     item.append(text);
-    if (!d.this) {
+    if (d.waiting) {
+      const answers = document.createElement('span');
+      answers.className = 'answers';
+      for (const [word, allow] of [['Allow', true], ['Refuse', false]]) {
+        const button = document.createElement('button');
+        if (!allow) button.className = 'quiet';
+        button.textContent = word;
+        button.onclick = async () => {
+          for (const b of answers.children) b.disabled = true;
+          devicesError('');
+          try { await call('answer_device', { id: d.id, allow }); } catch (e) { devicesError(e); }
+          loadDevices();
+        };
+        answers.append(button);
+      }
+      item.append(answers);
+    } else if (!d.this) {
       const off = document.createElement('button');
       off.className = 'quiet';
       off.textContent = 'Remove';
       off.onclick = async () => {
         if (off.dataset.sure !== '1') { off.dataset.sure = '1'; off.textContent = 'Remove it?'; return; }
+        off.dataset.sure = '';
         try { await call('remove_device', { id: d.id }); } catch (e) { return devicesError(e); }
         loadDevices();
       };
@@ -95,6 +116,9 @@ async function loadDevices() {
     return item;
   }));
 }
+
+// A device that asks to join shows up while the dialog is open.
+setInterval(() => { if ($('devices').open) loadDevices(); }, 5000);
 
 function devicesError(e) {
   $('devices-error').hidden = !e;
