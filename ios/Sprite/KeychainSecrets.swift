@@ -5,9 +5,9 @@ import Security
 /// Keychain: this device only, readable after the first unlock so that the
 /// notification extension can answer for the app while the phone is locked.
 ///
-/// The app and its notification extension share one keychain group. A build
-/// that is not signed (the simulator, CI) has no group and uses the app's
-/// own keychain.
+/// The app and its extensions share one keychain group, and the Mac build
+/// names the same one. A build that is not signed (the simulator, CI) has no
+/// group and uses the app's own keychain.
 ///
 /// A name starting with `synced.` is the one item that travels: it is kept
 /// in iCloud Keychain, so the person's other Apple devices see it.
