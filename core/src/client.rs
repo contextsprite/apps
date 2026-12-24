@@ -103,7 +103,7 @@ impl Client {
         })
     }
 
-    fn send<T: DeserializeOwned>(&self, method: &str, path: &str, body: Vec<u8>, signed: bool, timeout: Option<u64>) -> Result<T> {
+    fn send_raw(&self, method: &str, path: &str, body: Vec<u8>, signed: bool, timeout: Option<u64>) -> Result<(u16, String)> {
         let mut req = self.http.request(method.parse().expect("a method"), format!("{}{path}", self.base));
         if signed {
             let time = crate::now();
@@ -118,10 +118,34 @@ impl Client {
         let resp = req.header("content-type", "application/json").body(body).send().map_err(offline)?;
         let status = resp.status().as_u16();
         let text = resp.text().map_err(offline)?;
+        Ok((status, text))
+    }
+
+    fn send<T: DeserializeOwned>(&self, method: &str, path: &str, body: Vec<u8>, signed: bool, timeout: Option<u64>) -> Result<T> {
+        let (status, text) = self.send_raw(method, path, body, signed, timeout)?;
         match status {
             200 => serde_json::from_str(&text).map_err(|e| SpriteError::Refused {
                 reason: format!("Sprite sent an answer this app can't read: {e}"),
             }),
+            423 => Err(SpriteError::Locked),
+            _ => {
+                let reason = serde_json::from_str::<serde_json::Value>(&text)
+                    .ok()
+                    .and_then(|v| v["error"].as_str().map(str::to_string))
+                    .unwrap_or_else(|| format!("Sprite answered {status}"));
+                Err(SpriteError::Refused { reason })
+            }
+        }
+    }
+
+    /// POST, treating HTTP 409 Conflict as `Ok(None)`.
+    pub fn post_or_conflict<T: DeserializeOwned>(&self, path: &str, body: &impl Serialize) -> Result<Option<T>> {
+        let (status, text) = self.send_raw("POST", path, serde_json::to_vec(body).unwrap_or_default(), true, None)?;
+        match status {
+            200 => serde_json::from_str(&text).map(Some).map_err(|e| SpriteError::Refused {
+                reason: format!("Sprite sent an answer this app can't read: {e}"),
+            }),
+            409 => Ok(None),
             423 => Err(SpriteError::Locked),
             _ => {
                 let reason = serde_json::from_str::<serde_json::Value>(&text)

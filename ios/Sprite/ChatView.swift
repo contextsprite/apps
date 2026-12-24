@@ -112,6 +112,8 @@ struct Conversation: View {
     @State private var camera = false
     @State private var problem: String?
     @State private var forgetting = false
+    /// The privacy question id currently being answered.
+    @State private var answeringPrivacy: String?
     /// Whether the keyboard is up for the message field.
     @State private var writing = false
     /// Whether this conversation is the page in front.
@@ -219,6 +221,33 @@ struct Conversation: View {
         }
     }
 
+    /// Answer the box's question on a private source read.
+    private func answerPrivacy(seq: UInt64, id: String, send: Bool) {
+        guard answeringPrivacy == nil else { return }
+        answeringPrivacy = id
+        Task {
+            do {
+                _ = try await model.core { try $0.chatPrivacy(seq: seq, id: id, send: send) }
+                problem = nil
+            } catch { problem = model.text(error) }
+            _ = await load()
+            answeringPrivacy = nil
+        }
+    }
+
+    /// Mark a card filled by the box as wrong.
+    private func markCardWrong(seq: UInt64, title: String) async -> Bool {
+        let id = thread
+        do {
+            _ = try await model.core { try $0.markCardWrong(thread: id, seq: seq, title: title) }
+            problem = nil
+            return true
+        } catch {
+            problem = model.text(error)
+            return false
+        }
+    }
+
     private func putAway() {
         writing = false
         hideKeyboard()
@@ -243,7 +272,14 @@ struct Conversation: View {
                         // On an answer that is whole, not on what the person said.
                         let answer = !message.mine && !message.thinking
                         VStack(alignment: .leading, spacing: 0) {
-                            ChatBubble(message: message, queued: queued(message)) { stop() }
+                            ChatBubble(
+                                message: message,
+                                queued: queued(message),
+                                answeringPrivacy: answeringPrivacy,
+                                sendNow: { stop() },
+                                onPrivacy: { answerPrivacy(seq: message.seq, id: $0, send: $1) },
+                                onCardWrong: { await markCardWrong(seq: message.seq, title: $0) }
+                            )
                             // Holding the words selects them, so the menu is also under the answer.
                             if answer {
                                 Menu {
@@ -264,7 +300,7 @@ struct Conversation: View {
                         }
                     }
                     if let sending {
-                        ChatBubble(message: ChatRow(seq: 0, at: 0, mine: true, text: sending, thinking: false, failed: false, stopped: false, doing: "", waits: [], files: attached, cards: []))
+                        ChatBubble(message: ChatRow(seq: 0, at: 0, mine: true, text: sending, thinking: false, failed: false, stopped: false, doing: "", privacy: nil, waits: [], files: attached, cards: []))
                             .opacity(0.6)
                     }
                     Color.clear.frame(height: 1).id("end")
@@ -692,8 +728,14 @@ struct ChatBubble: View {
     let message: ChatRow
     /// It waits on the box behind an answer still being worked on.
     var queued = false
+    /// The privacy question id currently being answered.
+    var answeringPrivacy: String? = nil
     /// Stops that answer, so this one is answered now.
     var sendNow: () -> Void = {}
+    /// Answers the box's privacy question: (questionId, sendToModel).
+    var onPrivacy: (String, Bool) -> Void = { _, _ in }
+    /// Marks a box-filled card as wrong: (cardTitle) -> succeeded.
+    var onCardWrong: (String) async -> Bool = { _ in false }
 
     var body: some View {
         VStack(alignment: message.mine ? .trailing : .leading, spacing: 8) {
@@ -701,11 +743,24 @@ struct ChatBubble: View {
                 Label("Stopped", systemImage: "stop.circle").font(.footnote).foregroundStyle(.secondary)
             }
             if message.thinking {
-                HStack(spacing: 10) {
-                    ProgressView()
-                    Text(message.doing.isEmpty ? "Thinking" : message.doing).foregroundStyle(.secondary)
+                if let question = message.privacy {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(question.text)
+                        HStack(spacing: 10) {
+                            Button("Send them") { onPrivacy(question.id, true) }
+                                .buttonStyle(.borderedProminent)
+                            Button("Just show me") { onPrivacy(question.id, false) }
+                                .buttonStyle(.bordered)
+                        }
+                        .disabled(answeringPrivacy == question.id)
+                    }
+                } else {
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text(message.doing.isEmpty ? "Thinking" : message.doing).foregroundStyle(.secondary)
+                    }
+                    .frame(minHeight: 28)
                 }
-                .frame(minHeight: 28)
             } else {
                 ForEach(message.files, id: \.id) { file in
                     if file.kind == "photo" {
@@ -737,7 +792,7 @@ struct ChatBubble: View {
                 }
             }
             ForEach(Array(message.cards.enumerated()), id: \.offset) { _, card in
-                ChatCardView(card: card)
+                ChatCardView(card: card, onWrong: card.fromBox ? { await onCardWrong(card.title) } : nil)
             }
             ForEach(message.waits, id: \.id) { wait in
                 if wait.kind == "workflow" {
@@ -785,6 +840,9 @@ struct ChatBubble: View {
 /// line, then its parts as a dashboard card shows them.
 struct ChatCardView: View {
     let card: ChatCardRow
+    var onWrong: (() async -> Bool)? = nil
+    @State private var marking = false
+    @State private var markedWrong = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -805,6 +863,30 @@ struct ChatCardView: View {
                 } else {
                     CardPartView(part: part)
                 }
+            }
+            if card.fromBox, let onWrong {
+                HStack {
+                    Spacer()
+                    if markedWrong {
+                        Text("Marked as wrong")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Button("This is wrong") {
+                            guard !marking else { return }
+                            marking = true
+                            Task {
+                                if await onWrong() { markedWrong = true }
+                                marking = false
+                            }
+                        }
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .buttonStyle(.plain)
+                        .disabled(marking)
+                    }
+                }
+                .padding(.top, 6)
             }
         }
         .padding(14)

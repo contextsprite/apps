@@ -8,7 +8,13 @@ use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 
 use sprite_core::{LeaseOutcome, LockState, SecretStore, Sprite, SpriteError, answer_lease};
-use sprite_testkit::{free_addr, wait_until_up};
+use sprite_testkit::wait_until_up;
+
+/// An address nothing listens on yet.
+fn free_addr() -> std::net::SocketAddr {
+    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    format!("127.0.0.1:{port}").parse().unwrap()
+}
 
 #[derive(Default)]
 struct MemorySecrets(Mutex<BTreeMap<String, Vec<u8>>>);
