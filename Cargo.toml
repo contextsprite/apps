@@ -28,3 +28,16 @@ lto = true
 codegen-units = 1
 panic = "abort"
 strip = true
+
+# Lighter debug info for everyday builds. Full debug info for every dependency
+# made the build folder grow to tens of GB. Backtraces in our own code still
+# show file and line; dependencies and build scripts carry none.
+# Release builds (the iOS and Android libraries) are not affected.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+[profile.dev.build-override]
+debug = false
