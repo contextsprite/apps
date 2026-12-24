@@ -8,7 +8,9 @@ struct DevicesView: View {
     @EnvironmentObject var model: AppModel
     @State private var devices: [DeviceRow] = []
     @State private var carried = false
-    @State private var askFirst = false
+    /// What the box last said about asking first. Nil until it has
+    /// answered once: the switch is not offered as Off on a guess.
+    @State private var askFirst: Bool?
     /// The waiting device an answer is on its way for.
     @State private var answering: String?
     @State private var problem: String?
@@ -48,9 +50,10 @@ struct DevicesView: View {
             }
             if carried {
                 Section {
-                    Toggle("Ask me on another device first", isOn: Binding(get: { askFirst }, set: { ask($0) }))
+                    Toggle("Ask me on another device first", isOn: Binding(get: { askFirst ?? false }, set: { ask($0) }))
+                        .disabled(askFirst == nil)
                 } footer: {
-                    Text("A device that joins through iCloud waits until you allow it here or on another device you already use. If nobody answers within ten minutes it is turned away. A device you add with a code never waits.")
+                    Text(askFirst == nil ? "Your Sprite has not said yet whether this is on. It is read again in a moment." : "A device that joins through iCloud waits until you allow it here or on another device you already use. If nobody answers within ten minutes it is turned away. A device you add with a code never waits.")
                 }
             }
         }
@@ -147,10 +150,20 @@ struct DevicesView: View {
         do {
             devices = try await model.core { try $0.devices() }
             carried = try await model.core { try $0.carriedOn() }
-            // A box from before the question has no such switch.
-            askFirst = (try? await model.core { try $0.askFirst() }) ?? false
-            problem = nil
+            problem = await readAskFirst()
         } catch { problem = model.text(error) }
+    }
+
+    /// Read the switch from the box. When that fails the last answer stays
+    /// as it is and what went wrong is returned, so a hiccup never shows
+    /// the switch as Off.
+    private func readAskFirst() async -> String? {
+        do {
+            askFirst = try await model.core { try $0.askFirst() }
+            return nil
+        } catch {
+            return "Could not read \"Ask me on another device first\" from your Sprite. \(model.text(error))"
+        }
     }
 
     private func add() {
@@ -189,10 +202,10 @@ struct DevicesView: View {
                 model.carryOff = !on
                 carried = now
                 // Switching it on switches asking first on with it.
-                askFirst = (try? await model.core { try $0.askFirst() }) ?? false
+                let unread = await readAskFirst()
                 // On was asked for and the box keeps another device's key
                 // that has not reached this one.
-                problem = on && !now ? "iCloud Keychain has not brought your Sprite to this device yet. Check that iCloud Keychain is on." : nil
+                problem = on && !now ? "iCloud Keychain has not brought your Sprite to this device yet. Check that iCloud Keychain is on." : unread
             } catch { problem = model.text(error) }
         }
     }
