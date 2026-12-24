@@ -22,6 +22,8 @@ input:focus, textarea:focus, button:focus-visible { outline: 2px solid var(--acc
 #claim form { width: min(440px, 100%); display: grid; gap: 14px; }
 #claim h1 { font-size: 22px; margin: 0; }
 label { display: grid; gap: 4px; color: var(--soft); font-size: 13px; }
+label.check { display: flex; align-items: center; gap: 8px; margin: 12px 0 4px; color: var(--ink); font-size: inherit; }
+label.check input { width: auto; }
 .note { margin: 0; color: var(--soft); font-size: 13px; }
 .key { margin: 0; font-family: ui-monospace, monospace; }
 .error { margin: 0; color: var(--bad); }

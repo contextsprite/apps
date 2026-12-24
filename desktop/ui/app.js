@@ -13,22 +13,28 @@ let thread = '';        // '' is the main conversation
 let seq = 0;            // where to wait from
 let round = 0;          // which load is the latest, so an older answer is dropped
 let waiting = false;
+let again = 0;          // the timer that looks at a locked or unreachable box again
 
 async function begin() {
   let state;
+  clearTimeout(again);
   try { state = await call('start'); } catch (e) { state = { paired: true, error: String(e) }; }
   $('claim').hidden = state.paired;
   $('app').hidden = !state.paired;
   $('unkept').hidden = state.kept !== false;
   if (!state.paired) return $('join-addr').focus();
   $('who').textContent = state.person || '';
+  $('unlock-alone').checked = state.unlocks !== false;
   if (state.needs_keys && !state.error) {
     // Joined while the box was locked: the keys come once another device opens it.
     banner('Waiting for one of your other devices to open Sprite.');
     return setTimeout(begin, 4000);
   }
   banner(state.error ? state.error : state.locked ? 'The box is locked.' : '', state.locked && !state.error ? ['Unlock', unlockBox] : null);
-  if (state.locked || state.error) return;
+  // Out of reach, or locked where this desktop may not open it by itself
+  // (or was told not to): look again, in case the box comes back or another
+  // device opens it.
+  if (state.locked || state.error) { again = setTimeout(begin, 10000); return; }
   await Promise.all([loadThreads(), loadChat()]);
   $('text').focus();
   watch();
@@ -46,6 +52,7 @@ function banner(text, action) {
 }
 
 async function unlockBox() {
+  clearTimeout(again);
   try { await call('unlock'); } catch (e) { return banner(String(e), ['Try again', unlockBox]); }
   begin();
 }
@@ -70,11 +77,20 @@ $('join-form').onsubmit = async event => {
 
 const how = { claim: 'set the box up', code: 'joined with a code', icloud: 'joined through iCloud' };
 
+// The device whose "Remove" was pressed once. It lets go by itself after a
+// few seconds, as "Unpair this desktop" does.
+let armed = '';
+let disarm = 0;
+function arm(id) {
+  clearTimeout(disarm);
+  armed = id;
+  if (id) disarm = setTimeout(() => arm(''), 4000);
+  loadDevices();
+}
+
 async function loadDevices() {
   let all;
   try { all = await call('devices'); } catch (e) { return devicesError(e); }
-  // A press on "Remove" that waits for its second press stays as it is.
-  if ($('device-list').querySelector('[data-sure="1"]')) return;
   $('device-list').replaceChildren(...all.map(d => {
     const item = document.createElement('li');
     const text = document.createElement('div');
@@ -104,11 +120,13 @@ async function loadDevices() {
     } else if (!d.this) {
       const off = document.createElement('button');
       off.className = 'quiet';
-      off.textContent = 'Remove';
+      // The first press arms it. The list is drawn again every few seconds,
+      // so which one is armed is kept outside it.
+      off.textContent = armed === d.id ? 'Remove it?' : 'Remove';
       off.onclick = async () => {
-        if (off.dataset.sure !== '1') { off.dataset.sure = '1'; off.textContent = 'Remove it?'; return; }
-        off.dataset.sure = '';
-        try { await call('remove_device', { id: d.id }); } catch (e) { return devicesError(e); }
+        if (armed !== d.id) return arm(d.id);
+        arm('');
+        try { await call('remove_device', { id: d.id }); } catch (e) { devicesError(e); }
         loadDevices();
       };
       item.append(off);
@@ -125,7 +143,16 @@ function devicesError(e) {
   $('devices-error').textContent = e ? String(e) : '';
 }
 
-$('show-devices').onclick = () => { devicesError(''); $('join-code-shown').hidden = true; $('devices').showModal(); loadDevices(); };
+$('unlock-alone').onchange = async () => {
+  const box = $('unlock-alone');
+  const on = box.checked;
+  box.disabled = true;
+  devicesError('');
+  try { await call('set_unlock_alone', { on }); } catch (e) { box.checked = !on; devicesError(e); }
+  box.disabled = false;
+};
+
+$('show-devices').onclick = () => { armed = ''; devicesError(''); $('join-code-shown').hidden = true; $('devices').showModal(); loadDevices(); };
 $('close-devices').onclick = () => $('devices').close();
 $('add-device').onclick = async () => {
   devicesError('');

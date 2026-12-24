@@ -13,7 +13,15 @@ struct DevicesView: View {
     @State private var askFirst: Bool?
     /// The waiting device an answer is on its way for.
     @State private var answering: String?
-    @State private var problem: String?
+    /// What went wrong, by what was being done. Each stays until the same
+    /// thing next works, so the list reading itself again every few seconds
+    /// does not wipe what a switch or an answer just said.
+    @State private var problems: [Doing: String] = [:]
+    /// Changes on their way to the box. While there is one, the reading
+    /// every few seconds is skipped, and a reading that began before it
+    /// does not put the old value back.
+    @State private var sending = 0
+    @State private var changes = 0
     @State private var adding: JoinCodeRow?
     @State private var removing: DeviceRow?
     @State private var renaming: DeviceRow?
@@ -21,8 +29,8 @@ struct DevicesView: View {
 
     var body: some View {
         List {
-            if let problem {
-                Section { Label(problem, systemImage: "exclamationmark.triangle.fill").font(.footnote) }
+            ForEach(Doing.allCases.filter { problems[$0] != nil }, id: \.self) { what in
+                Section { Label(problems[what] ?? "", systemImage: "exclamationmark.triangle.fill").font(.footnote) }
             }
             Section {
                 ForEach(devices, id: \.id) { device in
@@ -61,7 +69,7 @@ struct DevicesView: View {
         // A device that asks to join shows up while this screen is open.
         .task {
             while !Task.isCancelled {
-                await load()
+                if sending == 0 { await load() }
                 try? await Task.sleep(for: .seconds(5))
             }
         }
@@ -100,34 +108,43 @@ struct DevicesView: View {
         .padding(.vertical, 4)
     }
 
-    private func answer(_ device: DeviceRow, allow: Bool) {
-        answering = device.id
+    /// Send one change to the box, then read the screen again. What went
+    /// wrong is kept under `what` until the same thing works.
+    private func change(_ what: Doing, _ work: @escaping @MainActor () async throws -> Void) {
+        sending += 1
+        changes += 1
         Task {
             do {
-                if allow {
-                    try await model.core { try $0.allowDevice(id: device.id) }
-                } else {
-                    try await model.core { try $0.refuseDevice(id: device.id) }
-                }
-                problem = nil
-                await load()
-            } catch {
-                // Answered meanwhile on another device, or it waited too long.
-                await load()
-                problem = model.text(error)
+                try await work()
+                problems[what] = nil
+            } catch { problems[what] = model.text(error) }
+            sending -= 1
+            changes += 1
+            await load()
+        }
+    }
+
+    private func answer(_ device: DeviceRow, allow: Bool) {
+        answering = device.id
+        change(.answer) {
+            // A refusal here may mean it was answered meanwhile on another
+            // device, or waited too long: the list is read again either way.
+            defer {
+                answering = nil
+                // The question about it leaves the dashboard as well.
+                Task { await model.loadOverview() }
             }
-            answering = nil
-            // The question about it leaves the dashboard as well.
-            await model.loadOverview()
+            if allow {
+                try await model.core { try $0.allowDevice(id: device.id) }
+            } else {
+                try await model.core { try $0.refuseDevice(id: device.id) }
+            }
         }
     }
 
     private func ask(_ on: Bool) {
-        Task {
-            do {
-                askFirst = try await model.core { try $0.setAskFirst(on: on) }
-                problem = nil
-            } catch { problem = model.text(error) }
+        change(.ask) {
+            askFirst = try await model.core { try $0.setAskFirst(on: on) }
         }
     }
 
@@ -147,40 +164,48 @@ struct DevicesView: View {
     }
 
     private func load() async {
+        let began = changes
+        // What was read while a change was on its way may be the old value.
+        var current: Bool { began == changes && sending == 0 }
         do {
-            devices = try await model.core { try $0.devices() }
-            carried = try await model.core { try $0.carriedOn() }
-            problem = await readAskFirst()
-        } catch { problem = model.text(error) }
-    }
-
-    /// Read the switch from the box. When that fails the last answer stays
-    /// as it is and what went wrong is returned, so a hiccup never shows
-    /// the switch as Off.
-    private func readAskFirst() async -> String? {
-        do {
-            askFirst = try await model.core { try $0.askFirst() }
-            return nil
+            let list = try await model.core { try $0.devices() }
+            let carries = try await model.core { try $0.carriedOn() }
+            guard current else { return }
+            devices = list
+            carried = carries
+            problems[.load] = nil
         } catch {
-            return "Could not read \"Ask me on another device first\" from your Sprite. \(model.text(error))"
+            if current { problems[.load] = model.text(error) }
+            return
+        }
+        // Read the switch from the box. When that fails the last answer
+        // stays as it is and what went wrong is said, so a hiccup never
+        // shows the switch as Off.
+        do {
+            let asks = try await model.core { try $0.askFirst() }
+            guard current else { return }
+            askFirst = asks
+            problems[.read] = nil
+        } catch {
+            if current { problems[.read] = "Could not read \"Ask me on another device first\" from your Sprite. \(model.text(error))" }
         }
     }
 
     private func add() {
         Task {
-            do { adding = try await model.core { try $0.addDevice() } } catch { problem = model.text(error) }
+            do {
+                adding = try await model.core { try $0.addDevice() }
+                problems[.add] = nil
+            } catch { problems[.add] = model.text(error) }
         }
     }
 
     private func remove(lost: Bool) {
         guard let device = removing else { return }
         removing = nil
-        Task {
-            do {
-                try await model.core { try $0.removeDevice(id: device.id, lost: lost) }
-                if lost { model.carryOff = true }
-            } catch { problem = model.text(error) }
-            await load()
+        change(.remove) {
+            try await model.core { try $0.removeDevice(id: device.id, lost: lost) }
+            if lost { model.carryOff = true }
         }
     }
 
@@ -189,26 +214,32 @@ struct DevicesView: View {
         let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
         renaming = nil
         guard !name.isEmpty else { return }
-        Task {
-            do { try await model.core { try $0.renameDevice(id: device.id, name: name) } } catch { problem = model.text(error) }
-            await load()
+        change(.rename) {
+            try await model.core { try $0.renameDevice(id: device.id, name: name) }
         }
     }
 
     private func carry(_ on: Bool) {
-        Task {
-            do {
-                let now = try await model.core { try $0.carry(on: on) }
-                model.carryOff = !on
-                carried = now
-                // Switching it on switches asking first on with it.
-                let unread = await readAskFirst()
-                // On was asked for and the box keeps another device's key
-                // that has not reached this one.
-                problem = on && !now ? "iCloud Keychain has not brought your Sprite to this device yet. Check that iCloud Keychain is on." : unread
-            } catch { problem = model.text(error) }
+        change(.carry) {
+            let now = try await model.core { try $0.carry(on: on) }
+            model.carryOff = !on
+            carried = now
+            // On was asked for and the box keeps another device's key
+            // that has not reached this one.
+            if on && !now { throw NotCarried() }
+            // Switching it on switches asking first on with it: the screen
+            // is read again once this is done.
         }
     }
+}
+
+/// The things this screen does, each with its own line for what went wrong.
+private enum Doing: CaseIterable {
+    case load, read, answer, ask, carry, add, remove, rename
+}
+
+private struct NotCarried: LocalizedError {
+    var errorDescription: String? { "iCloud Keychain has not brought your Sprite to this device yet. Check that iCloud Keychain is on." }
 }
 
 extension JoinCodeRow: Identifiable {

@@ -70,9 +70,19 @@ final class AppModel: ObservableObject {
     var waitingApprovals: Int { approvals.filter { $0.state == "waiting" }.count }
     /// Workflows an assistant wrote that wait for the person's yes.
     var waitingWorkflows: Int { workflows.filter(\.waiting).count }
-    /// The person chose to let this phone unlock the box after a restart.
-    @Published var backgroundUnlock = UserDefaults.standard.bool(forKey: "backgroundUnlock") {
+    /// This device unlocks the box by itself after a restart. On unless the
+    /// person switched it off: a device that never chose has nothing stored
+    /// and gets on, and an explicit off stays off.
+    @Published var backgroundUnlock = AppModel.unlocksUnlessOff {
         didSet { UserDefaults.standard.set(backgroundUnlock, forKey: "backgroundUnlock") }
+    }
+    private nonisolated static var unlocksUnlessOff: Bool {
+        #if targetEnvironment(macCatalyst)
+        // The Mac build has no switch for it and is not woken yet.
+        return false
+        #else
+        return UserDefaults.standard.object(forKey: "backgroundUnlock") as? Bool ?? true
+        #endif
     }
     /// The person switched "Carry my Sprite in iCloud" off, or it was
     /// switched off for a lost device: do not switch it back on unasked.
@@ -105,7 +115,10 @@ final class AppModel: ObservableObject {
             Task { @MainActor in await self?.gotPushToken(token) }
         }
         // The token can change between launches; ask for it each time.
-        if paired && (backgroundUnlock || takesNotices) { Task { await registerForPushes(asking: false) } }
+        // A phone that had the app before unlocking by itself was the rule
+        // is asked for notifications here, once: iOS asks only while the
+        // person has not answered.
+        if paired && (backgroundUnlock || takesNotices) { Task { await registerForPushes(asking: backgroundUnlock) } }
     }
 
     // MARK: Unlocking by itself after a restart
@@ -127,7 +140,13 @@ final class AppModel: ObservableObject {
 
     func disableBackgroundUnlock() async {
         backgroundUnlock = false
+        await dropLease()
+    }
+
+    /// Give the lease up, here and on the box. The person's choice stays as it is.
+    private func dropLease() async {
         notificationsDenied = false
+        leaseRenewed = nil
         do {
             try await core { try $0.leaseDrop() }
             // Workflows may still have things to tell this phone.
@@ -176,7 +195,8 @@ final class AppModel: ObservableObject {
     }
 
     func forgetBox() async {
-        if backgroundUnlock { await disableBackgroundUnlock() }
+        // Unpairing is not switching it off: the next box gets a lease again.
+        if backgroundUnlock { await dropLease() }
         location.stop()
         do { try await core { try $0.forget() } } catch { show(error) }
         paired = false
@@ -265,8 +285,13 @@ final class AppModel: ObservableObject {
         joinWaiting = false
         justPaired = true
         paired = true
+        // The lease is made here, with no extra tap: the box is open.
+        leaseRenewed = nil
         await refresh()
         startWatching()
+        // Notifications are what wake this device. Asked once, over the
+        // last screen of setup, which says what they are for.
+        if backgroundUnlock { Task { await registerForPushes(asking: true) } }
     }
 
     /// Once per launch: take the keys a device that joined a locked box
@@ -370,10 +395,12 @@ final class AppModel: ObservableObject {
             if run.hasPrefix(NoticeDestination.deviceRun) {
                 // "Allow a new device?" is answered to the device, not to a run.
                 let id = String(run.dropFirst(NoticeDestination.deviceRun.count))
-                if word == "allow" {
-                    try await core { try $0.allowDevice(id: id) }
-                } else {
-                    try await core { try $0.refuseDevice(id: id) }
+                // Only these two words answer it; any other is ignored, as
+                // the notification's buttons are in the core.
+                switch word {
+                case "allow": try await core { try $0.allowDevice(id: id) }
+                case "refuse": try await core { try $0.refuseDevice(id: id) }
+                default: return
                 }
             } else {
                 _ = try await core { try $0.replyRun(run: run, word: word) }

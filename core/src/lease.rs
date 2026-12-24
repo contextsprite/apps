@@ -124,6 +124,20 @@ pub fn renew(secrets: &Arc<dyn SecretStore>, paired: &Paired, client: &Client) -
 /// lease if the box is where it was; never ask the person anything.
 #[uniffi::export]
 pub fn answer_lease(secrets: Arc<dyn SecretStore>, net: String) -> LeaseOutcome {
+    answer(secrets, Some(&net))
+}
+
+/// A device nothing wakes, such as a desktop app that is running or has
+/// just started, looks at its box by itself and answers its lease. No push
+/// brought a network tag, so the home check rests on what the box reports:
+/// the router it had when the lease was made, and, when the lease knows
+/// networks the relay saw the box on, one of those.
+#[uniffi::export]
+pub fn answer_lease_unwoken(secrets: Arc<dyn SecretStore>) -> LeaseOutcome {
+    answer(secrets, None)
+}
+
+fn answer(secrets: Arc<dyn SecretStore>, net: Option<&str>) -> LeaseOutcome {
     let Some(mut lease) = load(&secrets) else {
         return LeaseOutcome::NoLease;
     };
@@ -161,7 +175,11 @@ pub fn answer_lease(secrets: Arc<dyn SecretStore>, net: String) -> LeaseOutcome 
         // network this phone knows as home, and the box reports the router
         // it had then. A lease made before the relay had seen the box has
         // no home yet, and waits for the person to open the app once.
-        let at_home = !net.is_empty() && lease.nets.contains(&net) && state.home.gateway == lease.gateway;
+        let known = match net {
+            Some(net) => !net.is_empty() && lease.nets.iter().any(|n| n == net),
+            None => lease.nets.is_empty() || lease.nets.contains(&state.home.net),
+        };
+        let at_home = known && state.home.gateway == lease.gateway;
         if !at_home {
             // The key just proposed was never sent: drop it again.
             lease.keys.remove(0);

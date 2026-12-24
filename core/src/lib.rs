@@ -19,7 +19,7 @@ mod lines;
 mod local;
 mod workflows;
 
-pub use lease::{LeaseOutcome, answer_lease, answer_run};
+pub use lease::{LeaseOutcome, answer_lease, answer_lease_unwoken, answer_run};
 
 use std::collections::HashMap;
 use std::path::PathBuf;

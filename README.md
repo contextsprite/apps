@@ -50,6 +50,7 @@ cargo run -p sprite-desktop
 - **Joining a Sprite you already have.** On a device that is in, open Devices and choose "Add a device"; type the box's address and the code it shows into this app. The code works once, for ten minutes. A new box can be set up from here as well.
 - **Keys go to the desktop's keyring** (the Secret Service: GNOME Keyring, KWallet, KeePassXC), never to a file. With no keyring running nothing is kept: the app says so and the pairing lasts until the window closes. `SPRITE_DESKTOP_NO_KEYRING=1` does the same on purpose.
 - Its other state is in `~/.local/share/sprite-desktop` (`SPRITE_DESKTOP_DIR` to put it elsewhere).
+- **It opens a restarted box by itself**, like the phone: it makes a lease when it pairs or joins and renews it, and answers it while the window is open and when the app starts, as long as the box is where it was. Nothing wakes a desktop, so a closed app opens nothing. The lease is in the keyring with the other keys. The switch is under Devices.
 - Not there yet: answers that wait for your yes (use the phone), files, notifications, a tray icon and a hotkey, packages, Windows and macOS.
 
 To try it against a test box, build `sprited` in a checkout of the hub and start one with an empty data folder; its log prints the claim code:
