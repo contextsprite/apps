@@ -1,7 +1,7 @@
 //! Workflows on the box.
 
-use serde_json::{Value, json};
 use crate::{App, off};
+use serde_json::{Value, json};
 
 // The core does not give the row's type a name outside itself, so this is
 // a macro where a function would do.

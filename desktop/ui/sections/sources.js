@@ -16,10 +16,7 @@
     const rows = d.sources.map(s => {
       const state = el('span', s.state === 'trouble' ? 'bad' : '', words[s.state] || s.state);
       const row = item(s.name, (kinds[s.connector] || {}).name || s.connector, state);
-      row.classList.add('pick');
-      row.classList.toggle('on', s.id === picked);
-      row.onclick = () => { picked = s.id; load(); };
-      return row;
+      return sprite.pick(row, s.id === picked, () => { picked = s.id; load(); });
     });
     left.replaceChildren(el('h1', '', 'Sources'), el('h2', '', 'Yours'), list(rows, 'No sources yet.'));
     if (d.kinds.length) {

@@ -27,10 +27,7 @@
       const under = w.waiting ? 'Waiting for your yes'
         : [w.runs + (w.runs === 1 ? ' run' : ' runs'), w.active ? w.active + ' under way' : '', w.written_by && 'by ' + w.written_by].filter(Boolean).join(' · ');
       const row = item(w.name, under, switchFor(w));
-      row.classList.add('pick');
-      row.classList.toggle('on', w.id === picked);
-      row.onclick = () => { picked = picked === w.id ? '' : w.id; load(); };
-      return row;
+      return sprite.pick(row, w.id === picked, () => { picked = picked === w.id ? '' : w.id; load(); });
     });
     const detail = el('div', 'flow');
     root.replaceChildren(el('h1', '', 'Workflows'), list(rows, 'No workflows yet.'), detail);

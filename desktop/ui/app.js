@@ -30,7 +30,23 @@ const sprite = {
     for (const each of this.order) $('s-' + each).hidden = each !== name;
     for (const button of $('sections').children) button.classList.toggle('on', button.dataset.section === name);
     const to = this.sections[name];
-    if (this.ready && to && to.show) to.show();
+    // The keyboard is in the section now: Tab reaches its first row, and
+    // Page Down and End scroll it.
+    $('s-' + name).focus();
+    if (!this.ready) return;
+    // What went wrong in the section left behind is not said in the next one.
+    this.banner('');
+    if (to && to.show) to.show();
+  },
+
+  // A row that opens something: by a click, or Enter when it is reached with Tab.
+  pick(row, on, open) {
+    row.classList.add('pick');
+    row.classList.toggle('on', on);
+    row.tabIndex = 0;
+    row.onclick = open;
+    row.onkeydown = event => { if (event.key === 'Enter' && event.target === row) open(); };
+    return row;
   },
 
   banner(text, action) {
@@ -115,6 +131,7 @@ async function unlockBox() {
 
 // ---- the sidebar and the keyboard ----
 
+for (const name of sprite.order) $('s-' + name).tabIndex = -1;
 for (const button of $('sections').children) button.onclick = () => sprite.go(button.dataset.section);
 
 // Ctrl+N: a new note in Notes, a new thread anywhere else.

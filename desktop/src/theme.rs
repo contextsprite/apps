@@ -39,7 +39,10 @@ fn read() -> Option<String> {
 /// How round Hyprland draws its windows' corners, in pixels: the window's
 /// own corners follow it. `None` where Hyprland does not answer.
 fn rounding() -> Option<u64> {
-    let said = std::process::Command::new("hyprctl").args(["getoption", "decoration:rounding", "-j"]).output().ok()?;
+    let said = std::process::Command::new("hyprctl")
+        .args(["getoption", "decoration:rounding", "-j"])
+        .output()
+        .ok()?;
     serde_json::from_slice::<Value>(&said.stdout).ok()?.get("int")?.as_u64()
 }
 
