@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Editor demo: one editor on a host that owns the note</title>
+<link rel="stylesheet" href="editor.css">
+<style>
+  :root {
+    color-scheme: light dark;
+    --sprite-background: #fbfaf7; --sprite-surface: #ffffff; --sprite-text: #1d1c1a;
+    --sprite-muted: #6b675f; --sprite-accent: #2f5fb3; --sprite-border: #dedad0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --sprite-background: #171614; --sprite-surface: #1f1e1b; --sprite-text: #ece9e2;
+      --sprite-muted: #a19c91; --sprite-accent: #8fb2ee; --sprite-border: #33312c;
+    }
+  }
+  body { margin: 0; background: var(--sprite-background); color: var(--sprite-text);
+         font-family: "Inter Variable", sans-serif; }
+  header { padding: 16px 24px; border-bottom: 1px solid var(--sprite-border); }
+  header p { margin: 4px 0 0; color: var(--sprite-muted); font-size: 14px; }
+  main { display: grid; grid-template-columns: 3fr 2fr; gap: 16px; padding: 16px 24px; }
+  section { background: var(--sprite-surface); border: 1px solid var(--sprite-border);
+            border-radius: 10px; min-height: 360px; padding: 12px 16px; }
+  h2 { font-size: 13px; font-weight: 600; color: var(--sprite-muted); margin: 0 0 8px; }
+  button { font: inherit; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--sprite-border);
+           background: var(--sprite-surface); color: var(--sprite-text); cursor: pointer; margin-top: 8px; }
+  pre { font: 12px/1.5 "JetBrains Mono Variable", monospace; white-space: pre-wrap; margin: 0;
+        color: var(--sprite-muted); }
+</style>
+</head>
+<body>
+<header>
+  <strong>One editor, and a host that owns the note</strong>
+  <p>The editor holds no merge state and loads no Automerge. It sends small edits to the host and is told
+     small changes. Here the host is a stand-in in memory. Put the caret anywhere, press the button, and
+     keep typing while the second writer types.</p>
+  <button id="second">Second writer types into the first block and the last block</button>
+  <span id="status">Starting…</span>
+</header>
+<main>
+  <section><h2>The editor</h2><div id="editor"></div></section>
+  <section><h2>What the host holds, and the last edits it was sent</h2><pre id="held"></pre></section>
+</main>
+<script src="memory-host.js"></script>
+<script src="editor-bound.js"></script>
+<script>
+  const host = SpriteMemoryHost.create([
+    { id: "b1", kind: "heading", level: 2, text: "Shopping" },
+    { id: "b2", kind: "paragraph", text: "The first paragraph of the note. Put the caret in the middle of it." },
+    { id: "b3", kind: "task", checked: false, text: "Buy milk" },
+    { id: "b4", kind: "paragraph", text: "The last paragraph.", marks: [{ name: "bold", value: true, start: 4, end: 8 }] },
+  ]);
+  const note = SpriteEditor.mountBound(document.getElementById("editor"), host);
+  const status = document.getElementById("status");
+  const held = document.getElementById("held");
+
+  function show() {
+    const caret = note.caret();
+    const lines = host.blocks().map((b) => b.id + " " + b.kind + ": " + JSON.stringify(b.text) +
+      (b.marks.length ? " " + JSON.stringify(b.marks) : ""));
+    lines.push("", "caret: " + (caret ? caret.block + " at " + caret.offset : "not in the editor"), "");
+    for (const edit of host.sent().slice(-8)) lines.push(JSON.stringify(edit));
+    held.textContent = lines.join("\n");
+  }
+  setInterval(show, 100);
+
+  // The second writer types one letter at a time: at the very start of the
+  // second block (before the caret, if the caret is there) and at the end of
+  // the last block.
+  let running = null;
+  function secondWriter(done) {
+    if (running) return;
+    const front = "[the box] ".split("");
+    const back = " The box added this.".split("");
+    let typed = 0;
+    status.textContent = "The second writer is typing…";
+    running = setInterval(() => {
+      const changes = [];
+      if (front.length) changes.push({ op: "insert_text", block: "b2", offset: typed, text: front.shift() });
+      if (back.length) {
+        const last = host.blocks().find((b) => b.id === "b4");
+        changes.push({ op: "insert_text", block: "b4", offset: last.text.length, text: back.shift() });
+      }
+      typed += 1;
+      if (changes.length) host.remote(changes);
+      if (!front.length && !back.length) {
+        clearInterval(running);
+        running = null;
+        host.remote([{ op: "insert_block", at: { after: "b3" }, kind: "task", checked: false, level: 0, text: "Buy bread (added by the box)" }]);
+        status.textContent = "The second writer is done.";
+        if (done) done();
+      }
+    }, 40);
+  }
+  document.getElementById("second").addEventListener("click", () => secondWriter());
+
+  window.demo = { note, host, secondWriter };
+  note.ready.then(() => { status.textContent = "Ready."; note.setCaret("b2", 9); show(); });
+</script>
+</body>
+</html>
