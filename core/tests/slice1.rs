@@ -7,7 +7,7 @@ use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 
 use serde_json::json;
-use sprite_core::{LockState, SecretStore, Sprite, SpriteError};
+use sprite_core::{LockState, ProblemAbout, ProblemKind, SecretStore, Sprite, SpriteError};
 use sprite_proto::ClaimLink;
 use sprite_testkit::{Agent, wait_until_up};
 
@@ -111,6 +111,53 @@ fn phone_note_agent_edit_merge_and_restart() {
     assert!(machine.cores >= 1 && machine.memory_mb > 0, "{machine:?}");
     assert!(phone.model_use(30).unwrap().is_empty() && phone.model_calls(50).unwrap().is_empty());
     assert!(phone.model_call(1).is_err());
+
+    // ---- this broke for me ----
+    // Nothing reported yet; the box lists request recording, off.
+    assert!(phone.problems(50).unwrap().is_empty());
+    let experiments = phone.experiments().unwrap();
+    assert!(experiments.iter().any(|e| e.name == "request_recording" && !e.on), "{experiments:?}");
+    // A report made with nothing on keeps no experiment.
+    let plain = phone
+        .report_problem("Today".into(), ProblemAbout::Nothing, ProblemKind::Slower, "  ".into())
+        .unwrap();
+    assert_eq!((plain.place.as_str(), plain.kind, plain.said.as_str()), ("Today", ProblemKind::Slower, ""));
+    assert!(plain.experiments.is_empty() && !plain.seen && plain.about == ProblemAbout::Nothing);
+    // One made about an answer while an experiment is on keeps its name.
+    let on = phone.set_experiment("request_recording".into(), true).unwrap();
+    assert!(on.iter().any(|e| e.name == "request_recording" && e.on));
+    let about = ProblemAbout::Answer { thread: "t1".into(), seq: 7 };
+    let answer = phone
+        .report_problem("chat".into(), about.clone(), ProblemKind::WrongAnswer, " It named the wrong day. ".into())
+        .unwrap();
+    assert_eq!(answer.experiments, ["Request recording"]);
+    assert_eq!((answer.about.clone(), answer.said.as_str()), (about.clone(), "It named the wrong day."));
+    // Switching it off later does not change what the report says was on.
+    phone.set_experiment("request_recording".into(), false).unwrap();
+    let run = phone
+        .report_problem(
+            "workflow".into(),
+            ProblemAbout::Run { id: "run-1".into() },
+            ProblemKind::RefusedOrStuck,
+            String::new(),
+        )
+        .unwrap();
+    assert!(run.experiments.is_empty());
+    let all = phone.problems(50).unwrap();
+    assert_eq!(all.iter().map(|p| p.id).collect::<Vec<_>>(), [run.id, answer.id, plain.id], "newest first");
+    assert_eq!(all[0].about, ProblemAbout::Run { id: "run-1".into() });
+    assert_eq!(
+        (all[1].experiments.clone(), all[1].about.clone()),
+        (vec!["Request recording".to_string()], about)
+    );
+    // Looked at: only that one.
+    phone.problem_seen(answer.id).unwrap();
+    let seen: Vec<bool> = phone.problems(50).unwrap().iter().map(|p| p.seen).collect();
+    assert_eq!(seen, [false, true, false]);
+    assert!(phone.problem_seen(9999).is_err());
+    assert!(phone.set_experiment("no_such".into(), true).is_err());
+    // The newest only, when that is all that is asked for.
+    assert_eq!(phone.problems(1).unwrap().len(), 1);
 
     // ---- write a quick note and sync it ----
     let id = phone.create_note("Buy milk\nCall the plumber about the boiler".into()).unwrap();

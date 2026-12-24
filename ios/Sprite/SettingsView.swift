@@ -13,6 +13,7 @@ enum SettingsPage: Hashable {
     case modelUse
     case modelCalls
     case modelCall(UInt64)
+    case problems
 }
 
 /// The last tab, Box: the box, what is connected to it, who may use it,
@@ -83,6 +84,7 @@ struct SettingsView: View {
                     NavigationLink(value: SettingsPage.audit) {
                         Label("What assistants were given", systemImage: "list.bullet.rectangle")
                     }
+                    ProblemButton(place: "Box")
                 } footer: {
                     Text(versionsLine).frame(maxWidth: .infinity, alignment: .center).padding(.top, 12)
                 }
@@ -105,6 +107,7 @@ struct SettingsView: View {
                 case .modelUse: ModelUseView()
                 case .modelCalls: ModelCallsView()
                 case .modelCall(let id): ModelCallView(id: id)
+                case .problems: ProblemsView()
                 }
             }
             .refreshable { await model.loadOverview() }

@@ -47,17 +47,18 @@ struct DashboardView: View {
             // Plain, so every row starts where the title does.
             .listStyle(.plain)
             .toolbar {
-                if !pluginTiles.isEmpty {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Menu {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        if !pluginTiles.isEmpty {
                             Section("Pinned tiles") {
                                 ForEach(pluginTiles) { tile in
                                     Toggle(tile.title, isOn: pinBinding(tile.id))
                                 }
                             }
-                        } label: {
-                            Label("Pinned tiles", systemImage: "pin")
                         }
+                        ProblemButton(place: "Today")
+                    } label: {
+                        Label("More", systemImage: "ellipsis.circle")
                     }
                 }
             }

@@ -30,6 +30,8 @@ final class AppModel: ObservableObject {
     /// The pages open under Settings, so other screens can lead into one.
     @Published var settingsPath = NavigationPath()
     @Published var chatPath = NavigationPath()
+    /// The person is saying something went wrong: the sheet for it is up.
+    @Published var reporting: ProblemDraft?
     /// The threads beside the main conversation.
     @Published var threads: [ThreadRow] = []
     /// The views the person can open, and the one that is open.

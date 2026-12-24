@@ -194,6 +194,7 @@ struct Conversation: View {
                 Label(thread.isEmpty ? "Start over" : "Delete thread", systemImage: thread.isEmpty ? "eraser" : "trash")
             }
             .disabled(thread.isEmpty && messages.isEmpty)
+            ProblemButton(place: "Sprite")
         } label: {
             Image(systemName: "ellipsis.circle")
         }
@@ -240,6 +241,12 @@ struct Conversation: View {
                 LazyVStack(spacing: 14) {
                     ForEach(messages, id: \.seq) { message in
                         ChatBubble(message: message, queued: queued(message)) { stop() }.id(message.seq)
+                            .contextMenu {
+                                // On an answer that is whole, not on what the person said.
+                                if !message.mine && !message.thinking {
+                                    ProblemButton(place: "chat", about: .answer(thread: thread, seq: message.seq))
+                                }
+                            }
                     }
                     if let sending {
                         ChatBubble(message: ChatRow(seq: 0, at: 0, mine: true, text: sending, thinking: false, failed: false, stopped: false, doing: "", waits: [], files: attached, cards: []))
