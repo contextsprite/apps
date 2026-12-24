@@ -447,6 +447,142 @@ fn answer_text(answer: &str) -> String {
     parts.join("\n\n")
 }
 
+/// What went wrong, as the person chose it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum ProblemKind {
+    WrongAnswer,
+    MissingInformation,
+    RefusedOrStuck,
+    Slower,
+    Other,
+}
+
+impl ProblemKind {
+    fn to_box(self) -> sprite_proto::ProblemKind {
+        use sprite_proto::ProblemKind as K;
+        match self {
+            Self::WrongAnswer => K::WrongAnswer,
+            Self::MissingInformation => K::MissingInformation,
+            Self::RefusedOrStuck => K::RefusedOrStuck,
+            Self::Slower => K::Slower,
+            Self::Other => K::Other,
+        }
+    }
+
+    fn from_box(kind: sprite_proto::ProblemKind) -> Self {
+        use sprite_proto::ProblemKind as K;
+        match kind {
+            K::WrongAnswer => Self::WrongAnswer,
+            K::MissingInformation => Self::MissingInformation,
+            K::RefusedOrStuck => Self::RefusedOrStuck,
+            K::Slower => Self::Slower,
+            K::Other => Self::Other,
+        }
+    }
+}
+
+/// Something the box does differently for a while, on or off.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ExperimentRow {
+    /// The name it is switched by.
+    pub name: String,
+    /// The name for a person to read.
+    pub title: String,
+    pub on: bool,
+}
+
+/// What a report is about, so the app can lead back to it.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum ProblemAbout {
+    /// Nothing in particular: it was made from a screen.
+    Nothing,
+    /// An answer in the conversation; an empty thread is the main one.
+    Answer { thread: String, seq: u64 },
+    /// A run of a workflow.
+    Run { id: String },
+    /// A request to the model, by its number.
+    Call { id: u64 },
+}
+
+/// A person's report that something went wrong, as the box keeps it.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ProblemRow {
+    pub id: u64,
+    pub at: u64,
+    /// Where in the app it was made: `chat`, `workflow`, `card`, or a screen's name.
+    pub place: String,
+    pub about: ProblemAbout,
+    /// The experiments that were on when it was made, as names to read.
+    pub experiments: Vec<String>,
+    pub kind: ProblemKind,
+    /// A sentence in the person's words; may be empty.
+    pub said: String,
+    /// Somebody has looked at it.
+    pub seen: bool,
+}
+
+/// What a report is about, as the box keeps it: an answer as
+/// `answer:<thread>:<seq>`, a request to the model as its number, and a
+/// run as its id.
+fn about_text(about: &ProblemAbout) -> String {
+    match about {
+        ProblemAbout::Nothing => String::new(),
+        ProblemAbout::Answer { thread, seq } => format!("answer:{thread}:{seq}"),
+        ProblemAbout::Run { id } => id.clone(),
+        ProblemAbout::Call { id } => id.to_string(),
+    }
+}
+
+fn about_of(about: &str) -> ProblemAbout {
+    if about.is_empty() {
+        return ProblemAbout::Nothing;
+    }
+    if let Some((thread, seq)) = about.strip_prefix("answer:").and_then(|rest| rest.rsplit_once(':'))
+        && let Ok(seq) = seq.parse()
+    {
+        return ProblemAbout::Answer {
+            thread: thread.to_string(),
+            seq,
+        };
+    }
+    match about.parse() {
+        Ok(id) => ProblemAbout::Call { id },
+        Err(_) => ProblemAbout::Run { id: about.to_string() },
+    }
+}
+
+/// A report with its experiments named as a person reads them. An
+/// experiment the box no longer lists keeps the name it was stored under.
+fn problem_row(r: sprite_proto::ProblemReport, known: &[sprite_proto::Experiment]) -> ProblemRow {
+    ProblemRow {
+        id: r.id,
+        at: r.at,
+        place: r.place,
+        about: about_of(&r.about),
+        experiments: r
+            .experiments
+            .into_iter()
+            .map(|name| match known.iter().find(|e| e.name == name) {
+                Some(e) if !e.title.is_empty() => e.title.clone(),
+                _ => name.replace('_', " "),
+            })
+            .collect(),
+        kind: ProblemKind::from_box(r.kind),
+        said: r.said,
+        seen: r.seen,
+    }
+}
+
+fn experiment_rows(all: Vec<sprite_proto::Experiment>) -> Vec<ExperimentRow> {
+    all.into_iter()
+        .map(|e| ExperimentRow {
+            name: e.name,
+            title: e.title,
+            on: e.on,
+        })
+        .collect()
+}
+
 fn thread_row(t: sprite_proto::ChatThread) -> ThreadRow {
     ThreadRow {
         id: t.id,
@@ -1753,6 +1889,55 @@ impl Sprite {
                 .collect(),
             local_models: m.local_models,
         })
+    }
+
+    // ---- this broke for me ----
+
+    /// Say that something went wrong. `place` is where in the app it was
+    /// said: `chat`, `workflow`, `card`, or a screen's name. The box keeps
+    /// it with the experiments that are on at this moment.
+    pub fn report_problem(&self, place: String, about: ProblemAbout, kind: ProblemKind, said: String) -> Result<ProblemRow> {
+        let inner = self.lock();
+        let client = client_of(&inner)?;
+        let new = sprite_proto::ProblemNew {
+            place,
+            about: about_text(&about),
+            kind: kind.to_box(),
+            said: said.trim().chars().take(sprite_proto::PROBLEM_SAID_MAX).collect(),
+        };
+        let report: sprite_proto::ProblemReport = client.post("/v1/problems", &new)?;
+        let known: Vec<sprite_proto::Experiment> = client.get("/v1/experiments").unwrap_or_default();
+        Ok(problem_row(report, &known))
+    }
+
+    /// The latest reports, newest first.
+    pub fn problems(&self, limit: u32) -> Result<Vec<ProblemRow>> {
+        let inner = self.lock();
+        let client = client_of(&inner)?;
+        let all: Vec<sprite_proto::ProblemReport> = client.get(&format!("/v1/problems?limit={limit}"))?;
+        let known: Vec<sprite_proto::Experiment> = client.get("/v1/experiments").unwrap_or_default();
+        Ok(all.into_iter().map(|r| problem_row(r, &known)).collect())
+    }
+
+    /// A report was looked at.
+    pub fn problem_seen(&self, id: u64) -> Result<()> {
+        let inner = self.lock();
+        client_of(&inner)?.post::<serde_json::Value>(&format!("/v1/problems/{id}/seen"), &serde_json::json!({}))?;
+        Ok(())
+    }
+
+    /// What the box does differently for a while, each on or off.
+    pub fn experiments(&self) -> Result<Vec<ExperimentRow>> {
+        let inner = self.lock();
+        Ok(experiment_rows(client_of(&inner)?.get("/v1/experiments")?))
+    }
+
+    /// Switch an experiment on or off: the list as it is then.
+    pub fn set_experiment(&self, name: String, on: bool) -> Result<Vec<ExperimentRow>> {
+        let inner = self.lock();
+        Ok(experiment_rows(
+            client_of(&inner)?.put("/v1/experiments", &sprite_proto::ExperimentSet { name, on })?,
+        ))
     }
 
     // ---- sources ----

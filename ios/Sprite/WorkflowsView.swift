@@ -280,6 +280,7 @@ struct WorkflowView: View {
                                     AnswerButtons(run: run.id, choices: run.choices) { await load() }
                                 }
                             }
+                            .contextMenu { ProblemButton(place: "workflow", about: .run(id: run.id)) }
                         }
                     } header: {
                         Text("Runs")
@@ -412,5 +413,15 @@ struct RunView: View {
         }
         .navigationTitle(run.startedBy)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    ProblemButton(place: "workflow", about: .run(id: run.id))
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .accessibilityLabel("More")
+            }
+        }
     }
 }

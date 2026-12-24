@@ -85,6 +85,9 @@ struct ModelView: View {
                     Text("\(Self.article(info?.maker ?? "Anthropic")) API key. Make an account on their site, add a few euros of credit, and make a key there; paste it here. Your box tries it before keeping it. You pay them for what your box asks, usually cents a day.")
                 }
             }
+            Section {
+                NavigationLink(value: SettingsPage.problems) { Text("Reports") }
+            }
         }
         .navigationTitle("Model")
         .navigationBarTitleDisplayMode(.inline)

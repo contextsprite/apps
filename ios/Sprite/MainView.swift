@@ -46,6 +46,7 @@ struct MainView: View {
         .sheet(isPresented: $model.showBox, onDismiss: { model.boxPath = [] }) { BoxView().environmentObject(model) }
         .sheet(isPresented: $model.showUpdates) { UpdatesView().environmentObject(model) }
         .sheet(isPresented: $model.showApprovals) { ApprovalsView().environmentObject(model) }
+        .sheet(item: $model.reporting) { ProblemSheet(draft: $0).environmentObject(model) }
         .modifier(BrowserPresentation(browser: model.browser))
         .sheet(item: $model.shownView) { ViewSheet(link: $0) }
         .onChange(of: phase) { model.browser.foreground(phase == .active) }
