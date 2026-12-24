@@ -184,10 +184,13 @@ struct PluginView: View {
                             set: { on in Task { await model.setPlugin(id, on: on) } }
                         ))
                         if plugin.fedBy == "phone" || !plugin.settings.contains(where: \.required) {
-                            Toggle("Ask before sending to the model", isOn: Binding(
-                                get: { accounts.contains { $0.privacy } },
-                                set: { on in Task { await model.setPluginPrivacy(id, privacy: on) } }
-                            ))
+                            // One switch for each source, so each shows its own setting.
+                            ForEach(accounts, id: \.id) { account in
+                                Toggle(accounts.count == 1 ? "Ask before sending to the model" : "\(account.name): ask before sending to the model", isOn: Binding(
+                                    get: { account.privacy },
+                                    set: { on in Task { await model.setSourcePrivacy(account.id, privacy: on) } }
+                                ))
+                            }
                         }
                     }
                 } footer: {

@@ -339,11 +339,9 @@ final class AppModel: ObservableObject {
         await loadOverview()
     }
 
-    /// Switch privacy mode on or off for every account of a plugin.
-    func setPluginPrivacy(_ connector: String, privacy: Bool) async {
-        for source in sources where source.connector == connector && source.privacy != privacy {
-            do { _ = try await core { try $0.setSourcePrivacy(id: source.id, privacy: privacy) } } catch { show(error) }
-        }
+    /// Switch privacy mode on or off for one source.
+    func setSourcePrivacy(_ id: String, privacy: Bool) async {
+        do { _ = try await core { try $0.setSourcePrivacy(id: id, privacy: privacy) } } catch { show(error) }
         await loadOverview()
     }
 
