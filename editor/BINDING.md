@@ -71,6 +71,16 @@ Rules:
   the same answer the note document's own anchor gives
   (`Note::anchor` / `Note::resolve`); the Rust example checks that. Blocks the
   caret is not in are redrawn without touching the selection.
+- **A refused edit.** If `apply` throws or its promise rejects, the editor
+  shows text the host does not have, and every later offset would be wrong.
+  The binding stops sending, sets host changes aside, tells
+  `note.onFailure` listeners, and once no edit is still on its way reads the
+  note again with `open()` and shows that. Then it applies the host changes
+  that arrived after it asked, resumes, and tells the listeners `null`.
+  What was typed after the refused edit is lost; the listener is where the
+  app says so. If reading fails too, it stays stopped until `note.resync()`.
+  A host must reject for an edit it did not apply (the Rust example reports
+  them in `refused`; the adapter must turn a non-empty list into a rejection).
 - **Undo.** Changes from the host do not enter the person's undo history.
 
 ## The parts
@@ -86,10 +96,14 @@ Rules:
 | `../desktop/ui/editor/memory-host.js` | Stand-in host, plain JavaScript: one note in memory, `remote(edits)` plays a second writer. It does not merge. |
 | `../desktop/ui/editor/demo-bound.html` | Demo page on the stand-in. Serve the folder: `python3 -m http.server -d desktop/ui/editor`. |
 | `scripts/demo-bound-check.mjs` | Opens the demo in headless Chromium, types real keys while the second writer types, measures. |
-| `../core/examples/note_host.rs` | A host in Rust on a real `sprite-notes` document: applies the editor's edits, merges a second writer, produces host changes. `cargo run -p sprite-core --example note_host`. |
+| `../core/examples/note_host.rs` | A host in Rust on a real `sprite-notes` document: applies the editor's edits, merges a second writer, produces host changes (one small edit per changed run, so unchanged text and a caret in it stay put). `cargo run -p sprite-core --example note_host`. |
 
 ## What is not real yet
 
+- `open()` carries no position in the host's stream of changes. With a host
+  that answers `open()` later (a Tauri command), a change sent while the
+  answer is on its way could be in the answer and also arrive on its own. The
+  real host needs a counter on both.
 - Marks are refused by the Rust host: the note document has none.
 - The Rust host keeps a map from the editor's block ids to the note's, in
   memory, because the note document names its own blocks.
@@ -97,7 +111,7 @@ Rules:
   nesting, and its table, image and rule blocks have no place in the
   interface. Unknown editor blocks are sent as paragraphs.
 - The binding finds what changed by comparing a block's text with what it
-  last sent (one replaced run). In repeated letters the offset it reports can
+  last sent (one replaced run, never cutting an emoji's two halves apart). In repeated letters the offset it reports can
   differ from where the key landed; the text is the same.
 - A selection (not a bare caret) in a block that another writer changes
   collapses to a caret. Composing text (Korean, Japanese) during a remote

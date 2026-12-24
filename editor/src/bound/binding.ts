@@ -52,6 +52,11 @@ export interface BindingTimings {
   received: number[];
 }
 
+/** The host refused an edit. Nothing is sent until the note has been read again. */
+export interface BindingFailure {
+  error: unknown;
+}
+
 // ── Editor block types <-> note block kinds ────────────────────────
 
 const KIND_OF: Record<string, BlockKind> = {
@@ -120,30 +125,37 @@ export class NoteBinding {
 
   /** Show the note and start passing changes both ways. */
   async start(): Promise<void> {
-    const blocks = await this.host.open();
-    this.applying = true;
-    try {
-      this.editor.replaceAllBlocks(blocks.map(blockFromNote));
-    } finally {
-      this.applying = false;
-    }
-    this.order = blocks.map((b) => b.id);
-    for (const b of blocks) {
-      this.kept.set(b.id, { kind: b.kind, level: b.level, checked: b.checked, text: b.text, marks: tidy(b.marks ?? []) });
-    }
-
+    await this.load();
     const bus = this.editor.bus;
     const on = <K extends keyof EditorEventMap>(name: K, handler: (payload: EditorEventMap[K]) => void) => {
       const wrapped = (payload: EditorEventMap[K]) => {
         if (this.applying) return;
         const started = performance.now();
+        // After a refused edit the editor and the host no longer agree, so an
+        // offset from here would point at the wrong text. Nothing more is sent
+        // until the note has been read from the host again.
+        if (this.refused) return;
         const edits = this.collect(() => handler(payload));
         if (edits.length === 0) return;
-        const done = this.host.apply(edits);
+        let done: void | Promise<void>;
+        try {
+          done = this.host.apply(edits);
+        } catch (error) {
+          this.fail(error);
+          return;
+        }
         if (done && typeof (done as Promise<void>).then === "function") {
+          this.waiting++;
           (done as Promise<void>).then(
-            () => this.timings.sent.push(performance.now() - started),
-            (error) => console.error("SpriteEditor: the host refused an edit", error),
+            () => {
+              this.waiting--;
+              this.timings.sent.push(performance.now() - started);
+              if (this.refused) this.resyncWhenIdle();
+            },
+            (error) => {
+              this.waiting--;
+              this.fail(error);
+            },
           );
         } else {
           this.timings.sent.push(performance.now() - started);
@@ -163,7 +175,95 @@ export class NoteBinding {
   }
 
   stop(): void {
+    this.stopped = true;
     for (const off of this.off.splice(0)) off();
+  }
+
+  /** Read the note from the host and show it, replacing what the editor had. */
+  private async load(): Promise<void> {
+    const blocks = await this.host.open();
+    if (this.stopped) return;
+    this.applying = true;
+    try {
+      this.editor.replaceAllBlocks(blocks.map(blockFromNote));
+    } finally {
+      this.applying = false;
+    }
+    this.order = blocks.map((b) => b.id);
+    this.kept.clear();
+    for (const b of blocks) {
+      this.kept.set(b.id, { kind: b.kind, level: b.level, checked: b.checked, text: b.text, marks: tidy(b.marks ?? []) });
+    }
+  }
+
+  // ── A refused edit ───────────────────────────────────────────────
+
+  private refused: BindingFailure | null = null;
+  private waiting = 0;
+  private resyncing: Promise<void> | null = null;
+  private stopped = false;
+  private late: Edit[][] | null = null;
+  private failureListeners = new Set<(failure: BindingFailure | null) => void>();
+
+  /** The refused edit the binding has not recovered from yet, if any. */
+  failure(): BindingFailure | null {
+    return this.refused;
+  }
+
+  /** Told when the host refuses an edit, and again (with null) once the note has been read again. */
+  onFailure(listener: (failure: BindingFailure | null) => void): () => void {
+    this.failureListeners.add(listener);
+    return () => this.failureListeners.delete(listener);
+  }
+
+  private tell(): void {
+    for (const listener of this.failureListeners) listener(this.refused);
+  }
+
+  private fail(error: unknown): void {
+    console.error("SpriteEditor: the host refused an edit", error);
+    if (!this.refused) {
+      this.refused = { error };
+      this.tell();
+    }
+    this.resyncWhenIdle();
+  }
+
+  /** Once no edit is still on its way, show the host's note again. */
+  private resyncWhenIdle(): void {
+    if (this.waiting > 0 || this.resyncing || this.stopped) return;
+    void this.resync().catch(() => {});
+  }
+
+  /**
+   * Read the note from the host again and resume. What the person typed since
+   * the refused edit is not in the host's note and goes from the screen.
+   * If reading fails, the binding stays stopped; call this again to retry.
+   */
+  resync(): Promise<void> {
+    if (this.resyncing) return this.resyncing;
+    const caret = this.editor.getCaret();
+    this.late = [];
+    this.resyncing = this.load().then(
+      () => {
+        this.resyncing = null;
+        const late = this.late ?? [];
+        this.late = null;
+        if (this.stopped) return;
+        this.refused = null;
+        const block = caret && this.kept.get(caret.block);
+        if (caret && block) this.editor.setCaret(caret.block, Math.min(caret.offset, block.text.length));
+        for (const changes of late) this.receive(changes);
+        this.tell();
+      },
+      (error) => {
+        this.resyncing = null;
+        this.late = null;
+        console.error("SpriteEditor: could not read the note again", error);
+        throw error;
+      },
+    );
+    return this.resyncing;
   }
 
   // ── Editor -> host ───────────────────────────────────────────────
@@ -273,6 +373,13 @@ export class NoteBinding {
 
   /** Apply changes another writer made, and keep the caret on its character. */
   receive(changes: Edit[]): void {
+    // What the editor shows is not what the host has: these offsets would
+    // land in the wrong place. The note is read whole when the binding recovers.
+    if (this.refused) {
+      // Changes that arrive after the note was asked for again come after it.
+      this.late?.push(changes);
+      return;
+    }
     const started = performance.now();
     let caret = this.editor.getCaret();
     const redraw = new Set<string>();

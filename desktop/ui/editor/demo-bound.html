@@ -54,6 +54,11 @@
   ]);
   const note = SpriteEditor.mountBound(document.getElementById("editor"), host);
   const status = document.getElementById("status");
+  note.onFailure((failure) => {
+    status.textContent = failure
+      ? "The host refused an edit. Nothing more is sent; reading the note again…"
+      : "The note was read again from the host. What was typed after the refused edit is gone.";
+  });
   const held = document.getElementById("held");
 
   function show() {

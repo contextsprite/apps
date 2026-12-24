@@ -9,7 +9,9 @@
 import { Editor } from "../../lib/editor";
 import type { ThemeMode } from "../../lib/event-bus";
 import { NoteBinding } from "./binding";
-import type { BindingTimings, EditorPort } from "./binding";
+import type { BindingFailure, BindingTimings, EditorPort } from "./binding";
+
+export type { BindingFailure } from "./binding";
 import type { NoteHost } from "./types";
 
 export type { NoteHost, NoteBlock, Edit, Mark, Place, BlockKind } from "./types";
@@ -28,6 +30,15 @@ export interface BoundEditor {
   setCaret(block: string, offset: number): void;
   /** How long passing changes took, in milliseconds. */
   timings: BindingTimings;
+  /** The refused edit the editor has not recovered from yet, if any. */
+  failure(): BindingFailure | null;
+  /**
+   * Told when the host refuses an edit (the editor stops sending and reads the
+   * note again), and told null once it has. Returns "stop listening".
+   */
+  onFailure(listener: (failure: BindingFailure | null) => void): () => void;
+  /** Read the note from the host again, after a failed attempt to recover. */
+  resync(): Promise<void>;
 }
 
 /**
@@ -84,6 +95,9 @@ export function mountBound(element: HTMLElement, host: NoteHost, options: BoundO
   return {
     ready,
     timings: binding.timings,
+    failure: () => binding.failure(),
+    onFailure: (listener) => binding.onFailure(listener),
+    resync: () => binding.resync(),
     caret: () => port.getCaret(),
     setCaret: (block, offset) => port.setCaret(block, offset),
     focus(): void {

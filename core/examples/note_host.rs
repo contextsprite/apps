@@ -161,12 +161,14 @@ impl Host {
                         out.push(json!({ "op": "set_checked", "block": self.editor_id(&a.id), "checked": a.checked }));
                     }
                     if b.text != a.text {
-                        let (offset, del, ins) = diff_utf16(&b.text, &a.text);
-                        if del > 0 {
-                            out.push(json!({ "op": "delete_text", "block": self.editor_id(&a.id), "offset": offset, "len": del }));
-                        }
-                        if !ins.is_empty() {
-                            out.push(json!({ "op": "insert_text", "block": self.editor_id(&a.id), "offset": offset, "text": ins }));
+                        // Last run first, so every offset is still an offset in the old text.
+                        for (offset, del, ins) in text_runs(&b.text, &a.text).into_iter().rev() {
+                            if del > 0 {
+                                out.push(json!({ "op": "delete_text", "block": self.editor_id(&a.id), "offset": offset, "len": del }));
+                            }
+                            if !ins.is_empty() {
+                                out.push(json!({ "op": "insert_text", "block": self.editor_id(&a.id), "offset": offset, "text": ins }));
+                            }
                         }
                     }
                 }
@@ -176,10 +178,13 @@ impl Host {
     }
 }
 
-/// One replaced run between a common start and a common end, in UTF-16 units.
-fn diff_utf16(before: &str, after: &str) -> (usize, usize, String) {
-    let a: Vec<u16> = before.encode_utf16().collect();
-    let b: Vec<u16> = after.encode_utf16().collect();
+/// The runs that differ between two texts, first to last, each as (offset in
+/// the old text, units removed, text put there), in UTF-16 units. Text that
+/// did not change is left alone, so a caret in it stays where it is. Compared
+/// character by character, so a surrogate pair is never cut in two.
+fn text_runs(before: &str, after: &str) -> Vec<(usize, usize, String)> {
+    let a: Vec<char> = before.chars().collect();
+    let b: Vec<char> = after.chars().collect();
     let mut start = 0;
     while start < a.len() && start < b.len() && a[start] == b[start] {
         start += 1;
@@ -188,15 +193,51 @@ fn diff_utf16(before: &str, after: &str) -> (usize, usize, String) {
     while end < a.len() - start && end < b.len() - start && a[a.len() - 1 - end] == b[b.len() - 1 - end] {
         end += 1;
     }
-    // Never cut a surrogate pair in two.
-    let low = |u: u16| (0xDC00..0xE000).contains(&u);
-    while start > 0 && ((start < a.len() && low(a[start])) || (start < b.len() && low(b[start]))) {
-        start -= 1;
+    let units = |chars: &[char]| chars.iter().map(|c| c.len_utf16()).sum::<usize>();
+    let lead = units(&a[..start]);
+    let (a, b) = (&a[start..a.len() - end], &b[start..b.len() - end]);
+    // Prototype: a very long changed stretch is sent as one replaced run.
+    if a.is_empty() || b.is_empty() || a.len() * b.len() > 4_000_000 {
+        return vec![(lead, units(a), b.iter().collect())];
     }
-    while end > 0 && (low(a[a.len() - end]) || low(b[b.len() - end])) {
-        end -= 1;
+    // common[i][j]: the longest common subsequence of a[i..] and b[j..].
+    let width = b.len() + 1;
+    let mut common = vec![0u32; (a.len() + 1) * width];
+    for i in (0..a.len()).rev() {
+        for j in (0..b.len()).rev() {
+            common[i * width + j] = if a[i] == b[j] {
+                common[(i + 1) * width + j + 1] + 1
+            } else {
+                common[(i + 1) * width + j].max(common[i * width + j + 1])
+            };
+        }
     }
-    (start, a.len() - start - end, String::from_utf16_lossy(&b[start..b.len() - end]))
+    let mut runs: Vec<(usize, usize, String)> = Vec::new();
+    let (mut i, mut j, mut at) = (0, 0, lead);
+    let mut open = false;
+    while i < a.len() || j < b.len() {
+        if i < a.len() && j < b.len() && a[i] == b[j] {
+            at += a[i].len_utf16();
+            i += 1;
+            j += 1;
+            open = false;
+            continue;
+        }
+        if !open {
+            runs.push((at, 0, String::new()));
+            open = true;
+        }
+        let run = runs.last_mut().unwrap();
+        if j == b.len() || (i < a.len() && common[(i + 1) * width + j] >= common[i * width + j + 1]) {
+            run.1 += a[i].len_utf16();
+            at += a[i].len_utf16();
+            i += 1;
+        } else {
+            run.2.push(b[j]);
+            j += 1;
+        }
+    }
+    runs
 }
 
 /// Where the editor's own rule puts a caret after these changes (BINDING.md).
@@ -257,6 +298,30 @@ fn self_check() -> AnyResult<()> {
     let by_document = host.note.resolve(&anchor).map(|(_, offset)| offset);
     println!("caret: was {caret}, the editor's rule says {by_rule}, the document's anchor says {by_document:?}");
     assert_eq!(Some(by_rule), by_document, "the editor's caret rule agrees with the document");
+
+    // Another writer changes both ends of the block the caret is in. The text
+    // around the caret did not change, so the caret must not move with it.
+    let mut host = Host::new()?;
+    let first = host.open()[0]["id"].as_str().unwrap().to_string();
+    let caret = 5;
+    let anchor = host.note.anchor(&host.note_id(&first), caret)?;
+    let changes = host.remote(&[
+        json!({ "op": "insert_text", "block": first, "offset": 0, "text": "X" }),
+        json!({ "op": "insert_text", "block": first, "offset": 17, "text": "Y" }),
+    ])?;
+    println!("host changes for both ends of one block: {}", Value::Array(changes.clone()));
+    assert_eq!(host.note.blocks()[0].text, "XFirst paragraph.Y");
+    assert_eq!(changes.len(), 2, "two small inserts, not one replaced block");
+    let by_rule = shift_caret(&first, caret, &changes);
+    let by_document = host.note.resolve(&anchor).map(|(_, offset)| offset);
+    println!("caret: was {caret}, the editor's rule says {by_rule}, the document's anchor says {by_document:?}");
+    assert_eq!(by_rule, 6);
+    assert_eq!(Some(by_rule), by_document, "the editor's caret rule agrees with the document");
+
+    assert_eq!(text_runs("ab", "XabY"), vec![(0, 0, "X".to_string()), (2, 0, "Y".to_string())]);
+    assert_eq!(text_runs("a😀b", "a😁b"), vec![(1, 2, "😁".to_string())]);
+    assert_eq!(text_runs("one two three", "one three"), vec![(5, 4, String::new())]);
+    assert_eq!(text_runs("", "abc"), vec![(0, 0, "abc".to_string())]);
 
     // Cost of one keystroke inside Rust: parse the JSON edit and apply it.
     let mut times = Vec::new();

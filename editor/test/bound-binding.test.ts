@@ -206,6 +206,46 @@ describe("the bound editor", () => {
     editor.undo();
     expect(shown().map((b) => b.id)).toContain("r1");
   });
+
+  it("a refused edit stops the sending, is told, and the note is read again", async () => {
+    await open([para("b1", "Hello")]);
+    const failures: Array<unknown> = [];
+    binding.onFailure((failure) => failures.push(failure && (failure.error as Error).message));
+    const apply = host.apply.bind(host);
+    let refuse = true;
+    const asked: Edit[][] = [];
+    host.apply = (edits) => {
+      asked.push(edits);
+      if (refuse) return Promise.reject(new Error("no"));
+      return apply(edits);
+    };
+    editor.focusBlock("b1", 5);
+    input("b1", "insertText", "!");
+    await Promise.resolve();
+    // The host does not have "!": nothing more goes out, nothing comes in.
+    expect(binding.failure()).not.toBeNull();
+    refuse = false;
+    input("b1", "insertText", "?");
+    host.remote([{ op: "insert_text", block: "b1", offset: 0, text: "Box " }]);
+    expect(asked.length).toBe(1);
+    await new Promise((done) => setTimeout(done, 0));
+    // Read again: the editor shows what the host holds, and sending resumes.
+    expect(binding.failure()).toBeNull();
+    expect(failures).toEqual(["no", null]);
+    expect(shown()).toEqual([{ id: "b1", text: "Box Hello" }]);
+    input("b1", "insertText", "!");
+    expect(held()).toEqual(shown());
+    expect(asked.length).toBe(2);
+  });
+
+  it("an emoji replaced by another is sent whole", async () => {
+    await open([para("b1", "a😀b")]);
+    port.updateBlockContent("b1", editor.getBlock("b1")!.content.constructor.fromSpans([{ text: "a😁b", attributes: {} }]));
+    expect(host.sent()).toEqual([
+      { op: "delete_text", block: "b1", offset: 1, len: 2 },
+      { op: "insert_text", block: "b1", offset: 1, text: "😁" },
+    ]);
+  });
 });
 
 describe("mark arithmetic", () => {
@@ -213,6 +253,14 @@ describe("mark arithmetic", () => {
     expect(textDiff("hello", "hello world")).toEqual({ offset: 5, removed: 0, inserted: " world" });
     expect(textDiff("hello", "hullo")).toEqual({ offset: 1, removed: 1, inserted: "u" });
     expect(textDiff("aaa", "aa")).toEqual({ offset: 2, removed: 1, inserted: "" });
+  });
+
+  it("never cuts a character in two", () => {
+    expect(textDiff("a😀b", "a😁b")).toEqual({ offset: 1, removed: 2, inserted: "😁" });
+    expect(textDiff("a😀b", "a🙀b")).toEqual({ offset: 1, removed: 2, inserted: "🙀" });
+    expect(textDiff("😀", "😁😀")).toEqual({ offset: 0, removed: 0, inserted: "😁" });
+    expect(textDiff("😀😀", "😀")).toEqual({ offset: 2, removed: 2, inserted: "" });
+    expect(textDiff("a😀", "a")).toEqual({ offset: 1, removed: 2, inserted: "" });
   });
 
   it("only the differing range becomes a step", () => {

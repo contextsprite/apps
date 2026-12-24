@@ -118,11 +118,20 @@ export function markSteps(
   return steps;
 }
 
-/** One replaced run between a common start and a common end. */
+/**
+ * One replaced run between a common start and a common end. Neither end cuts
+ * a surrogate pair in two: half a character is not text a host can read.
+ */
 export function textDiff(before: string, after: string): { offset: number; removed: number; inserted: string } {
-  let start = 0;
+  const low = (text: string, at: number) => {
+    const unit = text.charCodeAt(at);
+    return unit >= 0xdc00 && unit <= 0xdfff;
+  };
   const shortest = Math.min(before.length, after.length);
+  let start = 0;
   while (start < shortest && before[start] === after[start]) start++;
+  // The common start ends on the first half of a pair: give it back.
+  if (start > 0 && (low(before, start) || low(after, start))) start--;
   let end = 0;
   while (
     end < shortest - start &&
@@ -130,5 +139,7 @@ export function textDiff(before: string, after: string): { offset: number; remov
   ) {
     end++;
   }
+  // The common end starts on the second half of a pair: the same.
+  if (end > 0 && low(before, before.length - end)) end--;
   return { offset: start, removed: before.length - start - end, inserted: after.slice(start, after.length - end) };
 }
