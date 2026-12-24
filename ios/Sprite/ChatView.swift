@@ -240,13 +240,28 @@ struct Conversation: View {
             ScrollView {
                 LazyVStack(spacing: 14) {
                     ForEach(messages, id: \.seq) { message in
-                        ChatBubble(message: message, queued: queued(message)) { stop() }.id(message.seq)
-                            .contextMenu {
-                                // On an answer that is whole, not on what the person said.
-                                if !message.mine && !message.thinking {
+                        // On an answer that is whole, not on what the person said.
+                        let answer = !message.mine && !message.thinking
+                        VStack(alignment: .leading, spacing: 0) {
+                            ChatBubble(message: message, queued: queued(message)) { stop() }
+                            // Holding the words selects them, so the menu is also under the answer.
+                            if answer {
+                                Menu {
                                     ProblemButton(place: "chat", about: .answer(thread: thread, seq: message.seq))
+                                } label: {
+                                    Image(systemName: "ellipsis").font(.footnote).foregroundStyle(.secondary)
+                                        .frame(width: 44, height: 30, alignment: .leading)
+                                        .contentShape(Rectangle())
                                 }
+                                .accessibilityLabel("More")
                             }
+                        }
+                        .id(message.seq)
+                        .contextMenu {
+                            if answer {
+                                ProblemButton(place: "chat", about: .answer(thread: thread, seq: message.seq))
+                            }
+                        }
                     }
                     if let sending {
                         ChatBubble(message: ChatRow(seq: 0, at: 0, mine: true, text: sending, thinking: false, failed: false, stopped: false, doing: "", waits: [], files: attached, cards: []))

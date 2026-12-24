@@ -106,6 +106,8 @@ struct ProblemsView: View {
     @EnvironmentObject var model: AppModel
     @State private var reports: [ProblemRow] = []
     @State private var loaded = false
+    /// The runs the reports are about that are still there, by id.
+    @State private var runs: [String: FoundRun] = [:]
 
     var body: some View {
         List {
@@ -159,9 +161,8 @@ struct ProblemsView: View {
                 Text("The thread is gone").font(.caption).foregroundStyle(.secondary)
             }
         case .run(let id):
-            if let workflow = model.workflows.first(where: { $0.recent.contains { $0.id == id } }),
-               let run = workflow.recent.first(where: { $0.id == id }) {
-                NavigationLink { RunView(run: run) } label: { Text("\(workflow.name), the run").font(.caption) }
+            if let found = runs[id] {
+                NavigationLink { RunView(run: found.run) } label: { Text("\(found.workflow), the run").font(.caption) }
             } else {
                 Text("The run is gone").font(.caption).foregroundStyle(.secondary)
             }
@@ -182,7 +183,45 @@ struct ProblemsView: View {
     }
 
     private func load() async {
-        if let list = try? await model.core({ try $0.problems(limit: 200) }) { reports = list }
+        guard let list = try? await model.core({ try $0.problems(limit: 200) }) else {
+            loaded = true
+            return
+        }
+        // What the links lead to is read before the list is shown, so that
+        // nothing still there is said to be gone.
+        await model.loadThreads()
+        let found = await findRuns(in: list)
+        runs = found
+        reports = list
         loaded = true
     }
+
+    /// The runs the reports are about, by id. The list of workflows comes
+    /// without their runs, so each workflow is read by its id until every
+    /// run asked for is found.
+    private func findRuns(in list: [ProblemRow]) async -> [String: FoundRun] {
+        var wanted = Set<String>()
+        for report in list {
+            if case .run(let id) = report.about { wanted.insert(id) }
+        }
+        var found: [String: FoundRun] = [:]
+        guard !wanted.isEmpty,
+              let workflows = try? await model.core({ try $0.workflows() }) else { return found }
+        for workflow in workflows where workflow.runs > 0 {
+            if wanted.isEmpty { break }
+            let id = workflow.id
+            guard let whole = try? await model.core({ try $0.workflow(id: id) }) else { continue }
+            for run in whole.recent where wanted.contains(run.id) {
+                found[run.id] = FoundRun(workflow: whole.name, run: run)
+                wanted.remove(run.id)
+            }
+        }
+        return found
+    }
+}
+
+/// A run a report is about, and the name of the workflow it is a run of.
+private struct FoundRun {
+    let workflow: String
+    let run: RunRow
 }
