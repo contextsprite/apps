@@ -102,7 +102,10 @@ async function begin() {
   $('unkept').hidden = state.kept !== false;
   if (!state.paired) return $('join-addr').focus();
   $('who').textContent = state.person || '';
-  if (!sprite.current) sprite.go(localStorage.getItem('section') || 'dashboard');
+  if (!sprite.current) {
+    const saved = localStorage.getItem('section');
+    sprite.go(sprite.order.includes(saved) ? saved : 'dashboard');
+  }
   if (state.needs_keys && !state.error) {
     // Joined while the box was locked: the keys come once another device opens it.
     sprite.banner('Waiting for one of your other devices to open Sprite.');
@@ -143,7 +146,7 @@ function fresh() {
 }
 
 addEventListener('keydown', event => {
-  if (!(event.ctrlKey || event.metaKey) || event.altKey || $('app').hidden) return;
+  if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || $('app').hidden) return;
   const key = event.key.toLowerCase();
   if (key >= '1' && key <= '6') sprite.go(sprite.order[key - 1]);
   else if (key === 'n') fresh();

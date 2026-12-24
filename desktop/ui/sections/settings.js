@@ -20,7 +20,7 @@
       ['Name', s.person],
       ['Version', s.version],
       ['Updates', u && (u.available ? 'Version ' + u.available + ' is ready' : u.can_update ? 'Up to date' : 'This box doesn\'t update itself')],
-      ['Last time', u && u.last_version && u.last_version + ', ' + u.last_result.replace('_', ' ') + ' ' + ago(u.last_at)],
+      ['Last time', u && u.last_version && u.last_version + ', ' + (u.last_result || '').replace(/_/g, ' ') + ' ' + ago(u.last_at)],
     ]));
     if (s.model) {
       out.push(el('h2', '', 'Model'), facts([
