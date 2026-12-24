@@ -1,0 +1,26 @@
+{
+  "name": "@sprite/editor",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Block note editor, built into one script and one stylesheet for the desktop app",
+  "type": "module",
+  "scripts": {
+    "build": "vite build && node scripts/copy-assets.mjs",
+    "test": "vitest run"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@automerge/automerge": "3.2.3",
+    "lucide": "^0.575.0",
+    "prismjs": "^1.30.0"
+  },
+  "devDependencies": {
+    "@fontsource-variable/inter": "^5.2.5",
+    "@fontsource-variable/jetbrains-mono": "^5.2.5",
+    "@types/prismjs": "^1.26.5",
+    "jsdom": "^28.0.0",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.1",
+    "vitest": "^4.0.18"
+  }
+}
