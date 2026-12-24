@@ -53,7 +53,12 @@ function banner(text, action) {
 
 async function unlockBox() {
   clearTimeout(again);
-  try { await call('unlock'); } catch (e) { return banner(String(e), ['Try again', unlockBox]); }
+  try { await call('unlock'); } catch (e) {
+    // Keep looking: the box may come back, and then this desktop opens it by itself.
+    banner(String(e), ['Try again', unlockBox]);
+    again = setTimeout(begin, 10000);
+    return;
+  }
   begin();
 }
 
@@ -148,7 +153,13 @@ $('unlock-alone').onchange = async () => {
   const on = box.checked;
   box.disabled = true;
   devicesError('');
-  try { await call('set_unlock_alone', { on }); } catch (e) { box.checked = !on; devicesError(e); }
+  // The switch shows what was kept. A lease that could not be made or
+  // dropped just now is said, and does not move the switch back.
+  try {
+    const now = await call('set_unlock_alone', { on });
+    box.checked = now.on;
+    if (now.error) devicesError((now.on ? 'It is on, but this desktop has no lease yet: ' : 'It is off, but the box was not told: ') + now.error);
+  } catch (e) { box.checked = !on; devicesError(e); }
   box.disabled = false;
 };
 

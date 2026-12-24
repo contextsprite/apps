@@ -88,6 +88,9 @@ struct Alone {
     /// The app's folder. An empty file `unlock-off` there says the person
     /// switched this off; it is on without one.
     dir: PathBuf,
+    /// When the lease was last renewed. Its lock is also held over every
+    /// use of the lease and every change of the switch, so that a renewal
+    /// that started before the switch went off cannot finish after it.
     renewed: Mutex<Option<Instant>>,
 }
 
@@ -101,10 +104,11 @@ impl Alone {
     }
 
     /// Make the lease, or renew it with a new key: at most once an hour
-    /// unless `now`. The box must be open.
+    /// unless `now`. The box must be open. Does nothing when switched off.
     fn keep(&self, sprite: &Sprite, now: bool) -> Result<(), SpriteError> {
         let mut renewed = self.renewed.lock().unwrap();
-        if !now && renewed.is_some_and(|at| at.elapsed() < Duration::from_secs(3600)) {
+        // Read under the lock: the switch may have gone off while this waited.
+        if !self.on() || (!now && renewed.is_some_and(|at| at.elapsed() < Duration::from_secs(3600))) {
             return Ok(());
         }
         sprite.lease_renew()?;
@@ -116,14 +120,39 @@ impl Alone {
     /// at once. A box that was locked when it joined gives the lease when
     /// the app next finds it open.
     fn paired(&self, sprite: &Sprite) {
-        if self.on() {
-            let _ = self.keep(sprite, true);
-        }
+        let _ = self.keep(sprite, true);
     }
 
     /// The box is locked: open it with the lease if it is where it was.
     fn answer(&self) -> bool {
-        matches!(answer_lease_unwoken(self.secrets.clone()), LeaseOutcome::Unlocked | LeaseOutcome::AlreadyOpen)
+        let _held = self.renewed.lock().unwrap();
+        self.on() && matches!(answer_lease_unwoken(self.secrets.clone()), LeaseOutcome::Unlocked | LeaseOutcome::AlreadyOpen)
+    }
+
+    /// The switch. `Err` is a switch that did not move. `Ok` is one that
+    /// did, with what went wrong with the lease after that, if anything:
+    /// the choice is kept either way and the lease is tried again later.
+    fn switch(&self, sprite: &Sprite, on: bool) -> Result<Option<SpriteError>, SpriteError> {
+        let kept = |e: std::io::Error| SpriteError::Storage { reason: e.to_string() };
+        let mut renewed = self.renewed.lock().unwrap();
+        let done = if on {
+            match std::fs::remove_file(self.off_mark()) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(kept(e)),
+                _ => {}
+            }
+            sprite.lease_renew().map(|_| *renewed = Some(Instant::now()))
+        } else {
+            std::fs::write(self.off_mark(), b"").map_err(kept)?;
+            *renewed = None;
+            // The lease is gone from this desktop either way, which is what counts.
+            sprite.lease_drop()
+        };
+        // Out of reach or locked is no fault: the lease is made when the box
+        // is next found open, and a dropped one runs out on the box.
+        Ok(match done {
+            Ok(()) | Err(SpriteError::Offline { .. } | SpriteError::Locked) => None,
+            Err(e) => Some(e),
+        })
     }
 }
 
@@ -303,31 +332,14 @@ async fn unlock(app: tauri::State<'_, App>) -> Result<(), String> {
 }
 
 /// The switch under Devices: whether this desktop opens the box by itself
-/// after a restart. Off drops the lease here and on the box.
+/// after a restart. Off drops the lease here and on the box. Answers where
+/// the switch now stands, and separately what went wrong with the lease.
 #[tauri::command]
-async fn set_unlock_alone(app: tauri::State<'_, App>, on: bool) -> Result<(), String> {
+async fn set_unlock_alone(app: tauri::State<'_, App>, on: bool) -> Result<Value, String> {
     let alone = app.alone.clone();
     off(&app, move |sprite| {
-        let kept = |e: std::io::Error| SpriteError::Storage { reason: e.to_string() };
-        if on {
-            match std::fs::remove_file(alone.off_mark()) {
-                Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(kept(e)),
-                _ => {}
-            }
-            // Out of reach or locked, the lease is made when the box is next found open.
-            match alone.keep(&sprite, true) {
-                Ok(()) | Err(SpriteError::Offline { .. } | SpriteError::Locked) => Ok(()),
-                Err(e) => Err(e),
-            }
-        } else {
-            std::fs::write(alone.off_mark(), b"").map_err(kept)?;
-            *alone.renewed.lock().unwrap() = None;
-            // The lease is gone from this desktop either way, which is what counts.
-            match sprite.lease_drop() {
-                Ok(()) | Err(SpriteError::Offline { .. } | SpriteError::Locked) => Ok(()),
-                Err(e) => Err(e),
-            }
-        }
+        let fault = alone.switch(&sprite, on)?;
+        Ok(json!({ "on": on, "error": fault.map(|e| e.to_string()) }))
     })
     .await
 }
@@ -373,9 +385,7 @@ async fn wait(app: tauri::State<'_, App>, since: u64) -> Result<Value, String> {
     off(&app, move |sprite| {
         let news = sprite.chat_wait(since, 50)?;
         // A window left open for weeks keeps its lease from running out.
-        if alone.on() {
-            let _ = alone.keep(&sprite, false);
-        }
+        let _ = alone.keep(&sprite, false);
         Ok(json!({ "seq": news.seq, "changed": news.changed }))
     })
     .await
