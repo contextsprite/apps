@@ -25,7 +25,14 @@ label { display: grid; gap: 4px; color: var(--soft); font-size: 13px; }
 .note { margin: 0; color: var(--soft); font-size: 13px; }
 .key { margin: 0; font-family: ui-monospace, monospace; }
 .error { margin: 0; color: var(--bad); }
-.row { display: flex; gap: 10px; justify-content: flex-end; }
+.row { display: flex; gap: 10px; justify-content: flex-end; align-items: center; }
+.row .quiet:first-child { margin-right: auto; padding-left: 0; }
+dialog { width: min(480px, 90vw); border: 1px solid var(--line); border-radius: 14px; background: var(--bg); color: var(--ink); padding: 20px; }
+dialog::backdrop { background: rgb(0 0 0 / .35); }
+dialog h2 { margin: 0 0 12px; font-size: 18px; }
+#device-list { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 8px; }
+#device-list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+#device-list small { display: block; color: var(--soft); }
 
 #app { height: 100%; display: grid; grid-template-columns: 260px 1fr; }
 aside { background: var(--panel); border-right: 1px solid var(--line); display: grid; grid-template-rows: auto 1fr auto; min-height: 0; }

@@ -5,7 +5,7 @@ import SwiftUI
 struct OnboardingView: View {
     @EnvironmentObject var model: AppModel
 
-    enum Step: Int, CaseIterable { case welcome, how, ready, name, connect, typed, done }
+    enum Step: Int, CaseIterable { case welcome, how, ready, name, connect, typed, done, join, joinTyped }
 
     @State private var step: Step = .welcome
     @State private var name = ""
@@ -15,6 +15,8 @@ struct OnboardingView: View {
     @State private var busy = false
     @State private var problem: String?
     @State private var scanning = false
+    /// The Sprite this person's iCloud Keychain carries, if any.
+    @State private var carried: CarriedSprite?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -28,6 +30,8 @@ struct OnboardingView: View {
                 case .connect: connect
                 case .typed: typed
                 case .done: done
+                case .join: join
+                case .joinTyped: joinTyped
                 }
             }
             .transition(.opacity)
@@ -35,6 +39,7 @@ struct OnboardingView: View {
         .animation(.easeInOut(duration: 0.2), value: step)
         .onChange(of: model.pendingLink, initial: true) { linkArrived() }
         .onChange(of: step) { problem = nil; linkArrived() }
+        .task { carried = model.sprite.carriedSprite() }
         #if !targetEnvironment(macCatalyst)
         .fullScreenCover(isPresented: $scanning) {
             ScanSheet { link in
@@ -56,9 +61,17 @@ struct OnboardingView: View {
             Text("Your context, kept at home").font(.largeTitle.bold())
             Text("Sprite holds your notes, tasks and the things your assistants should know about you, on a box you own instead of someone else's cloud.")
                 .font(.title3).foregroundStyle(.secondary)
+            if busy { Working("Joining your Sprite\u{2026}") }
+            if let problem { Problem(problem) }
         } actions: {
-            Button("Get started") { step = .how }.buttonStyle(PrimaryButtonStyle())
-            Text("Setup takes about two minutes.").font(.footnote).foregroundStyle(.secondary)
+            if carried != nil {
+                Button("Join my Sprite") { run(where: carried?.addr) { try await model.joinCarried() } }
+                    .buttonStyle(PrimaryButtonStyle()).disabled(busy)
+                Button("Set up a new box") { step = .how }.buttonStyle(SecondaryButtonStyle()).disabled(busy)
+            } else {
+                Button("Get started") { step = .how }.buttonStyle(PrimaryButtonStyle())
+                Button("I have Sprite on another device") { step = .join }.buttonStyle(SecondaryButtonStyle())
+            }
         }
     }
 
@@ -191,6 +204,55 @@ struct OnboardingView: View {
         .onChange(of: addr) { boxKey = nil }
     }
 
+    private var join: some View {
+        Page {
+            SymbolTile(symbol: "qrcode.viewfinder", tint: .spriteAmber, size: 56)
+            Text("Join your Sprite").font(.largeTitle.bold())
+            Text("On a device that already has your Sprite, open Box, Devices and choose \u{201C}Add a device\u{201D}. It shows a QR code and a code.")
+                .font(.title3).foregroundStyle(.secondary)
+            if busy { Working("Joining your Sprite\u{2026}") }
+            if let problem { Problem(problem) }
+        } actions: {
+            #if !targetEnvironment(macCatalyst)
+            if CodeScanner.supported {
+                Button { scanning = true } label: { Label("Scan the QR code", systemImage: "camera.fill") }
+                    .buttonStyle(PrimaryButtonStyle()).disabled(busy)
+            }
+            #endif
+            Button("Type the address and code") { step = .joinTyped }
+                .buttonStyle(SecondaryButtonStyle()).disabled(busy)
+        }
+    }
+
+    private var joinTyped: some View {
+        Page {
+            Text("Type it in").font(.largeTitle.bold())
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Box address").font(.subheadline.weight(.medium))
+                TextField("192.168.1.20:8443", text: $addr)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
+                    .fieldStyle()
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Join code").font(.subheadline.weight(.medium))
+                TextField("K7QX-2MFD-9PLA", text: $code)
+                    .textInputAutocapitalization(.characters).autocorrectionDisabled()
+                    .font(.body.monospaced())
+                    .fieldStyle()
+            }
+            if busy { Working("Joining your Sprite\u{2026}") }
+            if let problem { Problem(problem) }
+        } actions: {
+            Button("Join") {
+                let addr = fullAddress
+                let code = code.trimmingCharacters(in: .whitespaces)
+                run(where: addr) { try await model.join(addr: addr, code: code) }
+            }
+            .buttonStyle(PrimaryButtonStyle())
+            .disabled(addr.trimmingCharacters(in: .whitespaces).isEmpty || code.trimmingCharacters(in: .whitespaces).isEmpty || busy)
+        }
+    }
+
     private var done: some View {
         Page {
             SymbolTile(symbol: "checkmark", tint: .spriteAmber, size: 72)
@@ -251,6 +313,7 @@ struct OnboardingView: View {
         case .ready: return 2
         case .name: return 3
         case .connect, .typed, .done: return 4
+        case .join, .joinTyped: return 4
         }
     }
 
@@ -259,6 +322,8 @@ struct OnboardingView: View {
     private func back() {
         switch step {
         case .typed: step = .connect
+        case .join: step = .welcome
+        case .joinTyped: step = .join
         default: if let previous = Step(rawValue: step.rawValue - 1) { step = previous }
         }
     }
@@ -271,7 +336,8 @@ struct OnboardingView: View {
     /// the person's name, then pairs.
     private func linkArrived() {
         guard let link = model.pendingLink, !busy else { return }
-        if step == .connect || step == .typed {
+        // Joining needs no name, so a join link is used wherever it arrives.
+        if step == .connect || step == .typed || (link.hasPrefix("sprite://join") && step != .done) {
             model.pendingLink = nil
             pair(link: link)
         }
@@ -281,6 +347,14 @@ struct OnboardingView: View {
         let link = link.trimmingCharacters(in: .whitespacesAndNewlines)
         guard link.hasPrefix("sprite://") else {
             problem = "That isn't a Sprite link. It should start with sprite://claim."
+            return
+        }
+        if link.hasPrefix("sprite://join") {
+            run(where: nil) { try await model.join(link: link) }
+            return
+        }
+        guard step == .connect || step == .typed else {
+            problem = "That is the code of a new box. Choose Back, then Get started, to set it up."
             return
         }
         let name = trimmedName

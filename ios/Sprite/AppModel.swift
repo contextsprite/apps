@@ -71,6 +71,12 @@ final class AppModel: ObservableObject {
     @Published var backgroundUnlock = UserDefaults.standard.bool(forKey: "backgroundUnlock") {
         didSet { UserDefaults.standard.set(backgroundUnlock, forKey: "backgroundUnlock") }
     }
+    /// The person switched "Carry my Sprite in iCloud" off, or it was
+    /// switched off for a lost device: do not switch it back on unasked.
+    @Published var carryOff = UserDefaults.standard.bool(forKey: "carryOff") {
+        didSet { UserDefaults.standard.set(carryOff, forKey: "carryOff") }
+    }
+    private var carryChecked = false
     /// They chose that, but notifications for Sprite are switched off.
     @Published var notificationsDenied = false
     private var leaseRenewed: Date?
@@ -206,11 +212,43 @@ final class AppModel: ObservableObject {
         await didPair()
     }
 
+    /// Join a Sprite this person already has, with the code or QR code a
+    /// device that is in shows under Devices.
+    func join(link: String) async throws {
+        let device = UIDevice.current.name
+        try await core { try $0.joinWithLink(link: link, addr: nil, deviceName: device) }
+        await didPair()
+    }
+
+    func join(addr: String, code: String) async throws {
+        let device = UIDevice.current.name
+        try await core { try $0.joinWithCode(addr: addr, code: code, deviceName: device) }
+        await didPair()
+    }
+
+    /// Join the Sprite that iCloud Keychain carries.
+    func joinCarried() async throws {
+        let device = UIDevice.current.name
+        try await core { try $0.joinCarried(deviceName: device) }
+        await didPair()
+    }
+
     private func didPair() async {
         justPaired = true
         paired = true
         await refresh()
         startWatching()
+    }
+
+    /// Once per launch: take the keys a device that joined a locked box
+    /// still waits for, and put the person key in iCloud Keychain unless
+    /// that was switched off.
+    private func settleDevice() async {
+        if sprite.needsKeys() { _ = try? await core { try $0.status() } }
+        guard !carryChecked, !carryOff, !sprite.needsKeys() else { return }
+        // Once per launch, whatever the answer: an older box has no such thing.
+        carryChecked = true
+        _ = try? await core { try $0.carry(on: true) }
     }
 
     func newNote(_ text: String) async -> String? {
@@ -226,6 +264,7 @@ final class AppModel: ObservableObject {
     /// stay usable and sync later.
     func refresh() async {
         do {
+            await settleDevice()
             _ = try await core { try $0.sync() }
             offline = false
             locked = false

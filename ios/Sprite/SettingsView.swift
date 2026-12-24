@@ -14,6 +14,7 @@ enum SettingsPage: Hashable {
     case modelCalls
     case modelCall(UInt64)
     case problems
+    case devices
 }
 
 /// The last tab, Box: the box, what is connected to it, who may use it,
@@ -74,6 +75,7 @@ struct SettingsView: View {
                     NavigationLink(value: SettingsPage.model) {
                         line("Model", symbol: "key.fill", value: modelLine, trouble: !(model.modelInfo?.trouble.isEmpty ?? true))
                     }
+                    NavigationLink(value: SettingsPage.devices) { Label("Devices", systemImage: "iphone.gen3") }
                 }
                 .disabled(model.offline)
                 Section {
@@ -108,6 +110,7 @@ struct SettingsView: View {
                 case .modelCalls: ModelCallsView()
                 case .modelCall(let id): ModelCallView(id: id)
                 case .problems: ProblemsView()
+                case .devices: DevicesView()
                 }
             }
             .refreshable { await model.loadOverview() }

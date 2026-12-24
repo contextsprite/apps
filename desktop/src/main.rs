@@ -14,7 +14,15 @@ use serde_json::{Value, json};
 use sprite_core::{ChatRow, LockState, SecretStore, Sprite, SpriteError, ThreadRow};
 
 const SERVICE: &str = "sprite-desktop";
-const DEVICE: &str = "Sprite desktop";
+
+/// What this device is called on the box: the machine's name when it has one.
+fn device_name() -> String {
+    let host = std::fs::read_to_string("/etc/hostname").unwrap_or_default();
+    match host.trim() {
+        "" => "Desktop".into(),
+        host => format!("Desktop ({host})"),
+    }
+}
 
 /// Secrets in the desktop's keyring (the Secret Service: GNOME Keyring,
 /// KWallet, KeePassXC), one entry each.
@@ -131,7 +139,7 @@ async fn start(app: tauri::State<'_, App>) -> Result<Value, String> {
         }
         Ok(match sprite.status() {
             Ok(s) => json!({
-                "paired": true, "kept": kept, "locked": s.state == LockState::Locked,
+                "paired": true, "kept": kept, "locked": s.state == LockState::Locked, "needs_keys": s.needs_keys,
                 "person": s.person_name, "role": s.role, "version": s.version,
             }),
             Err(e) => json!({ "paired": true, "kept": kept, "error": e.to_string() }),
@@ -159,17 +167,60 @@ async fn claim(app: tauri::State<'_, App>, addr: String, code: String, link: Str
     off(&app, move |sprite| {
         let addr = addr.trim().to_string();
         if link.trim().is_empty() {
-            sprite.claim_with_code(addr, code.trim().to_string(), person.trim().to_string(), DEVICE.into())
+            sprite.claim_with_code(addr, code.trim().to_string(), person.trim().to_string(), device_name())
         } else {
             sprite.claim_with_link(
                 link.trim().to_string(),
                 (!addr.is_empty()).then_some(addr),
                 person.trim().to_string(),
-                DEVICE.into(),
+                device_name(),
             )
         }
     })
     .await
+}
+
+/// Join a box that is already claimed, with the code another device shows
+/// under Devices, "Add a device": typed with the address, or as its link.
+#[tauri::command]
+async fn join(app: tauri::State<'_, App>, addr: String, code: String) -> Result<(), String> {
+    off(&app, move |sprite| {
+        let (addr, code) = (addr.trim().to_string(), code.trim().to_string());
+        if code.starts_with("sprite://") {
+            sprite.join_with_link(code, (!addr.is_empty()).then_some(addr), device_name())
+        } else {
+            sprite.join_with_code(addr, code, device_name())
+        }
+    })
+    .await
+}
+
+/// This person's devices, the one in hand first.
+#[tauri::command]
+async fn devices(app: tauri::State<'_, App>) -> Result<Vec<Value>, String> {
+    off(&app, |sprite| {
+        Ok(sprite
+            .devices()?
+            .into_iter()
+            .map(|d| json!({ "id": d.id, "name": d.name, "this": d.this, "how": d.how, "last_used": d.last_used, "in_use": d.in_use }))
+            .collect())
+    })
+    .await
+}
+
+/// A code for one more device.
+#[tauri::command]
+async fn add_device(app: tauri::State<'_, App>) -> Result<Value, String> {
+    off(&app, |sprite| {
+        let made = sprite.add_device()?;
+        Ok(json!({ "code": made.code, "expires_at": made.expires_at }))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn remove_device(app: tauri::State<'_, App>, id: String) -> Result<(), String> {
+    off(&app, move |sprite| sprite.remove_device(id, false)).await
 }
 
 #[tauri::command]
@@ -242,7 +293,21 @@ fn main() {
     tauri::Builder::default()
         .manage(App { sprite, kept })
         .invoke_handler(tauri::generate_handler![
-            start, look, claim, unlock, forget, threads, new_thread, chat, say, stop, wait
+            start,
+            look,
+            claim,
+            join,
+            devices,
+            add_device,
+            remove_device,
+            unlock,
+            forget,
+            threads,
+            new_thread,
+            chat,
+            say,
+            stop,
+            wait
         ])
         .build(tauri::generate_context!())
         .expect("the window could not be opened")

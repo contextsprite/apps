@@ -20,8 +20,13 @@ async function begin() {
   $('claim').hidden = state.paired;
   $('app').hidden = !state.paired;
   $('unkept').hidden = state.kept !== false;
-  if (!state.paired) return $('person').focus();
+  if (!state.paired) return $('join-addr').focus();
   $('who').textContent = state.person || '';
+  if (state.needs_keys && !state.error) {
+    // Joined while the box was locked: the keys come once another device opens it.
+    banner('Waiting for one of your other devices to open Sprite.');
+    return setTimeout(begin, 4000);
+  }
   banner(state.error ? state.error : state.locked ? 'The box is locked.' : '', state.locked && !state.error ? ['Unlock', unlockBox] : null);
   if (state.locked || state.error) return;
   await Promise.all([loadThreads(), loadChat()]);
@@ -44,6 +49,68 @@ async function unlockBox() {
   try { await call('unlock'); } catch (e) { return banner(String(e), ['Try again', unlockBox]); }
   begin();
 }
+
+// ---- joining a Sprite the person already has ----
+
+const swap = claim => { $('join-form').hidden = claim; $('claim-form').hidden = !claim; $(claim ? 'person' : 'join-addr').focus(); };
+$('to-claim').onclick = () => swap(true);
+$('to-join').onclick = () => swap(false);
+
+$('join-form').onsubmit = async event => {
+  event.preventDefault();
+  $('join-error').hidden = true;
+  $('do-join').disabled = true;
+  try { await call('join', { addr: $('join-addr').value, code: $('join-code').value }); }
+  catch (e) { $('join-error').hidden = false; $('join-error').textContent = String(e); $('do-join').disabled = false; return; }
+  $('do-join').disabled = false;
+  begin();
+};
+
+// ---- this person's devices ----
+
+const how = { claim: 'set the box up', code: 'joined with a code', icloud: 'joined through iCloud' };
+
+async function loadDevices() {
+  let all;
+  try { all = await call('devices'); } catch (e) { return devicesError(e); }
+  $('device-list').replaceChildren(...all.map(d => {
+    const item = document.createElement('li');
+    const text = document.createElement('div');
+    text.textContent = d.name || 'A device';
+    const small = document.createElement('small');
+    small.textContent = (d.this ? 'This desktop · ' : '') + (how[d.how] || '');
+    text.append(small);
+    item.append(text);
+    if (!d.this) {
+      const off = document.createElement('button');
+      off.className = 'quiet';
+      off.textContent = 'Remove';
+      off.onclick = async () => {
+        if (off.dataset.sure !== '1') { off.dataset.sure = '1'; off.textContent = 'Remove it?'; return; }
+        try { await call('remove_device', { id: d.id }); } catch (e) { return devicesError(e); }
+        loadDevices();
+      };
+      item.append(off);
+    }
+    return item;
+  }));
+}
+
+function devicesError(e) {
+  $('devices-error').hidden = !e;
+  $('devices-error').textContent = e ? String(e) : '';
+}
+
+$('show-devices').onclick = () => { devicesError(''); $('join-code-shown').hidden = true; $('devices').showModal(); loadDevices(); };
+$('close-devices').onclick = () => $('devices').close();
+$('add-device').onclick = async () => {
+  devicesError('');
+  try {
+    const made = await call('add_device');
+    $('join-code-shown').hidden = false;
+    $('join-code-shown').textContent = made.code + ' — type it on the new device within ten minutes.';
+  } catch (e) { devicesError(e); }
+};
 
 // ---- claiming ----
 
@@ -80,11 +147,12 @@ $('claim-form').onsubmit = async event => {
 $('forget').onclick = async () => {
   if ($('forget').dataset.sure !== '1') {
     $('forget').dataset.sure = '1';
-    $('forget').textContent = 'Unpair this desktop?';
-    setTimeout(() => { $('forget').dataset.sure = ''; $('forget').textContent = 'Unpair'; }, 4000);
+    $('forget').textContent = 'Unpair it?';
+    setTimeout(() => { $('forget').dataset.sure = ''; $('forget').textContent = 'Unpair this desktop'; }, 4000);
     return;
   }
-  try { await call('forget'); } catch (e) { return banner(String(e)); }
+  try { await call('forget'); } catch (e) { return devicesError(e); }
+  $('devices').close();
   location.reload();
 };
 

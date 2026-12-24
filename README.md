@@ -21,7 +21,7 @@ sprite-testkit = { path = "../hub/crates/sprite-testkit" }
 | Path | What it is |
 |---|---|
 | `core/` | `sprite-core`: pairing, the pinned and signed `/v1/` client, notes kept on the device, sync, carets that survive a merge. |
-| `desktop/` | `sprite-desktop`: Sprite in a window on a Linux desktop (Tauri), on the same core. Claim a box and chat with it. |
+| `desktop/` | `sprite-desktop`: Sprite in a window on a Linux desktop (Tauri), on the same core. Join your Sprite with a code, or claim a new box, and chat with it. |
 | `tools/phone/` | `sprite-phone`: a stand-in phone for the terminal on the same core. |
 | `tools/uniffi-bindgen/` | Generates the Swift and Kotlin bindings. |
 | `ios/` | One app for iPhone, iPad and Mac (Mac Catalyst). The SwiftUI shell: pairing, notes list, and the text-view prototype from spike S1. Project generated with XcodeGen. |
@@ -37,7 +37,7 @@ cargo run -p sprite-phone -- help
 
 ### The desktop app
 
-A first version for Linux: one window to claim a box and talk with it, with the threads at the side. Everything that talks to the box goes through `sprite-core`.
+A first version for Linux: one window to join your Sprite and talk with it, with the threads at the side. Everything that talks to the box goes through `sprite-core`.
 
 It needs the WebKitGTK libraries to build:
 
@@ -47,7 +47,7 @@ sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev libjavascrip
 cargo run -p sprite-desktop
 ```
 
-- **Only a new box, for now.** A box takes one device when it is claimed and has no way yet to take a second, so this app cannot join a box that a phone already claimed. Until that exists, try it against a box of its own.
+- **Joining a Sprite you already have.** On a device that is in, open Devices and choose "Add a device"; type the box's address and the code it shows into this app. The code works once, for ten minutes. A new box can be set up from here as well.
 - **Keys go to the desktop's keyring** (the Secret Service: GNOME Keyring, KWallet, KeePassXC), never to a file. With no keyring running nothing is kept: the app says so and the pairing lasts until the window closes. `SPRITE_DESKTOP_NO_KEYRING=1` does the same on purpose.
 - Its other state is in `~/.local/share/sprite-desktop` (`SPRITE_DESKTOP_DIR` to put it elsewhere).
 - Not there yet: answers that wait for your yes (use the phone), files, notifications, a tray icon and a hotkey, packages, Windows and macOS.

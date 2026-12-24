@@ -8,6 +8,9 @@ import Security
 /// The app and its notification extension share one keychain group. A build
 /// that is not signed (the simulator, CI) has no group and uses the app's
 /// own keychain.
+///
+/// A name starting with `synced.` is the one item that travels: it is kept
+/// in iCloud Keychain, so the person's other Apple devices see it.
 final class KeychainSecrets: SecretStore, @unchecked Sendable {
     private let service = "app.contextsprite"
     private let group: String?
@@ -19,6 +22,7 @@ final class KeychainSecrets: SecretStore, @unchecked Sendable {
 
     private func query(_ name: String, shared: Bool) -> [String: Any] {
         var q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: name]
+        if name.hasPrefix("synced.") { q[kSecAttrSynchronizable as String] = true }
         if shared, let group { q[kSecAttrAccessGroup as String] = group }
         return q
     }
@@ -44,7 +48,8 @@ final class KeychainSecrets: SecretStore, @unchecked Sendable {
         SecItemDelete(query(name, shared: false) as CFDictionary)
         var q = query(name, shared: true)
         q[kSecValueData as String] = value
-        q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        // An item that syncs cannot be "this device only".
+        q[kSecAttrAccessible as String] = name.hasPrefix("synced.") ? kSecAttrAccessibleAfterFirstUnlock : kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         if SecItemAdd(q as CFDictionary, nil) != errSecSuccess, group != nil {
             q.removeValue(forKey: kSecAttrAccessGroup as String)
             SecItemAdd(q as CFDictionary, nil)

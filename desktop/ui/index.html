@@ -8,10 +8,20 @@
 </head>
 <body>
 <main id="claim" hidden>
-  <form id="claim-form" autocomplete="off">
+  <form id="join-form" autocomplete="off">
     <h1>Join your Sprite</h1>
     <p id="unkept" class="note" hidden>No keyring is running on this desktop, so nothing is kept: this pairing lasts until the window closes.</p>
-    <p class="note">For now this app can only claim a new box. A box that already has a phone cannot take a second device yet.</p>
+    <p class="note">On a device that already has your Sprite, open Devices and choose "Add a device". Type the code it shows here.</p>
+    <label>Box address<input id="join-addr" placeholder="host:port" spellcheck="false" required></label>
+    <label>Join code<input id="join-code" placeholder="XXXX-XXXX-XXXX" spellcheck="false" required></label>
+    <p id="join-error" class="error" hidden></p>
+    <div class="row">
+      <button type="button" class="quiet" id="to-claim">Set up a new box instead</button>
+      <button type="submit" id="do-join">Join</button>
+    </div>
+  </form>
+  <form id="claim-form" autocomplete="off" hidden>
+    <h1>Set up a new box</h1>
     <label>Your name<input id="person" required></label>
     <label>Box address<input id="addr" placeholder="host:port" spellcheck="false"></label>
     <label>Claim code<input id="code" spellcheck="false"></label>
@@ -19,6 +29,7 @@
     <p id="box-key" class="key" hidden></p>
     <p id="claim-error" class="error" hidden></p>
     <div class="row">
+      <button type="button" class="quiet" id="to-join">Join a Sprite you already have</button>
       <button type="button" id="look">Check the box</button>
       <button type="submit" id="do-claim" disabled>Claim</button>
     </div>
@@ -29,7 +40,7 @@
   <aside>
     <header><strong>Sprite</strong><button id="new-thread" title="New thread">+</button></header>
     <nav id="threads"></nav>
-    <footer><span id="who"></span><button id="forget" class="quiet">Unpair</button></footer>
+    <footer><span id="who"></span><button id="show-devices" class="quiet">Devices</button></footer>
   </aside>
   <section>
     <p id="banner" class="banner" hidden></p>
@@ -41,6 +52,17 @@
     </form>
   </section>
 </main>
+<dialog id="devices">
+  <h2>Devices</h2>
+  <ul id="device-list"></ul>
+  <p id="join-code-shown" class="key" hidden></p>
+  <p id="devices-error" class="error" hidden></p>
+  <div class="row">
+    <button id="forget" class="quiet">Unpair this desktop</button>
+    <button id="add-device">Add a device</button>
+    <button id="close-devices">Done</button>
+  </div>
+</dialog>
 <script src="app.js"></script>
 </body>
 </html>

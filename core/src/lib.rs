@@ -11,7 +11,9 @@
 
 mod browser;
 mod client;
+mod devices;
 pub use browser::{BrowserHistoryRow, BrowserStepRow};
+pub use devices::{CarriedSprite, DeviceRow, JoinCodeRow, SECRET_PERSON};
 mod lease;
 mod lines;
 mod local;
@@ -109,6 +111,9 @@ pub struct BoxStatus {
     /// Empty while locked.
     pub person_name: String,
     pub role: String,
+    /// This device is in but has not been given the keys yet: it joined
+    /// while the box was locked, and waits for another device to open it.
+    pub needs_keys: bool,
 }
 
 /// Something that waits for the person's yes because of an answer.
@@ -1162,8 +1167,16 @@ impl Sprite {
 
     pub fn status(&self) -> Result<BoxStatus> {
         let inner = self.lock();
-        let status: Status = client_of(&inner)?.get("/v1/status")?;
+        let client = client_of(&inner)?;
+        let status: Status = client.get("/v1/status")?;
+        // A device that joined a locked box takes its keys as soon as
+        // another device has opened it.
+        let mut needs_keys = self.secrets.get(SECRET_DATA.into()).is_none();
+        if needs_keys && status.state == BoxState::Ready {
+            needs_keys = self.fetch_keys(client).is_err();
+        }
         Ok(BoxStatus {
+            needs_keys,
             state: if status.state == BoxState::Ready {
                 LockState::Ready
             } else {
@@ -1179,6 +1192,11 @@ impl Sprite {
     /// Send this person's key back to a box that restarted.
     pub fn unlock(&self) -> Result<()> {
         let inner = self.lock();
+        if inner.paired.is_some() && self.secrets.get(SECRET_DATA.into()).is_none() {
+            return Err(SpriteError::Refused {
+                reason: "Waiting for one of your other devices to open Sprite".into(),
+            });
+        }
         let data_key = self.secrets.get(SECRET_DATA.into()).ok_or(SpriteError::NotPaired)?;
         let household_key = self.secrets.get(SECRET_HOUSEHOLD.into());
         let req = UnlockRequest {
@@ -2153,6 +2171,8 @@ impl Sprite {
     /// Forget the box on this device: pairing, keys and local copies.
     pub fn forget(&self) -> Result<()> {
         let mut inner = self.lock();
+        // The person key in the synced keychain stays: it belongs to the
+        // person's other devices too.
         for name in [SECRET_DEVICE, SECRET_DATA, SECRET_HOUSEHOLD, SECRET_BOX, lease::SECRET_LEASE] {
             self.secrets.remove(name.into());
         }
@@ -2197,6 +2217,7 @@ impl Sprite {
             person_name: person_name.trim().to_string(),
             device_name: device_name.trim().to_string(),
             device_key: key.public_b64(),
+            person_key: String::new(),
         };
         let done: ClaimResponse = pinned.post_unsigned("/v1/claim", &req)?;
 
