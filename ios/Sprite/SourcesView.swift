@@ -183,6 +183,12 @@ struct PluginView: View {
                             get: { accounts.contains { !$0.paused } },
                             set: { on in Task { await model.setPlugin(id, on: on) } }
                         ))
+                        if plugin.fedBy == "phone" || !plugin.settings.contains(where: \.required) {
+                            Toggle("Ask before sending to the model", isOn: Binding(
+                                get: { accounts.contains { $0.privacy } },
+                                set: { on in Task { await model.setPluginPrivacy(id, privacy: on) } }
+                            ))
+                        }
                     }
                 } footer: {
                     if !accounts.isEmpty { Text("Off, it brings nothing in and does nothing. What it already brought in stays.") }
@@ -407,6 +413,7 @@ struct SourceView: View {
                         LabeledContent("Last worked", value: Date(timeIntervalSince1970: TimeInterval(source.lastOk)).formatted(date: .abbreviated, time: .shortened))
                     }
                     Toggle("On", isOn: Binding(get: { !source.paused }, set: { on in act { try $0.pauseSource(id: id, paused: !on) } }))
+                    Toggle("Ask before sending to the model", isOn: Binding(get: { source.privacy }, set: { on in act { try $0.setSourcePrivacy(id: id, privacy: on) } }))
                 } footer: {
                     Text(source.state == "trouble"
                         ? "Your box keeps trying, a little less often each time. If the password was changed, remove this account and connect it again."

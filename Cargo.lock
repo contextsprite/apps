@@ -3501,6 +3501,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
+name = "signal-hook"
+version = "0.3.18"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d881a16cf4426aa584979d30bd82cb33429027e42122b169753d6ef1085ed6e2"
+dependencies = [
+ "libc",
+ "signal-hook-registry",
+]
+
+[[package]]
 name = "signal-hook-registry"
 version = "1.4.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3605,8 +3615,8 @@ dependencies = [
 
 [[package]]
 name = "sprite-flow"
-version = "0.2.10"
-source = "git+https://github.com/contextsprite/hub#5e9d73109625d4070ae94772823f56cc8977e23a"
+version = "0.2.11"
+source = "git+https://github.com/contextsprite/hub?branch=relay%2Frelay-669efa2c484a20e0#2fd5f781e06392e87c292220c9fe4f5912cdd2bf"
 dependencies = [
  "chrono",
  "indexmap",
@@ -3616,9 +3626,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "sprite-init"
+version = "0.2.11"
+source = "git+https://github.com/contextsprite/hub?branch=relay%2Frelay-669efa2c484a20e0#2fd5f781e06392e87c292220c9fe4f5912cdd2bf"
+dependencies = [
+ "libc",
+ "serde_json",
+ "signal-hook",
+ "sprite-proto",
+]
+
+[[package]]
 name = "sprite-notes"
-version = "0.2.10"
-source = "git+https://github.com/contextsprite/hub#5e9d73109625d4070ae94772823f56cc8977e23a"
+version = "0.2.11"
+source = "git+https://github.com/contextsprite/hub?branch=relay%2Frelay-669efa2c484a20e0#2fd5f781e06392e87c292220c9fe4f5912cdd2bf"
 dependencies = [
  "loro",
  "serde",
@@ -3636,8 +3657,8 @@ dependencies = [
 
 [[package]]
 name = "sprite-proto"
-version = "0.2.10"
-source = "git+https://github.com/contextsprite/hub#5e9d73109625d4070ae94772823f56cc8977e23a"
+version = "0.2.11"
+source = "git+https://github.com/contextsprite/hub?branch=relay%2Frelay-669efa2c484a20e0#2fd5f781e06392e87c292220c9fe4f5912cdd2bf"
 dependencies = [
  "base64 0.22.1",
  "chacha20poly1305",
@@ -3645,6 +3666,7 @@ dependencies = [
  "getrandom 0.4.3",
  "hex",
  "hkdf",
+ "hmac",
  "serde",
  "serde_json",
  "sha2 0.11.3",
@@ -3654,8 +3676,8 @@ dependencies = [
 
 [[package]]
 name = "sprite-testkit"
-version = "0.2.10"
-source = "git+https://github.com/contextsprite/hub#5e9d73109625d4070ae94772823f56cc8977e23a"
+version = "0.2.11"
+source = "git+https://github.com/contextsprite/hub?branch=relay%2Frelay-669efa2c484a20e0#2fd5f781e06392e87c292220c9fe4f5912cdd2bf"
 dependencies = [
  "libc",
  "reqwest",
@@ -3663,6 +3685,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
+ "sprite-init",
  "sprite-notes",
  "sprite-proto",
  "sprited",
@@ -3671,13 +3694,15 @@ dependencies = [
 
 [[package]]
 name = "sprite-wasm"
-version = "0.2.10"
-source = "git+https://github.com/contextsprite/hub#5e9d73109625d4070ae94772823f56cc8977e23a"
+version = "0.2.11"
+source = "git+https://github.com/contextsprite/hub?branch=relay%2Frelay-669efa2c484a20e0#2fd5f781e06392e87c292220c9fe4f5912cdd2bf"
 dependencies = [
  "anyhow",
  "bytes",
+ "hex",
  "reqwest",
  "rustls-platform-verifier",
+ "sha2 0.11.3",
  "tokio",
  "tokio-rustls",
  "wasmtime",
@@ -3686,8 +3711,8 @@ dependencies = [
 
 [[package]]
 name = "sprited"
-version = "0.2.10"
-source = "git+https://github.com/contextsprite/hub#5e9d73109625d4070ae94772823f56cc8977e23a"
+version = "0.2.11"
+source = "git+https://github.com/contextsprite/hub?branch=relay%2Frelay-669efa2c484a20e0#2fd5f781e06392e87c292220c9fe4f5912cdd2bf"
 dependencies = [
  "anyhow",
  "axum",

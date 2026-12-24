@@ -20,12 +20,18 @@ impl SecretStore for Secrets {
         self.0.lock().unwrap().remove(&key);
     }
 }
+/// An address nothing listens on yet.
+fn free_addr() -> std::net::SocketAddr {
+    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    format!("127.0.0.1:{port}").parse().unwrap()
+}
+
 #[test]
 fn browser_round_trip_through_the_core() {
     #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     let dir = tempfile::tempdir().unwrap();
-    let addr = sprite_testkit::free_addr();
+    let addr = free_addr();
     let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
     let hub = sprited::hub::Hub::open(&sprited::Config::new(dir.path().join("box"), addr), None).unwrap();
     let tls = rt

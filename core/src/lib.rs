@@ -119,6 +119,13 @@ pub struct ChatWaitRow {
     pub id: String,
 }
 
+/// The box's question when a private source read needs permission.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PrivacyQuestionRow {
+    pub id: String,
+    pub text: String,
+}
+
 /// One message of the conversation with the box.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ChatRow {
@@ -136,6 +143,8 @@ pub struct ChatRow {
     pub stopped: bool,
     /// In a few words, what the box is doing or did for this answer.
     pub doing: String,
+    /// Present while the box waits for "Send them" or "Just show me".
+    pub privacy: Option<PrivacyQuestionRow>,
     pub waits: Vec<ChatWaitRow>,
     /// The files handed over with it.
     pub files: Vec<ChatFileRow>,
@@ -151,6 +160,8 @@ pub struct ChatCardRow {
     pub headline: String,
     pub text: String,
     pub parts: Vec<workflows::CardPart>,
+    /// True when the box filled this card directly without the model seeing its rows.
+    pub from_box: bool,
 }
 
 /// A file handed to the box in a conversation.
@@ -671,6 +682,7 @@ fn chat_row(m: sprite_proto::ChatMessage) -> ChatRow {
         } else {
             String::new()
         },
+        privacy: m.privacy.map(|q| PrivacyQuestionRow { id: q.id, text: q.text }),
         text: m.text,
         waits: m.waits.into_iter().map(|w| ChatWaitRow { kind: w.kind, id: w.id }).collect(),
         files: m.files.into_iter().map(file_row).collect(),
@@ -682,6 +694,7 @@ fn chat_row(m: sprite_proto::ChatMessage) -> ChatRow {
                 headline: c.headline,
                 text: c.text,
                 parts: c.sections.into_iter().map(workflows::card_part).collect(),
+                from_box: !c.asked.is_empty(),
             })
             .collect(),
     }
@@ -945,6 +958,8 @@ pub struct SourceRow {
     /// `paused`, `working`, `starting` or `trouble`.
     pub state: String,
     pub paused: bool,
+    /// Ask before sending rows from this source to the model.
+    pub privacy: bool,
     /// Seconds since 1970; 0 for never.
     pub last_ok: u64,
     pub error: String,
@@ -997,6 +1012,7 @@ fn source_row(s: sprite_proto::SourceInfo) -> SourceRow {
         name: s.name,
         state: s.state,
         paused: s.paused,
+        privacy: s.privacy,
         last_ok: s.last_ok,
         error: s.error,
         items: s.items,
@@ -1591,6 +1607,28 @@ impl Sprite {
         Ok(())
     }
 
+    /// Answer the box's question on a private source read: `true` for
+    /// "Send them", `false` for "Just show me". Returns `false` when the
+    /// question was already closed.
+    pub fn chat_privacy(&self, seq: u64, id: String, send: bool) -> Result<bool> {
+        let inner = self.lock();
+        let body = serde_json::json!({ "id": id, "send": send });
+        Ok(client_of(&inner)?
+            .post_or_conflict::<bool>(&format!("/v1/chat/privacy/{seq}"), &body)?
+            .unwrap_or(false))
+    }
+
+    /// Mark a card filled by the box as wrong. Records it as a problem
+    /// report on that answer (`place: "card"`, `kind: WrongAnswer`).
+    pub fn mark_card_wrong(&self, thread: String, seq: u64, title: String) -> Result<ProblemRow> {
+        self.report_problem(
+            "card".into(),
+            ProblemAbout::Answer { thread, seq },
+            ProblemKind::WrongAnswer,
+            title,
+        )
+    }
+
     /// Hand the box a file to say something with next. The box reads it
     /// and says what it made of it. `heard` is what the phone heard in a
     /// voice note; empty for anything else.
@@ -2024,8 +2062,17 @@ impl Sprite {
         let inner = self.lock();
         let change = sprite_proto::SourceChange {
             paused: Some(paused),
-            refresh: false,
-            room: None,
+            ..Default::default()
+        };
+        Ok(source_row(client_of(&inner)?.post(&format!("/v1/sources/{id}"), &change)?))
+    }
+
+    /// Ask before sending rows from this source to the model.
+    pub fn set_source_privacy(&self, id: String, privacy: bool) -> Result<SourceRow> {
+        let inner = self.lock();
+        let change = sprite_proto::SourceChange {
+            privacy: Some(privacy),
+            ..Default::default()
         };
         Ok(source_row(client_of(&inner)?.post(&format!("/v1/sources/{id}"), &change)?))
     }
@@ -2034,9 +2081,8 @@ impl Sprite {
     pub fn refresh_source(&self, id: String) -> Result<SourceRow> {
         let inner = self.lock();
         let change = sprite_proto::SourceChange {
-            paused: None,
             refresh: true,
-            room: None,
+            ..Default::default()
         };
         Ok(source_row(client_of(&inner)?.post(&format!("/v1/sources/{id}"), &change)?))
     }
@@ -2197,6 +2243,7 @@ impl Sprite {
             person_name: person_name.trim().to_string(),
             device_name: device_name.trim().to_string(),
             device_key: key.public_b64(),
+            person_key: String::new(),
         };
         let done: ClaimResponse = pinned.post_unsigned("/v1/claim", &req)?;
 

@@ -339,6 +339,14 @@ final class AppModel: ObservableObject {
         await loadOverview()
     }
 
+    /// Switch privacy mode on or off for every account of a plugin.
+    func setPluginPrivacy(_ connector: String, privacy: Bool) async {
+        for source in sources where source.connector == connector && source.privacy != privacy {
+            do { _ = try await core { try $0.setSourcePrivacy(id: source.id, privacy: privacy) } } catch { show(error) }
+        }
+        await loadOverview()
+    }
+
     /// What the Dashboard and Settings show. Quiet when the box is out of reach.
     /// Whether the box answers at all. Asked from every screen, so that
     /// one out of reach is seen wherever the app was opened.
