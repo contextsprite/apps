@@ -13,13 +13,13 @@ mod browser;
 mod client;
 mod devices;
 pub use browser::{BrowserHistoryRow, BrowserStepRow};
-pub use devices::{CarriedSprite, DeviceRow, JoinCodeRow, SECRET_PERSON};
+pub use devices::{CarriedSprite, DeviceRow, JoinCodeRow, JoinWait, SECRET_PERSON};
 mod lease;
 mod lines;
 mod local;
 mod workflows;
 
-pub use lease::{LeaseOutcome, answer_lease};
+pub use lease::{LeaseOutcome, answer_lease, answer_run};
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -1125,8 +1125,10 @@ impl Sprite {
         }))
     }
 
+    /// Whether this device is in. One that still waits for another device
+    /// to allow it is not: see `join_wait`.
     pub fn is_paired(&self) -> bool {
-        self.lock().paired.is_some()
+        self.lock().paired.as_ref().is_some_and(|p| !p.waiting)
     }
 
     /// Read a claim link or scanned QR code without contacting anything.
@@ -2194,7 +2196,7 @@ impl Sprite {
 
     fn claim(&self, addr: &str, fingerprint: Option<&str>, code: &str, person_name: &str, device_name: &str) -> Result<()> {
         let mut inner = self.lock();
-        if inner.paired.is_some() {
+        if inner.paired.as_ref().is_some_and(|p| !p.waiting) {
             return Err(SpriteError::invalid("This phone is already paired with a Sprite"));
         }
         let (info, seen): (Info, String) = client::fetch_info(addr)?;
@@ -2236,6 +2238,7 @@ impl Sprite {
             box_id: done.box_id,
             device_id: done.device_id,
             person_id: done.person_id,
+            waiting: false,
         };
         local::save_paired(&self.dir, &paired)?;
         self.secrets.set(SECRET_BOX.into(), serde_json::to_vec(&paired).unwrap_or_default());

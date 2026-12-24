@@ -248,9 +248,22 @@ pub fn answer_run(secrets: Arc<dyn SecretStore>, run: String, word: String) -> b
         let paired: Paired = serde_json::from_slice(&secrets.get(crate::SECRET_BOX.into())?).ok()?;
         let key = secrets.get(SECRET_DEVICE.into()).and_then(|s| DeviceKey::from_secret(&s).ok())?;
         let client = Client::pinned(&paired.addr, &paired.cert_pem, paired.device_id.clone(), key).ok()?;
+        // "Allow a new device?" is answered to the device, not to a run.
+        if let Some(device) = run.strip_prefix(sprite_proto::DEVICE_ASK_RUN) {
+            let verb = match word.as_str() {
+                "allow" => "allow",
+                "refuse" => "refuse",
+                _ => return None,
+            };
+            return client
+                .post::<serde_json::Value>(&format!("/v1/devices/{device}/{verb}"), &serde_json::json!({}))
+                .ok()
+                .map(|_| ());
+        }
         client
             .post::<sprite_proto::WfRun>(&format!("/v1/runs/{run}/reply"), &sprite_proto::RunReply { word: word.clone() })
             .ok()
+            .map(|_| ())
     };
     answer().is_some()
 }
@@ -295,7 +308,13 @@ pub fn fill_ask(secrets: Arc<dyn SecretStore>, said: Vec<FillTurn>) -> FillReply
             .ok_or(SpriteError::NotPaired)?;
         let client = Client::pinned(&paired.addr, &paired.cert_pem, paired.device_id.clone(), key)?;
         let fill = sprite_proto::Fill {
-            said: said.iter().map(|s| sprite_proto::FillSaid { mine: s.mine, text: s.text.clone() }).collect(),
+            said: said
+                .iter()
+                .map(|s| sprite_proto::FillSaid {
+                    mine: s.mine,
+                    text: s.text.clone(),
+                })
+                .collect(),
         };
         client.post_slow("/v1/fill", &fill, 120)
     };
@@ -309,7 +328,14 @@ pub fn fill_ask(secrets: Arc<dyn SecretStore>, said: Vec<FillTurn>) -> FillReply
     FillReply {
         problem,
         say: answer.say,
-        values: answer.values.into_iter().map(|v| FillRow { label: v.label, value: v.value }).collect(),
+        values: answer
+            .values
+            .into_iter()
+            .map(|v| FillRow {
+                label: v.label,
+                value: v.value,
+            })
+            .collect(),
     }
 }
 

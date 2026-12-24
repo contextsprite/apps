@@ -17,6 +17,10 @@ pub struct Paired {
     pub box_id: String,
     pub device_id: String,
     pub person_id: String,
+    /// The person asked to be asked first: this device is not in until one
+    /// of their other devices allows it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub waiting: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

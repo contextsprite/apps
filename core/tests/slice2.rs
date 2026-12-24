@@ -16,7 +16,6 @@ fn free_addr() -> std::net::SocketAddr {
     format!("127.0.0.1:{port}").parse().unwrap()
 }
 
-
 #[derive(Default)]
 struct MemorySecrets(Mutex<BTreeMap<String, Vec<u8>>>);
 

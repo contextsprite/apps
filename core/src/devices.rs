@@ -5,8 +5,8 @@
 
 use serde::{Deserialize, Serialize};
 use sprite_proto::{
-    DeviceInfo, DeviceKey, DeviceKeys, DeviceRename, EnrolRequest, EnrolResponse, JoinCode, JoinLink, PersonKey, Status, b64, enrol_message, join_code_plain,
-    join_proof, join_proof_is, short_fingerprint, unb64,
+    AskFirst, DeviceInfo, DeviceKey, DeviceKeys, DeviceRename, EnrolRequest, EnrolResponse, JoinCode, JoinLink, PersonKey, STATE_WAITING, Status, b64,
+    enrol_message, join_code_plain, join_proof, join_proof_is, short_fingerprint, unb64,
 };
 
 use crate::client::{self, Client};
@@ -57,6 +57,25 @@ pub struct DeviceRow {
     pub how: String,
     /// It can open the box by itself after a restart.
     pub leased: bool,
+    /// It asked to join through the keychain and is not in yet: it waits
+    /// for `allow_device` or `refuse_device` from a device that is.
+    pub waiting: bool,
+}
+
+/// Where a device that joined through the keychain stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum JoinWait {
+    /// It is in and holds its keys.
+    In,
+    /// The person asked to be asked first: one of their other devices has
+    /// to allow this one. Ask again in a few seconds.
+    Waiting,
+    /// It is in, but the box is locked: the keys follow once another
+    /// device has opened it, as `status` fetches them.
+    Locked,
+    /// It was refused on another device, or nobody answered in time. This
+    /// device has forgotten the box and may ask again.
+    TurnedAway,
 }
 
 /// A Sprite found in the synced keychain, to show before joining it.
@@ -126,14 +145,14 @@ impl Sprite {
             .and_then(|secret| DeviceKey::from_secret(&secret).ok())
             .ok_or_else(|| SpriteError::storage("the person key in the keychain is damaged"))?;
         let mut inner = self.lock();
-        if inner.paired.is_some() {
+        if inner.paired.as_ref().is_some_and(|p| !p.waiting) {
             return Err(SpriteError::invalid("This device is already paired with a Sprite"));
         }
         let (info, seen) = client::fetch_info(&carried.addr)?;
         if !carried.fingerprint.eq_ignore_ascii_case(&seen) || info.box_id != carried.box_id {
             return Err(refused("The computer at that address is not the Sprite in your keychain"));
         }
-        let key = DeviceKey::generate();
+        let key = self.joining_key(&inner);
         let name = device_name.trim().to_string();
         let time = now();
         let req = EnrolRequest {
@@ -152,6 +171,51 @@ impl Sprite {
         )?;
         let done: EnrolResponse = pinned.post_unsigned("/v1/enrol", &req)?;
         self.paired_now(&mut inner, &carried.addr, info.cert_pem, seen, key, done)
+    }
+
+    /// Whether this device asked to join and waits for one of the person's
+    /// other devices to allow it. It stays so across a restart of the app.
+    pub fn join_waiting(&self) -> bool {
+        self.lock().paired.as_ref().is_some_and(|p| p.waiting)
+    }
+
+    /// Ask the box where this device stands after `join_carried`, and move
+    /// on by itself: allowed, it takes its keys and is in. Call it every
+    /// few seconds while it says `Waiting`. An error is the box out of
+    /// reach or an answer that could not be read; the device still waits.
+    pub fn join_wait(&self) -> Result<JoinWait> {
+        let mut inner = self.lock();
+        let waiting = match &inner.paired {
+            None => return Err(SpriteError::NotPaired),
+            Some(p) => p.waiting,
+        };
+        if !waiting && self.secrets.get(SECRET_DATA.into()).is_some() {
+            return Ok(JoinWait::In);
+        }
+        let (status, body) = client_of(&inner)?.get_raw("/v1/keys")?;
+        let said: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
+        match status {
+            200 => {
+                let keys: DeviceKeys = serde_json::from_value(said).map_err(|_| refused("The box sent a key this app can't read"))?;
+                self.keep_keys(&keys)?;
+                self.let_in(&mut inner)?;
+                Ok(JoinWait::In)
+            }
+            403 if said["state"] == STATE_WAITING => Ok(JoinWait::Waiting),
+            // Allowed while the box is locked: in, and the keys follow.
+            423 => {
+                self.let_in(&mut inner)?;
+                Ok(JoinWait::Locked)
+            }
+            // The box no longer knows this device: refused, or it waited too long.
+            401 if waiting => {
+                drop(inner);
+                self.forget()?;
+                Ok(JoinWait::TurnedAway)
+            }
+            401 => Err(refused("This device was removed from your Sprite")),
+            _ => Err(refused(said["error"].as_str().unwrap_or("Sprite gave an answer this app can't read"))),
+        }
     }
 
     /// Whether this device is in but still waits for the keys: it joined
@@ -177,6 +241,7 @@ impl Sprite {
                 this: d.this,
                 how: d.how,
                 leased: d.leased,
+                waiting: d.waiting,
             })
             .collect())
     }
@@ -191,6 +256,36 @@ impl Sprite {
             link: made.link,
             expires_at: made.expires_at,
         })
+    }
+
+    /// Let in a device that waits: it is one of the person's devices from now.
+    pub fn allow_device(&self, id: String) -> Result<()> {
+        let inner = self.lock();
+        let _: serde_json::Value = client_of(&inner)?.post(&format!("/v1/devices/{id}/allow"), &serde_json::json!({}))?;
+        Ok(())
+    }
+
+    /// Turn away a device that waits. Its key is not let back in.
+    pub fn refuse_device(&self, id: String) -> Result<()> {
+        let inner = self.lock();
+        let _: serde_json::Value = client_of(&inner)?.post(&format!("/v1/devices/{id}/refuse"), &serde_json::json!({}))?;
+        Ok(())
+    }
+
+    /// Whether a device that joins through the keychain has to be allowed
+    /// on one of the person's other devices first.
+    pub fn ask_first(&self) -> Result<bool> {
+        let inner = self.lock();
+        let ask: AskFirst = client_of(&inner)?.get("/v1/person/ask")?;
+        Ok(ask.ask_first)
+    }
+
+    /// Switch "Ask me on another device first" on or off. Returns what the
+    /// box now holds.
+    pub fn set_ask_first(&self, on: bool) -> Result<bool> {
+        let inner = self.lock();
+        let ask: AskFirst = client_of(&inner)?.put("/v1/person/ask", &AskFirst { ask_first: on })?;
+        Ok(ask.ask_first)
     }
 
     pub fn rename_device(&self, id: String, name: String) -> Result<()> {
@@ -229,8 +324,10 @@ impl Sprite {
     /// device makes the person key, gives the box its public half and puts
     /// the rest in the keychain that syncs. A box that has one already is
     /// left alone when this device does not hold it: the keychain has not
-    /// caught up yet, or does not sync. Off: the box forgets the key, so the
-    /// copy in the keychain lets nobody in.
+    /// caught up yet, or does not sync. Asking on another device first is
+    /// switched on with it, since that is how it starts out; `set_ask_first`
+    /// switches it off. Off: the box forgets the key, so the copy in the
+    /// keychain lets nobody in.
     pub fn carry(&self, on: bool) -> Result<bool> {
         let inner = self.lock();
         let client = client_of(&inner)?;
@@ -255,6 +352,9 @@ impl Sprite {
                 public_key: person.public_b64(),
             },
         )?;
+        // Whoever holds the keychain cannot get in alone unless the person
+        // says so. A box from before the question has no such switch.
+        let _ = client.put::<AskFirst>("/v1/person/ask", &AskFirst { ask_first: true });
         let carried = Carried {
             box_id: paired.box_id.clone(),
             addr: paired.addr.clone(),
@@ -268,6 +368,29 @@ impl Sprite {
 }
 
 impl Sprite {
+    /// The key to join with: the one this device already asked with while
+    /// it waits, so the box knows it for the same device, else a new one.
+    fn joining_key(&self, inner: &crate::Inner) -> DeviceKey {
+        inner
+            .paired
+            .as_ref()
+            .filter(|p| p.waiting)
+            .and_then(|_| self.secrets.get(SECRET_DEVICE.into()))
+            .and_then(|secret| DeviceKey::from_secret(&secret).ok())
+            .unwrap_or_else(DeviceKey::generate)
+    }
+
+    /// This device was allowed: it no longer waits.
+    fn let_in(&self, inner: &mut crate::Inner) -> Result<()> {
+        let Some(paired) = inner.paired.as_mut().filter(|p| p.waiting) else {
+            return Ok(());
+        };
+        paired.waiting = false;
+        local::save_paired(&self.dir, paired)?;
+        self.secrets.set(SECRET_BOX.into(), serde_json::to_vec(paired).unwrap_or_default());
+        Ok(())
+    }
+
     fn carried(&self) -> Option<Carried> {
         serde_json::from_slice(&self.secrets.get(SECRET_PERSON.into())?).ok()
     }
@@ -277,7 +400,7 @@ impl Sprite {
             return Err(SpriteError::invalid("A join code is twelve letters and digits, such as K7QX-2MFD-9PLA"));
         }
         let mut inner = self.lock();
-        if inner.paired.is_some() {
+        if inner.paired.as_ref().is_some_and(|p| !p.waiting) {
             return Err(SpriteError::invalid("This device is already paired with a Sprite"));
         }
         let (info, seen) = client::fetch_info(addr)?;
@@ -286,7 +409,9 @@ impl Sprite {
         {
             return Err(refused("The computer at that address is not the Sprite this code came from"));
         }
-        let key = DeviceKey::generate();
+        // A device that waits for a yes and now brings a code keeps its
+        // key: the box takes the code as the yes.
+        let key = self.joining_key(&inner);
         let req = EnrolRequest {
             device_key: key.public_b64(),
             device_name: device_name.trim().to_string(),
@@ -319,10 +444,18 @@ impl Sprite {
             box_id: done.box_id,
             device_id: done.device_id,
             person_id: done.person_id,
+            waiting: done.waiting,
         };
         local::save_paired(&self.dir, &paired)?;
         self.secrets.set(SECRET_BOX.into(), serde_json::to_vec(&paired).unwrap_or_default());
-        inner.client = Some(connect(&paired, &self.secrets)?);
+        let client = connect(&paired, &self.secrets)?;
+        // In, but the answer carried no keys: the box is locked, or this
+        // device asked before and waited. The keys are fetched if the box
+        // gives them now; otherwise `status` or `join_wait` gets them later.
+        if !paired.waiting && done.keys.is_none() {
+            let _ = self.fetch_keys(&client);
+        }
+        inner.client = Some(client);
         inner.paired = Some(paired);
         Ok(())
     }
