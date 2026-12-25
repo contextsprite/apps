@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sprite capture</title>
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="capture.css">
+</head>
+<body id="capture">
+<form id="capture-form" autocomplete="off">
+  <header data-tauri-drag-region><strong id="capture-title" data-tauri-drag-region>Note</strong><span id="capture-hint"><kbd>Ctrl Enter</kbd> saves · <kbd>Esc</kbd> closes</span></header>
+  <textarea id="capture-text" spellcheck="true" autofocus></textarea>
+  <p id="capture-said" class="error" hidden></p>
+</form>
+<script src="capture.js"></script>
+<script src="theme.js"></script>
+</body>
+</html>

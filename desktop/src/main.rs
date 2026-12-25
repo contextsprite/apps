@@ -14,6 +14,7 @@ use std::time::{Duration, Instant};
 
 use sprite_core::{LeaseOutcome, SecretStore, Sprite, SpriteError, answer_lease_unwoken};
 
+mod capture;
 mod chat;
 mod dashboard;
 mod machine;
@@ -207,6 +208,8 @@ async fn off<T: Send + 'static>(app: &tauri::State<'_, App>, call: impl FnOnce(A
 }
 
 fn main() {
+    // A start while the app runs hands its request to the app and ends here.
+    let started = capture::begin();
     // `SPRITE_DESKTOP_NO_KEYRING=1` keeps nothing on purpose: for trying a test box
     // without leaving its keys in the keyring.
     let kept = std::env::var_os("SPRITE_DESKTOP_NO_KEYRING").is_none() && Keyring::works();
@@ -227,6 +230,7 @@ fn main() {
     machine.watch();
 
     tauri::Builder::default()
+        .plugin(capture::plugin())
         .manage(App {
             sprite,
             kept,
@@ -271,10 +275,13 @@ fn main() {
             machine::machine_workflows,
             machine::machine_run,
             machine::machine_answer,
-            machine::machine_enable
+            machine::machine_enable,
+            capture::capture_save,
+            capture::capture_close
         ])
-        .setup(|app| {
+        .setup(move |app| {
             theme::watch(app.handle().clone());
+            capture::setup(app.handle(), started);
             Ok(())
         })
         .build(tauri::generate_context!())
