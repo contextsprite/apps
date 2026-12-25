@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sprite: Dashboard (redrawn)</title>
+<link rel="stylesheet" href="after.css">
+<!-- Add #dark or #light to the address to choose the theme; without it the system's setting is followed. -->
+<script>if (location.hash) document.documentElement.dataset.theme = location.hash.slice(1);</script>
+</head>
+<body>
+<main id="app">
+  <aside id="sidebar">
+    <div class="ask"><input type="text" placeholder="Ask" aria-label="Ask"><kbd>Ctrl K</kbd></div>
+    <nav><a class=on><span>Dashboard</span><kbd>1</kbd></a><a><span>Chat</span><kbd>2</kbd></a><a><span>Notes</span><kbd>3</kbd></a><a><span>Memory</span><kbd>4</kbd></a><a><span>Sources</span><kbd>5</kbd></a><a><span>Workflows</span><kbd>6</kbd></a><a><span>Settings</span><kbd>7</kbd></a></nav>
+    <footer>Sam</footer>
+  </aside>
+  <div id="content">
+    <header class="strip"><h1>Today</h1><span class="muted">Friday 25 December</span></header>
+    <div class="page"><div class="dash">
+      <div>
+        <section class="group">
+          <h2>Needs your answer <span>2</span></h2>
+          <ul class="rows asks" style="margin-top:8px">
+            <li><span class="text">Send the reply to the roofer<small>Inbox triage · Mail</small></span><span class="end">20 minutes ago</span></li>
+            <li><span class="text">Add "Dentist, 14 April 09:30" to the calendar<small>Dates from mail · Mail</small></span><span class="end">2 hours ago</span></li>
+          </ul>
+        </section>
+        <section class="group">
+          <h2>From your workflows</h2>
+          <div class="today">
+            <article><small>Morning report</small><strong>Dry until four, then showers</strong>
+              <div class="line"><span>09:30</span><span>Stand-up · Room 2</span><span>15 min</span></div>
+              <div class="line"><span>13:00</span><span>Lunch with Priya · Mill Lane</span><span>1 h</span></div>
+              <div class="line"><span>18:15</span><span>Choir · St Anne's hall</span><span>1.5 h</span></div>
+            </article>
+            <article class="urgent"><small>Bill reminders</small><strong>2 bills this week</strong>
+              <div class="line"><span>Fri</span><span>Electricity · Northgrid</span><span>84.20</span></div>
+              <div class="line"><span>Sun</span><span>Gas · Northgrid</span><span>57.10</span></div>
+              <div class="answers"><button>Paid both</button><button>Remind me Thursday</button></div>
+            </article>
+            <article><small>Parcel tracking</small><strong>Seed order arrives tomorrow</strong>
+              <p>Out for delivery from the Leeds depot. One more parcel (bike tyres) left the sender on Monday.</p>
+            </article>
+            <article><small>Weekly review</small><p class="muted" style="margin-top:3px">Nothing was finished last week.</p></article>
+          </div>
+        </section>
+        <section class="group">
+          <h2>Latest</h2>
+          <ul class="rows">
+            <li><span class="text">The seed order left the depot.<small>Parcel tracking</small></span><span class="end">1 hour ago</span></li>
+            <li><span class="text">The box updated itself to version 0.9.4.</span><span class="end">1 day ago</span></li>
+          </ul>
+        </section>
+      </div>
+      <aside>
+        <section class="group">
+          <h2>To do <span>5</span></h2>
+          <ul class="rows">
+            <li><span class="text"><input type="checkbox" aria-label="Done"> &nbsp;Water the tomatoes</span><span class="end">today · daily</span></li>
+            <li><span class="text"><input type="checkbox" aria-label="Done"> &nbsp;Ring the roofer back</span><span class="end">Sat</span></li>
+            <li><span class="text"><input type="checkbox" aria-label="Done"> &nbsp;Renew the allotment tenancy</span><span class="end">Sun</span></li>
+            <li><span class="text"><input type="checkbox" aria-label="Done"> &nbsp;Return the library books</span><span class="end">Mon</span></li>
+            <li><span class="text"><input type="checkbox" aria-label="Done"> &nbsp;Book the bike service</span><span class="end">Thu</span></li>
+          </ul>
+        </section>
+        <section class="group">
+          <h2>Goals</h2>
+          <ul class="rows">
+            <li><span class="text">Run<small>3 a week</small></span><span class="end"><span class="num">2 of 3</span><span class="goal"><i style="width:66%"></i></span></span></li>
+            <li><span class="text">Read<small>20 a day</small></span><span class="end"><span class="num">20 of 20</span><span class="goal"><i style="width:100%"></i></span></span></li>
+            <li><span class="text">Coffee<small>at most 2 a day</small></span><span class="end"><span class="num">3 of 2</span><span class="goal over"><i style="width:100%"></i></span></span></li>
+          </ul>
+        </section>
+        <section class="group">
+          <h2>Pages</h2>
+          <ul class="rows">
+            <li><span class="text">Household money</span><span class="end">4 hours ago</span></li>
+            <li><span class="text">Lisbon trip</span><span class="end">2 days ago</span></li>
+          </ul>
+        </section>
+      </aside>
+    </div></div>
+  </div>
+</main>
+</body>
+</html>
