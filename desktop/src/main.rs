@@ -16,6 +16,7 @@ use sprite_core::{LeaseOutcome, SecretStore, Sprite, SpriteError, answer_lease_u
 
 mod chat;
 mod dashboard;
+mod notes;
 mod pairing;
 mod settings;
 mod sources;
@@ -233,6 +234,8 @@ fn main() {
                 renewed: Mutex::new(None),
             }),
         })
+        .manage(notes::Open::default())
+        .on_window_event(notes::on_window_event)
         .invoke_handler(tauri::generate_handler![
             pairing::start,
             pairing::look,
@@ -249,6 +252,12 @@ fn main() {
             dashboard::dashboard,
             dashboard::todo_done,
             dashboard::reply_run,
+            notes::notes_list,
+            notes::notes_create,
+            notes::notes_open,
+            notes::notes_apply,
+            notes::notes_sync,
+            notes::notes_close,
             sources::sources,
             sources::source,
             sources::pause_source,

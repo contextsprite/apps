@@ -1,2 +1,20 @@
 #s-notes { display: flex; }
-#notes-root { flex: 1; min-width: 0; min-height: 0; }
+#notes-root { flex: 1; min-width: 0; min-height: 0; display: grid; grid-template-columns: 240px 1fr; }
+.notes-side { border-right: 1px solid var(--sprite-border); display: flex; flex-direction: column; min-height: 0; }
+.notes-side header { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; }
+.notes-list { overflow-y: auto; padding: 0 8px 8px; }
+.notes-list button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 8px 10px; }
+.notes-list button.on { background: var(--sprite-accent-soft); }
+.notes-list .title { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.notes-list .last { display: block; color: var(--sprite-muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.notes-list .empty, .notes-pane > .empty { color: var(--sprite-muted); padding: 8px 10px; }
+.notes-pane { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.notes-pane > header { display: flex; justify-content: flex-end; align-items: center; gap: 12px; padding: 8px 16px; min-height: 20px; font-size: 12px; color: var(--sprite-muted); }
+.notes-said { flex: 1; min-width: 0; }
+.notes-mark::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; background: var(--sprite-muted); }
+.notes-mark:empty::before { display: none; }
+.notes-mark[data-state="saved"]::before { background: var(--sprite-accent); }
+.notes-mark[data-state="offline"] { color: var(--sprite-danger); }
+.notes-mark[data-state="offline"]::before { background: var(--sprite-danger); }
+/* The editor takes the app's colours: its own variables read the --sprite- ones. */
+.notes-editor { flex: 1; min-height: 0; overflow-y: auto; padding: 0 max(16px, calc(50% - 380px)) 24px; background: var(--sprite-background); color: var(--sprite-text); }

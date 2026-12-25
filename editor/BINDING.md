@@ -96,7 +96,7 @@ Rules:
 | `../desktop/ui/editor/memory-host.js` | Stand-in host, plain JavaScript: one note in memory, `remote(edits)` plays a second writer. It does not merge. |
 | `../desktop/ui/editor/demo-bound.html` | Demo page on the stand-in. Serve the folder: `python3 -m http.server -d desktop/ui/editor`. |
 | `scripts/demo-bound-check.mjs` | Opens the demo in headless Chromium, types real keys while the second writer types, measures. |
-| `../core/examples/note_host.rs` | A host in Rust on a real `sprite-notes` document: applies the editor's edits, merges a second writer, produces host changes (one small edit per changed run, so unchanged text and a caret in it stay put). `cargo run -p sprite-core --example note_host`. |
+| `../core/src/note_host.rs` | The real host, on a note the core holds: applies the editor's edits, merges what a sync brings, produces host changes (one small edit per changed run), with the counter and the refusal. `../desktop/src/notes.rs` is its Tauri side. |
 
 ## What is not real yet
 
