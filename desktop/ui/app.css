@@ -13,7 +13,7 @@ html, body { height: 100%; margin: 0; background: var(--bg); color: var(--ink); 
 button, input, textarea { font: inherit; color: inherit; }
 button { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 6px 14px; cursor: pointer; }
 button:disabled { opacity: .5; cursor: default; }
-button[type=submit] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+button[type=submit], button.main { background: var(--accent); border-color: var(--accent); color: var(--bg); }
 button.quiet { border: 0; background: none; color: var(--soft); padding: 2px 6px; }
 input, textarea { width: 100%; border: 1px solid var(--line); background: var(--bg); border-radius: 8px; padding: 8px 10px; }
 input:focus, textarea:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

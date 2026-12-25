@@ -128,19 +128,43 @@ struct AnswerButtons: View {
     let choices: [String]
     @EnvironmentObject var model: AppModel
     var after: () async -> Void = {}
+    @State private var answering = false
 
     var body: some View {
-        HStack(spacing: 10) {
-            ForEach(choices, id: \.self) { word in
-                Button(word.prefix(1).uppercased() + word.dropFirst()) {
-                    Task {
-                        await model.reply(run: run, word: word)
-                        await after()
+        if run.hasPrefix(NoticeDestination.deviceRun) {
+            // "Allow a new device?" has the app's own two buttons, one under
+            // the other, as on the Devices screen. Each has a style of its
+            // own, so in a list row each answers only a tap on itself.
+            VStack(spacing: 4) {
+                ForEach(choices, id: \.self) { word in
+                    if word == "allow" {
+                        Button(title(word)) { answer(word) }.buttonStyle(PrimaryButtonStyle())
+                    } else {
+                        Button(title(word), role: word == "refuse" ? .destructive : nil) { answer(word) }
+                            .buttonStyle(SecondaryButtonStyle())
                     }
                 }
-                .buttonStyle(.bordered)
-                .tint(word == "no" || word == "refuse" ? .red : word == "yes" || word == "allow" ? .green : .accentColor)
             }
+            .disabled(answering)
+        } else {
+            HStack(spacing: 10) {
+                ForEach(choices, id: \.self) { word in
+                    Button(title(word)) { answer(word) }
+                        .buttonStyle(.bordered)
+                        .tint(word == "no" || word == "refuse" ? .red : word == "yes" || word == "allow" ? .green : .accentColor)
+                }
+            }
+        }
+    }
+
+    private func title(_ word: String) -> String { word.prefix(1).uppercased() + word.dropFirst() }
+
+    private func answer(_ word: String) {
+        answering = true
+        Task {
+            await model.reply(run: run, word: word)
+            await after()
+            answering = false
         }
     }
 }
