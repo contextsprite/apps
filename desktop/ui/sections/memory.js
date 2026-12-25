@@ -4,6 +4,9 @@
   const { call } = sprite;
   const root = $('s-memory');
   const typesCol = el('div', 'm-types'), listCol = el('div', 'm-list'), oneCol = el('div', 'm-one');
+  typesCol.dataset.pane = 'list';
+  listCol.dataset.pane = 'list';
+  oneCol.dataset.pane = 'main';
   const typesHead = el('header', 'strip side');
   typesHead.append(el('h1', '', 'Memory'));
   const typesBody = el('div', 'm-body');

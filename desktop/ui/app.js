@@ -103,7 +103,7 @@ const sprite = {
   // One row: a title, a smaller line under it, and what stands at the end.
   item(title, under, ...end) {
     const item = el('li', under ? 'two' : '');
-    const text = el('div', '', title);
+    const text = el('div', 'text', title);
     if (under) text.append(el('small', '', under));
     item.append(text);
     if (end.length) { const tail = el('span', 'end'); tail.append(...end); item.append(tail); }
