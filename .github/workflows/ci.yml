@@ -34,9 +34,33 @@ jobs:
         with: { node-version: '24' }
       - run: CHROMIUM=google-chrome node scripts/test-browser.mjs
 
+  # Whether a pull request touches anything the Apple build is made of.
+  # Macs are scarce and slow to get, so the job below runs only then.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      apple: ${{ steps.look.outputs.apple }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - id: look
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then echo "apple=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          base="${{ github.event.pull_request.base.sha }}"
+          changed="$(git diff --name-only "$base...HEAD")"
+          if printf '%s\n' "$changed" | grep -E '^(ios/|core/|Cargo\.(toml|lock)$|scripts/build-ios\.sh$)' > /dev/null; then
+            echo "apple=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "apple=false" >> "$GITHUB_OUTPUT"
+          fi
+
   ios:
     name: XCFramework + app (iPhone, iPad, Mac)
+    needs: changes
+    if: needs.changes.outputs.apple == 'true'
     runs-on: macos-15
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
