@@ -38,22 +38,28 @@
   let why = '';       // why the note last refused a change
 
   // ---- moving a text edit past one made without seeing it ----
-  // The same rule as `shift` in core/src/note_host.rs. Here `tie` is true:
-  // what the box put exactly where the person typed goes after it.
+  // The same rule as `shifted` in core/src/note_host.rs. Here `tie` is true:
+  // what the box put exactly where the person typed goes after it. A delete
+  // that `by` put text inside comes back as two, the later piece first, so
+  // what was typed inside what the box deletes is kept.
   function shift(edit, by, tie) {
-    if (typeof edit.block !== 'string' || edit.block !== by.block) return edit;
+    if (typeof edit.block !== 'string' || edit.block !== by.block) return [edit];
     const at = by.offset;
     const put = (x, onTie) => {
       if (by.op === 'insert_text' && (at < x || (onTie && at === x))) return x + by.text.length;
       if (by.op === 'delete_text' && at < x) return x - Math.min(by.len, x - at);
       return x;
     };
-    if (edit.op === 'insert_text') return { ...edit, offset: put(edit.offset, tie) };
+    if (edit.op === 'insert_text') return [{ ...edit, offset: put(edit.offset, tie) }];
     if (edit.op === 'delete_text') {
-      const start = put(edit.offset, true), end = put(edit.offset + edit.len, false);
-      return { ...edit, offset: start, len: Math.max(0, end - start) };
+      const from = edit.offset, to = edit.offset + edit.len;
+      if (by.op === 'insert_text' && from < at && at < to) {
+        return [{ ...edit, offset: at + by.text.length, len: to - at }, { ...edit, len: at - from }];
+      }
+      const start = put(from, true), end = put(to, false);
+      return [{ ...edit, offset: start, len: Math.max(0, end - start) }];
     }
-    return edit;
+    return [edit];
   }
 
   // "agent:claude" is the assistant called claude; anything else is the box itself.
@@ -109,7 +115,7 @@
         if (by && !unseen.some(mine => mine.block === block)) byBox.set(block, by); else byBox.delete(block);
       }
       let changes = batch.changes;
-      for (const mine of unseen) changes = changes.map(change => shift(change, mine, true));
+      for (const mine of unseen) changes = changes.flatMap(change => shift(change, mine, true));
       seen = batch.counter;
       changes = changes.filter(change => !(change.op === 'delete_text' && change.len === 0));
       for (const listener of listeners) listener(changes);
