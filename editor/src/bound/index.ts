@@ -24,6 +24,8 @@ export interface BoundEditor {
   ready: Promise<void>;
   focus(): void;
   destroy(): void;
+  /** Both ends of a selection that is not a bare caret. */
+  selection(): { anchor: { block: string; offset: number }; focus: { block: string; offset: number } } | null;
   /** Where the caret is, for tests and the demo page. */
   caret(): { block: string; offset: number } | null;
   /** Put the caret in a block at an offset. */
@@ -49,7 +51,7 @@ export interface BoundEditor {
 export function portFor(editor: Editor): EditorPort {
   const inner = editor as unknown as {
     getFocusedBlockId(): string | null;
-    controllerMap: Map<string, { getCursorOffset(): number | null }>;
+    controllerMap: Map<string, { getCursorOffset(): number | null; contentEditable: HTMLElement | null }>;
     _suppressHistory: boolean;
   };
   const quietly = <T>(run: () => T): T => {
@@ -61,7 +63,49 @@ export function portFor(editor: Editor): EditorPort {
       inner._suppressHistory = before;
     }
   };
+  // Where a place in the page is, in a block's text.
+  const pointAt = (node: Node | null, offset: number): { block: string; offset: number } | null => {
+    if (!node) return null;
+    for (const [block, controller] of inner.controllerMap) {
+      const text = controller.contentEditable;
+      if (!text || !text.contains(node)) continue;
+      const before = document.createRange();
+      before.selectNodeContents(text);
+      before.setEnd(node, offset);
+      return { block, offset: before.toString().length };
+    }
+    return null;
+  };
+  // Where a place in a block's text is, in the page.
+  const placeOf = (block: string, offset: number): { node: Node; offset: number } | null => {
+    const text = inner.controllerMap.get(block)?.contentEditable;
+    if (!text) return null;
+    const walker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT);
+    let left = offset;
+    let last: Node | null = null;
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const length = node.textContent?.length ?? 0;
+      if (left <= length) return { node, offset: left };
+      left -= length;
+      last = node;
+    }
+    return last ? { node: last, offset: last.textContent?.length ?? 0 } : { node: text, offset: 0 };
+  };
   return {
+    getSelection: () => {
+      const selection = window.getSelection();
+      if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return null;
+      const anchor = pointAt(selection.anchorNode, selection.anchorOffset);
+      const focus = pointAt(selection.focusNode, selection.focusOffset);
+      return anchor && focus ? { anchor, focus } : null;
+    },
+    setSelection: (anchor, focus) => {
+      const from = placeOf(anchor.block, anchor.offset);
+      const to = placeOf(focus.block, focus.offset);
+      const selection = window.getSelection();
+      if (!from || !to || !selection) return editor.focusBlock(focus.block, focus.offset);
+      selection.setBaseAndExtent(from.node, from.offset, to.node, to.offset);
+    },
     getBlocks: () => editor.getBlocks(),
     getBlock: (id) => editor.getBlock(id),
     // Another writer's change must not land in the person's undo history.
@@ -86,6 +130,7 @@ export function mountBound(element: HTMLElement, host: NoteHost, options: BoundO
   const editor = new Editor(element, { theme: options.theme ?? "system" });
   const port = portFor(editor);
   const binding = new NoteBinding(port, host);
+  binding.watchComposition(element);
   const ready = binding.start();
   ready.catch((error) => {
     console.error("SpriteEditor: could not open the note", error);
@@ -98,6 +143,7 @@ export function mountBound(element: HTMLElement, host: NoteHost, options: BoundO
     failure: () => binding.failure(),
     onFailure: (listener) => binding.onFailure(listener),
     resync: () => binding.resync(),
+    selection: () => port.getSelection?.() ?? null,
     caret: () => port.getCaret(),
     setCaret: (block, offset) => port.setCaret(block, offset),
     focus(): void {

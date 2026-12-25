@@ -9,6 +9,7 @@ import { AttributedString } from "../../lib/attributed-string";
 import type { Block } from "../../lib/types";
 import type { EventBus, EditorEventMap } from "../../lib/event-bus";
 import type { BlockKind, Edit, Mark, NoteBlock, NoteHost, Place } from "./types";
+import { cross, nonEmpty } from "./moves";
 import {
   markSteps,
   marksAfterDelete,
@@ -33,7 +34,16 @@ export interface EditorPort {
   /** The block holding the caret and the caret's offset in it, if the editor has it. */
   getCaret(): { block: string; offset: number } | null;
   setCaret(block: string, offset: number): void;
+  /** Both ends of a selection that is not a bare caret, if the editor can say. */
+  getSelection?(): { anchor: Point; focus: Point } | null;
+  setSelection?(anchor: Point, focus: Point): void;
   bus: EventBus<EditorEventMap>;
+}
+
+/** A place in a block's text. */
+export interface Point {
+  block: string;
+  offset: number;
 }
 
 interface Kept {
@@ -137,6 +147,16 @@ export class NoteBinding {
         if (this.refused) return;
         const edits = this.collect(() => handler(payload));
         if (edits.length === 0) return;
+        // Changes held back while composing: the host counts them as shown,
+        // so these edits are sent as they stand after them, and the held
+        // changes are kept as they stand after these edits. The person's
+        // text goes first where both put text at one place.
+        if (this.held.length > 0) {
+          const [past, held] = cross(edits, this.held, false);
+          this.held = held;
+          edits.splice(0, edits.length, ...nonEmpty(past));
+          if (edits.length === 0) return;
+        }
         let done: void | Promise<void>;
         try {
           done = this.host.apply(edits);
@@ -172,6 +192,56 @@ export class NoteBinding {
     on("block:moved", ({ blockId, toIndex }) => this.localMoved(blockId, toIndex));
 
     this.off.push(this.host.subscribe((changes) => this.receive(changes)));
+  }
+
+  // ── Composing text ───────────────────────────────────────────────
+
+  private composing = false;
+  private held: Edit[] = [];
+  private flushing: ReturnType<typeof setTimeout> | null = null;
+
+  /** Whether an input method, a dead key or autocorrect is in the middle of a word. */
+  isComposing(): boolean {
+    return this.composing;
+  }
+
+  /**
+   * Listen for compositions under `element` (the editor's element). While one
+   * is under way, changes from the host are held back: redrawing the block
+   * would end the composition and lose what was being composed. They are
+   * drawn when it ends, moved past what the person wrote meanwhile.
+   */
+  watchComposition(element: HTMLElement): void {
+    const start = () => {
+      this.composing = true;
+      if (this.flushing !== null) clearTimeout(this.flushing);
+      this.flushing = null;
+    };
+    const end = () => {
+      this.composing = false;
+      // The editor reads the composed text after this event (it watches the
+      // page for changes), so the held changes are drawn one turn later.
+      if (this.flushing !== null) clearTimeout(this.flushing);
+      this.flushing = setTimeout(() => {
+        this.flushing = null;
+        this.flushHeld();
+      }, 0);
+    };
+    element.addEventListener("compositionstart", start);
+    element.addEventListener("compositionend", end);
+    this.off.push(() => {
+      element.removeEventListener("compositionstart", start);
+      element.removeEventListener("compositionend", end);
+      if (this.flushing !== null) clearTimeout(this.flushing);
+    });
+  }
+
+  /** Draw what was held back, unless a composition is under way again. */
+  flushHeld(): void {
+    if (this.composing || this.stopped || this.held.length === 0) return;
+    const held = nonEmpty(this.held);
+    this.held = [];
+    this.receive(held);
   }
 
   stop(): void {
@@ -380,8 +450,18 @@ export class NoteBinding {
       this.late?.push(changes);
       return;
     }
+    // Composing, or changes from an earlier composition not drawn yet: these wait their turn.
+    if (this.composing || this.held.length > 0) {
+      this.held.push(...changes);
+      return;
+    }
     const started = performance.now();
-    let caret = this.editor.getCaret();
+    // The ends of the selection: two for a range, one for a bare caret.
+    // Each stays on its character, by the caret's rule.
+    const range = this.editor.getSelection?.() ?? null;
+    const caret = range ? null : this.editor.getCaret();
+    let ends: Point[] = range ? [{ ...range.anchor }, { ...range.focus }] : caret ? [{ ...caret }] : [];
+    let lostEnd = false;
     const redraw = new Set<string>();
     let touchedCaretBlock = false;
 
@@ -397,7 +477,9 @@ export class NoteBinding {
             redraw.add(change.block);
             // Text put exactly at the caret goes after it: the caret stays
             // on the character it follows.
-            if (caret?.block === change.block && change.offset < caret.offset) caret.offset += change.text.length;
+            for (const end of ends) {
+              if (end.block === change.block && change.offset < end.offset) end.offset += change.text.length;
+            }
             break;
           }
           case "delete_text": {
@@ -406,8 +488,10 @@ export class NoteBinding {
             k.text = k.text.slice(0, change.offset) + k.text.slice(change.offset + change.len);
             k.marks = marksAfterDelete(k.marks, change.offset, change.len);
             redraw.add(change.block);
-            if (caret?.block === change.block && change.offset < caret.offset) {
-              caret.offset -= Math.min(change.len, caret.offset - change.offset);
+            for (const end of ends) {
+              if (end.block === change.block && change.offset < end.offset) {
+                end.offset -= Math.min(change.len, end.offset - change.offset);
+              }
             }
             break;
           }
@@ -452,7 +536,12 @@ export class NoteBinding {
             this.order = this.order.filter((id) => id !== change.block);
             redraw.delete(change.block);
             this.editor.removeBlock(change.block);
-            if (caret?.block === change.block) caret = null;
+            // A removed block lets go of the end that was in it; a range
+            // with one end left becomes a caret there.
+            if (ends.some((end) => end.block === change.block)) {
+              ends = ends.filter((end) => end.block !== change.block);
+              lostEnd = true;
+            }
             break;
           }
           case "move_block": {
@@ -478,14 +567,21 @@ export class NoteBinding {
           metadataFor(k.kind, k.level, k.checked, block.metadata as Record<string, unknown>),
           type !== block.type ? type : undefined,
         );
-        if (caret?.block === id) touchedCaretBlock = true;
+        if (ends.some((end) => end.block === id)) touchedCaretBlock = true;
       }
     } finally {
       this.applying = false;
     }
 
     // Blocks the caret is not in are redrawn without touching the selection.
-    if (caret && touchedCaretBlock) this.editor.setCaret(caret.block, caret.offset);
+    if (ends.length > 0 && (touchedCaretBlock || lostEnd)) {
+      // Never outside the text, whatever was sent.
+      for (const end of ends) end.offset = Math.max(0, Math.min(end.offset, this.kept.get(end.block)?.text.length ?? 0));
+      const [anchor, focus] = [ends[0], ends[ends.length - 1]];
+      const collapsed = anchor.block === focus.block && anchor.offset === focus.offset;
+      if (!collapsed && this.editor.setSelection) this.editor.setSelection(anchor, focus);
+      else this.editor.setCaret(focus.block, focus.offset);
+    }
     this.timings.received.push(performance.now() - started);
   }
 }
