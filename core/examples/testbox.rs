@@ -5,6 +5,17 @@
 //! It claims the box as "Sam", adds the workflows named, and prints the
 //! address and a join code for one more device. It runs until stopped and
 //! its data goes with it.
+//!
+//! From a script: start it in the background, read its stdout until the
+//! "address" and "code" lines appear (they are printed once, when the box
+//! is ready), then use the box. To stop it, send SIGTERM or SIGINT; it
+//! stops accepting connections, removes its temporary data, and exits with
+//! status 0 within a second. A second signal exits at once.
+//!
+//!     cargo run -p sprite-core --example testbox &
+//!     BOX_PID=$!
+//!     # wait for the "address" and "code" lines on stdout, then use the box
+//!     kill $BOX_PID; wait $BOX_PID
 
 use std::net::SocketAddr;
 
@@ -37,6 +48,15 @@ fn main() {
         let made: Value = phone.post("/v1/devices/join", json!({})).await;
         println!("address {addr}");
         println!("code {}", made["code"].as_str().unwrap_or_default());
-        std::future::pending::<()>().await;
+        // Wait for SIGTERM or SIGINT, then return so the runtime drops and
+        // the process exits with status 0. (sprited's own handler in the
+        // spawned task stops the HTTP server; without this the main task
+        // would block on pending() forever and the process would hang.)
+        let mut term =
+            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).unwrap();
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => {}
+            _ = term.recv() => {}
+        }
     });
 }
