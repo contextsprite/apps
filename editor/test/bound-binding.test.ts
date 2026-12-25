@@ -109,7 +109,8 @@ describe("the bound editor", () => {
     editor.bus.emit("block:merge", { blockId: "b2", direction: "backward" });
     const sent = host.sent();
     expect(sent).toContainEqual({ op: "insert_text", block: "b1", offset: 5, text: " World" });
-    expect(sent).toContainEqual({ op: "delete_block", block: "b2" });
+    // The removal says where the block was and, being a join, where its text went.
+    expect(sent).toContainEqual({ op: "delete_block", block: "b2", was: { after: "b1" }, into: { block: "b1", offset: 5 } });
     expect(held()).toEqual([{ id: "b1", text: "Hello World" }]);
     expect(held()).toEqual(shown());
   });
@@ -135,12 +136,12 @@ describe("the bound editor", () => {
   it("moving, removing and changing the kind of a block", async () => {
     await open([para("b1", "One"), para("b2", "Two"), para("b3", "Three")]);
     editor.moveBlock("b3", 0);
-    expect(host.sent()).toEqual([{ op: "move_block", block: "b3", at: "start" }]);
+    expect(host.sent()).toEqual([{ op: "move_block", block: "b3", at: "start", from: { after: "b2" } }]);
     expect(held().map((b) => b.id)).toEqual(["b3", "b1", "b2"]);
     host.clearSent();
 
     editor.removeBlock("b1");
-    expect(host.sent()).toEqual([{ op: "delete_block", block: "b1" }]);
+    expect(host.sent()).toEqual([{ op: "delete_block", block: "b1", was: { after: "b3" } }]);
     host.clearSent();
 
     editor.bus.emit("block:convertType", { blockId: "b2", newType: "heading", metadata: { level: 2 } });

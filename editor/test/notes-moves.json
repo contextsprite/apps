@@ -418,5 +418,122 @@
    ],
    "want": "BB01PQ56789"
   }
- ]
+ ],
+  "blocks": {
+    "about": "Blocks added, removed, moved and joined by both writers at once. Each case starts from `start` ([id, text] of every block); `page` is what the person did and `box` what the other writer did, neither having seen the other; both ends must finish on `want`. Edits are as the binding and the host send them: a removal says where the block was (`was`) and, for a join, where its text went (`into`); a move says where the block came from (`from`).",
+    "cases": [
+      {
+        "name": "the box moves a block while the person adds one after it: the new block stays where it was put",
+        "start": [["a", "A"], ["b", "B"], ["c", "C"]],
+        "page": [{"op": "insert_block", "at": {"after": "c"}, "id": "p1", "kind": "paragraph", "level": 0, "checked": false, "text": "Mine"}],
+        "box": [{"op": "move_block", "block": "c", "at": "start", "from": {"after": "b"}}],
+        "want": [["c", "C"], ["a", "A"], ["b", "B"], ["p1", "Mine"]]
+      },
+      {
+        "name": "the person adds, removes and adds a block where the box adds one: the person's comes first",
+        "start": [["a", "A"], ["b", "B"]],
+        "page": [{"op": "insert_block", "at": {"after": "a"}, "id": "p1", "kind": "paragraph", "level": 0, "checked": false, "text": ""}, {"op": "delete_block", "block": "p1", "was": {"after": "a"}}, {"op": "insert_block", "at": {"after": "a"}, "id": "p2", "kind": "paragraph", "level": 0, "checked": false, "text": ""}],
+        "box": [{"op": "insert_block", "at": {"after": "a"}, "id": "x", "kind": "paragraph", "level": 0, "checked": false, "text": "Box"}],
+        "want": [["a", "A"], ["p2", ""], ["x", "Box"], ["b", "B"]]
+      },
+      {
+        "name": "the person joins two blocks while the box types in the second: the box's text is in the joined block",
+        "start": [["a", "Hello"], ["b", "World"]],
+        "page": [{"op": "insert_text", "block": "a", "offset": 5, "text": "World"}, {"op": "delete_block", "block": "b", "was": {"after": "a"}, "into": {"block": "a", "offset": 5}}],
+        "box": [{"op": "insert_text", "block": "b", "offset": 5, "text": "[box]"}],
+        "want": [["a", "HelloWorld[box]"]]
+      },
+      {
+        "name": "the person joins two blocks while the box deletes text in the second: it is gone from the joined block",
+        "start": [["a", "Hello"], ["b", "World"]],
+        "page": [{"op": "insert_text", "block": "a", "offset": 5, "text": "World"}, {"op": "delete_block", "block": "b", "was": {"after": "a"}, "into": {"block": "a", "offset": 5}}],
+        "box": [{"op": "delete_text", "block": "b", "offset": 0, "len": 2}],
+        "want": [["a", "Hellorld"]]
+      },
+      {
+        "name": "the person joins two blocks while the box types in both: each text at its place",
+        "start": [["a", "Hello"], ["b", "World"]],
+        "page": [{"op": "insert_text", "block": "a", "offset": 5, "text": "World"}, {"op": "delete_block", "block": "b", "was": {"after": "a"}, "into": {"block": "a", "offset": 5}}],
+        "box": [{"op": "insert_text", "block": "a", "offset": 0, "text": "[1] "}, {"op": "insert_text", "block": "b", "offset": 0, "text": "[2] "}],
+        "want": [["a", "[1] Hello[2] World"]]
+      },
+      {
+        "name": "the box joins two blocks while the person types in the second: the person's text is in the joined block",
+        "start": [["a", "Hello"], ["b", "World"]],
+        "page": [{"op": "insert_text", "block": "b", "offset": 5, "text": "!"}],
+        "box": [{"op": "insert_text", "block": "a", "offset": 5, "text": "World"}, {"op": "delete_block", "block": "b", "was": {"after": "a"}, "into": {"block": "a", "offset": 5}}],
+        "want": [["a", "HelloWorld!"]]
+      },
+      {
+        "name": "the box joins two blocks while the person types at the end of the first: the person's text comes before the joined text",
+        "start": [["a", "Hello"], ["b", "World"]],
+        "page": [{"op": "insert_text", "block": "a", "offset": 5, "text": "!"}, {"op": "insert_text", "block": "b", "offset": 0, "text": "?"}],
+        "box": [{"op": "insert_text", "block": "a", "offset": 5, "text": "World"}, {"op": "delete_block", "block": "b", "was": {"after": "a"}, "into": {"block": "a", "offset": 5}}],
+        "want": [["a", "Hello!?World"]]
+      },
+      {
+        "name": "both remove the same block: it is removed once",
+        "start": [["a", "A"], ["b", "B"], ["c", "C"]],
+        "page": [{"op": "delete_block", "block": "b", "was": {"after": "a"}}],
+        "box": [{"op": "delete_block", "block": "b", "was": {"after": "a"}}],
+        "want": [["a", "A"], ["c", "C"]]
+      },
+      {
+        "name": "both move the same block: it goes where the person put it",
+        "start": [["a", "A"], ["b", "B"], ["c", "C"]],
+        "page": [{"op": "move_block", "block": "a", "at": {"after": "c"}, "from": "start"}],
+        "box": [{"op": "move_block", "block": "a", "at": {"after": "b"}, "from": "start"}],
+        "want": [["b", "B"], ["c", "C"], ["a", "A"]]
+      },
+      {
+        "name": "the person removes a block the box moves: the removal wins",
+        "start": [["a", "A"], ["b", "B"], ["c", "C"]],
+        "page": [{"op": "delete_block", "block": "b", "was": {"after": "a"}}],
+        "box": [{"op": "move_block", "block": "b", "at": "start", "from": {"after": "a"}}],
+        "want": [["a", "A"], ["c", "C"]]
+      },
+      {
+        "name": "the box removes a block the person moves: the removal wins",
+        "start": [["a", "A"], ["b", "B"], ["c", "C"]],
+        "page": [{"op": "move_block", "block": "c", "at": "start", "from": {"after": "b"}}],
+        "box": [{"op": "delete_block", "block": "c", "was": {"after": "b"}}],
+        "want": [["a", "A"], ["b", "B"]]
+      },
+      {
+        "name": "the box removes a block the person puts one after: it goes where that block was",
+        "start": [["a", "A"], ["b", "B"], ["c", "C"]],
+        "page": [{"op": "insert_block", "at": {"after": "b"}, "id": "p1", "kind": "paragraph", "level": 0, "checked": false, "text": "Mine"}],
+        "box": [{"op": "delete_block", "block": "b", "was": {"after": "a"}}],
+        "want": [["a", "A"], ["p1", "Mine"], ["c", "C"]]
+      },
+      {
+        "name": "the person removes a block the box puts one after: it goes where that block was",
+        "start": [["a", "A"], ["b", "B"], ["c", "C"]],
+        "page": [{"op": "delete_block", "block": "b", "was": {"after": "a"}}],
+        "box": [{"op": "insert_block", "at": {"after": "b"}, "id": "x", "kind": "paragraph", "level": 0, "checked": false, "text": "Box"}],
+        "want": [["a", "A"], ["x", "Box"], ["c", "C"]]
+      },
+      {
+        "name": "the person moves a block to the start while the box removes the first block",
+        "start": [["a", "A"], ["b", "B"], ["c", "C"]],
+        "page": [{"op": "move_block", "block": "c", "at": "start", "from": {"after": "b"}}],
+        "box": [{"op": "delete_block", "block": "a", "was": "start"}],
+        "want": [["c", "C"], ["b", "B"]]
+      },
+      {
+        "name": "both move a block into one gap: the person's comes first",
+        "start": [["a", "A"], ["b", "B"], ["c", "C"], ["d", "D"]],
+        "page": [{"op": "move_block", "block": "c", "at": "start", "from": {"after": "b"}}],
+        "box": [{"op": "move_block", "block": "d", "at": "start", "from": {"after": "c"}}],
+        "want": [["c", "C"], ["d", "D"], ["a", "A"], ["b", "B"]]
+      },
+      {
+        "name": "the person moves a block after its neighbour while the box moves the neighbour away: it stays",
+        "start": [["a", "A"], ["b", "B"], ["c", "C"]],
+        "page": [{"op": "move_block", "block": "a", "at": {"after": "b"}, "from": "start"}],
+        "box": [{"op": "move_block", "block": "b", "at": {"after": "c"}, "from": {"after": "a"}}],
+        "want": [["a", "A"], ["c", "C"], ["b", "B"]]
+      }
+    ]
+  }
 }

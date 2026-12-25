@@ -94,14 +94,19 @@ class Host {
     this.applied += 1;
     if (seen > this.counter) throw new Error("the editor is ahead of the note");
     const unseen = this.sent.filter((each) => each.n > seen);
+    const content = ["insert_text", "delete_text", "set_kind", "set_checked"];
     for (const raw of edits) {
-      const block = (raw as any).block as string | undefined;
-      if (block && unseen.some((batch) => batch.changes.some((c) => c.op === "delete_block" && c.block === block))) {
-        throw new Error("that block was removed on another device");
-      }
       let pieces: Edit[] = [raw];
       const moved: Edit[][] = [];
       for (const batch of unseen) {
+        // Text for a block that was truly removed (not joined into its neighbour) is refused.
+        const lost = (piece: Edit) =>
+          content.includes(piece.op) && batch.changes.some((c) => c.op === "delete_block" && !c.into && c.block === (piece as any).block);
+        if (pieces.some(lost)) throw new Error("that block was removed on another device");
+        // Two joins that go opposite ways: neither block is left to hold the text.
+        const opposite = pieces.some((x) => batch.changes.some((y) =>
+          x.op === "delete_block" && y.op === "delete_block" && !!x.into && !!y.into && x.into.block === y.block && y.into.block === x.block));
+        if (opposite) throw new Error("those blocks were joined the other way round on another device");
         const [past, now] = cross(pieces, batch.changes, false);
         pieces = past;
         moved.push(now);
@@ -116,7 +121,28 @@ class Host {
 
   /** Another writer's edits, already merged: applied here, and a batch made for the page. */
   remote(changes: Edit[]): any {
-    for (const change of changes) this.write(change);
+    changes = structuredClone(changes);
+    const place = (id: string): any => {
+      const i = this.blocks.findIndex((b) => b.id === id);
+      return i > 0 ? { after: this.blocks[i - 1].id } : "start";
+    };
+    for (let i = 0; i < changes.length; i++) {
+      const change = changes[i];
+      // As `HostState::changes` sends them: a removal says where the block
+      // was, and a removal after its text was put at the end of the block
+      // before it says where the text went; a move says where it came from.
+      if (change.op === "move_block") change.from = place(change.block);
+      if (change.op === "delete_block") {
+        change.was = place(change.block);
+        const gone = this.blocks.find((b) => b.id === change.block);
+        const before = this.blocks[this.blocks.findIndex((b) => b.id === change.block) - 1];
+        const last = changes[i - 1];
+        if (gone && gone.text && before && last && last.op === "insert_text" && last.block === before.id && last.text === gone.text && before.text.endsWith(gone.text)) {
+          change.into = { block: before.id, offset: before.text.length - gone.text.length };
+        }
+      }
+      this.write(change);
+    }
     this.counter += 1;
     this.sent.push({ n: this.counter, changes: structuredClone(changes) });
     return { note: "n1", counter: this.counter, applied: this.applied, changes: structuredClone(changes), marks: {} };
@@ -137,6 +163,8 @@ class Page {
   /** Batches on their way to the page, oldest first. */
   coming: any[] = [];
   said: string[] = [];
+  /** Every edit the page has handed to `notes_apply`, in order. */
+  given: Edit[] = [];
   private changed: (event: { payload: any }) => void = () => {};
   private section: any;
 
@@ -151,6 +179,7 @@ class Page {
           this.coming = [];
           return Promise.resolve(structuredClone(host.open()));
         case "notes_apply":
+          this.given.push(...structuredClone(args.edits));
           return new Promise<void>((resolve, reject) => this.calls.push({ edits: structuredClone(args.edits), seen: args.seen, resolve, reject }));
         case "notes_sync":
           return Promise.resolve({ sent: true, offline: false, title: "Demo" });
@@ -172,6 +201,8 @@ class Page {
       section: (_name: string, section: any) => (this.section = section),
     };
     const editor = {
+      // The page moves batches past its own edits with the binding's rule (SpriteEditor.cross in the bundle).
+      cross,
       mountBound: (element: HTMLElement, noteHost: any, options: any) => (this.note = mountBound(element, noteHost, options)),
     };
     (window as any).__TAURI__ = {
@@ -495,20 +526,12 @@ describe("typing together, from the page (notes.js)", () => {
     same();
   });
 
-  // Expected to fail. The person joins two blocks (an insert of the second
-  // block's text into the first, then the second block removed) while the
-  // box types in the second. Both ends agree, but the box's text is in
-  // neither block: the insert carries the text the page had, and the removal
-  // takes the block with what the box wrote. Smallest case: blocks "Hello",
-  // " World"; the box inserts "[box]" at 6 in the second; the person presses
-  // Backspace at its start. Want "Hello World[box]" (or the text anywhere);
-  // got "Hello World". The join is made in editor/src/bound/binding.ts
-  // (`localRemoved`, and `localContent` for the insert) and taken by
-  // core/src/note_host.rs `apply_past`, which only looks for a removed block
-  // the other way round. A fix needs a join the host understands (the note
-  // document has none) or the host to carry the unseen text over; larger
-  // than this card.
-  it.fails("blocks: the person joins two blocks while the box types in the second: the box's text is kept", async () => {
+  // The person joins two blocks (an insert of the second block's text into
+  // the first, then the second block removed) while the box types in the
+  // second. The binding says the removal is a join and where the text went
+  // (`into`), so the host carries what the box wrote in that block over to
+  // the joined block, and the page puts the box's change there.
+  it("blocks: the person joins two blocks while the box types in the second: the box's text is kept", async () => {
     await open("Hello", " World");
     page.key("b2", 0, "deleteContentBackward");
     page.boxWrites([ins("b2", 6, "[box]")]);
@@ -516,18 +539,20 @@ describe("typing together, from the page (notes.js)", () => {
     await page.settle();
     same();
     expect(page.texts().join("")).toContain("[box]");
+    // At the place it belongs: after the text it was typed after.
+    expect(page.texts()).toEqual(["Hello World[box]"]);
+    expect(host.refusals).toEqual([]);
+    // What the page sent for the join: the text, then the removal saying where the text went.
+    expect(page.given).toEqual([
+      { op: "insert_text", block: "b1", offset: 5, text: " World" },
+      { op: "delete_block", block: "b2", was: { after: "b1" }, into: { block: "b1", offset: 5 } },
+    ]);
   });
 
-  // Expected to fail, the same loss the other way round. The box joins two
-  // blocks while the person types in the second: the person's edit is of a
-  // block the host removed, so it is refused and the note read again. Both
-  // ends agree; what the person typed is gone, and the app says so. Smallest
-  // case: blocks "Hello", " World"; the person types "!" at the end of the
-  // second; the box joins them. Want the "!" kept; got "Hello World". The
-  // refusal is core/src/note_host.rs `apply_past` ("that block was removed
-  // on another device"). The design calls a refused edit "a fault, not a
-  // second writer"; here a second writer reaches it.
-  it.fails("blocks: the box joins two blocks while the person types in the second: the person's text is kept", async () => {
+  // The same the other way round. The box joins two blocks while the person
+  // types in the second: the batch says the removal was a join, so the
+  // person's edit is an edit of the joined block and is not refused.
+  it("blocks: the box joins two blocks while the person types in the second: the person's text is kept", async () => {
     await open("Hello", " World");
     page.type("b2", 6, "!");
     page.boxWrites([ins("b1", 5, " World"), { op: "delete_block", block: "b2" }]);
@@ -535,7 +560,25 @@ describe("typing together, from the page (notes.js)", () => {
     await page.settle();
     same();
     expect(page.texts().join("")).toContain("!");
+    expect(page.texts()).toEqual(["Hello World!"]);
+    expect(host.refusals).toEqual([]);
+    // The caret went with its text.
+    expect(page.note.caret()).toEqual({ block: "b1", offset: 12 });
   });
+
+  // The shared cases with blocks: the rule by itself, whichever writer goes first.
+  for (const each of (moves as any).blocks.cases) {
+    it("moves, blocks: " + each.name, () => {
+      const run = (first: Edit[], then: Edit[]) => {
+        const model = new Host(each.start.map(([id, text]: [string, string]) => ({ id, text })));
+        for (const edit of first.concat(then)) (model as any).write(edit);
+        return model.blocks.map((b) => [b.id, b.text]);
+      };
+      const [pageAfter, boxAfter] = cross(each.page as Edit[], each.box as Edit[], false);
+      expect(run(each.box, pageAfter), "the person's edits after the box's").toEqual(each.want);
+      expect(run(each.page, boxAfter), "the box's edits after the person's").toEqual(each.want);
+    });
+  }
 
   // ── Any order ────────────────────────────────────────────────────
 
@@ -651,41 +694,35 @@ describe("typing together, from the page (notes.js)", () => {
     await rounds(1000, 0x9e3779b1, (i) => (i % 2 === 0 ? "box" : "person"));
   }, 300_000);
 
-  // Expected to fail: both writers move blocks in the same round. The order
-  // of blocks can differ at rest, because a place is named by a neighbour
-  // ("after b1") and the two sides read that name at different moments.
-  // Two smallest cases are the two tests below this one. The first seed
-  // that fails is printed. A fix needs the host to answer a call with where
-  // its blocks ended up, or places that do not lean on a neighbour (card 9,
-  // blocks named by their maker, is where the note document changes);
-  // larger than this card.
-  it.fails("any order: 300 rounds with block moves by both writers at once end on one text", async () => {
-    vi.spyOn(console, "log").mockImplementation(() => {});
-    await rounds(300, 0x9e3779b1, () => "both");
-  }, 300_000);
+  // Both writers move blocks in the same round. A place is named by a
+  // neighbour ("after b1"); a removal says where the block was and a move
+  // where it came from, so both sides read that name the same way. Two
+  // smallest cases are the two tests below this one. The first seed is
+  // printed, and the seed of a round that fails.
+  it("any order: 1,000 rounds with block moves by both writers at once end on one text", async () => {
+    console.log("typing together, from the page, blocks moved by both writers: 1000 rounds, first seed " + 0x9e3779b1 + ", step 7919");
+    await rounds(1000, 0x9e3779b1, () => "both");
+  }, 600_000);
 
-  // Expected to fail. Blocks A, B, C. The person presses Enter at the end
-  // of C (a new block "after C") while the box moves C to the start. The
-  // host puts the new block after C where C now is: C, new, A, B. The page
-  // had the new block already and only moves C: C, A, B, new.
-  // desktop/ui/sections/notes.js `shift` has no rule for a block move
-  // against a new block, and core/src/note_host.rs `apply_past` gives the
-  // edit to the note as it is.
-  it.fails("blocks: the box moves a block while the person adds one after it: one order", async () => {
+  // Blocks A, B, C. The person presses Enter at the end of C (a new block
+  // "after C") while the box moves C to the start. One rule on both ends:
+  // the new block stays in the place it was put (where C was), and C goes.
+  it("blocks: the box moves a block while the person adds one after it: one order", async () => {
     await open("A", "B", "C");
     page.key("b3", 1, "insertParagraph");
     page.boxWrites([{ op: "move_block", block: "b3", at: "start" }]);
     await page.show();
     await page.settle();
     same();
+    expect(page.blocks().map((b) => b.id)).toEqual(host.blocks.map((b) => b.id));
+    expect(page.texts()).toEqual(["C", "A", "B", ""]);
   });
 
-  // Expected to fail. Blocks A, B. The person presses Enter at the end of A
-  // and then Backspace in the new block (it is added and removed again),
-  // then Enter again; the box adds a block after A meanwhile. Host: A, the
-  // person's, the box's. Page: A, the box's, the person's: the box's block
-  // was put after the person's first new block, which is gone.
-  it.fails("blocks: the person adds, removes and adds a block where the box adds one: one order", async () => {
+  // Blocks A, B. The person presses Enter at the end of A and then
+  // Backspace in the new block (it is added and removed again), then Enter
+  // again; the box adds a block after A meanwhile. Both ends: A, the
+  // person's, the box's.
+  it("blocks: the person adds, removes and adds a block where the box adds one: one order", async () => {
     await open("A", "B");
     page.key("b1", 1, "insertParagraph");
     const made = page.blocks()[1].id;
@@ -695,6 +732,8 @@ describe("typing together, from the page (notes.js)", () => {
     await page.show();
     await page.settle();
     same();
+    expect(page.blocks().map((b) => b.id)).toEqual(host.blocks.map((b) => b.id));
+    expect(page.texts()).toEqual(["A", "", "Box", "B"]);
   });
 
   it("blocks: both add a block after the same block: the person's comes first, on both sides", async () => {

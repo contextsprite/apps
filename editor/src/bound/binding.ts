@@ -54,6 +54,13 @@ interface Kept {
   marks: Mark[];
 }
 
+/** Text the person put at the end of a block. */
+interface Appended {
+  block: string;
+  offset: number;
+  text: string;
+}
+
 /** Timings the demo page and the measurements read. */
 export interface BindingTimings {
   /** Milliseconds from the editor's change event to the host having the edits. */
@@ -143,7 +150,7 @@ export class NoteBinding {
   async start(): Promise<void> {
     await this.load();
     const bus = this.editor.bus;
-    const on = <K extends keyof EditorEventMap>(name: K, handler: (payload: EditorEventMap[K]) => void) => {
+    const on = <K extends keyof EditorEventMap>(name: K, handler: (payload: EditorEventMap[K], joined: Appended | null) => void) => {
       const wrapped = (payload: EditorEventMap[K]) => {
         if (this.applying) return;
         const started = performance.now();
@@ -151,7 +158,9 @@ export class NoteBinding {
         // offset from here would point at the wrong text. Nothing more is sent
         // until the note has been read from the host again.
         if (this.refused) return;
-        const edits = this.collect(() => handler(payload));
+        const joined = this.appended;
+        this.appended = null;
+        const edits = this.collect(() => handler(payload, joined));
         if (edits.length === 0) return;
         // Changes held back while composing: the host counts them as shown,
         // so these edits are sent as they stand after them, and the held
@@ -194,7 +203,7 @@ export class NoteBinding {
     on("block:contentChanged", ({ blockId }) => this.localContent(blockId));
     on("block:typeChanged", ({ blockId }) => this.localContent(blockId));
     on("block:added", ({ blockId, index }) => this.localAdded(blockId, index));
-    on("block:removed", ({ blockId }) => this.localRemoved(blockId));
+    on("block:removed", ({ blockId }, joined) => this.localRemoved(blockId, joined));
     on("block:moved", ({ blockId, toIndex }) => this.localMoved(blockId, toIndex));
 
     this.off.push(this.host.subscribe((changes) => this.receive(changes)));
@@ -359,6 +368,12 @@ export class NoteBinding {
   // ── Editor -> host ───────────────────────────────────────────────
 
   private out: Edit[] | null = null;
+  /**
+   * The last thing the person did, when it put text at the end of a block:
+   * if the next thing is the removal of the block after it, with that very
+   * text, the two are a join, and the removal says so.
+   */
+  private appended: Appended | null = null;
 
   private collect(run: () => void): Edit[] {
     const edits: Edit[] = [];
@@ -413,6 +428,9 @@ export class NoteBinding {
       );
     }
     this.kept.set(id, now);
+    if (now.text.length > old.text.length && now.text.startsWith(old.text)) {
+      this.appended = { block: id, offset: old.text.length, text: now.text.slice(old.text.length) };
+    }
   }
 
   private localAdded(id: string, index: number): void {
@@ -434,20 +452,32 @@ export class NoteBinding {
     this.kept.set(id, now);
   }
 
-  private localRemoved(id: string): void {
-    if (!this.kept.delete(id)) return;
+  private localRemoved(id: string, joined: Appended | null): void {
+    const old = this.kept.get(id);
+    if (!old) return;
+    this.kept.delete(id);
     const was = this.order.indexOf(id);
     this.gone.set(id, was > 0 ? this.order[was - 1] : null);
     if (this.gone.size > 256) this.gone.delete(this.gone.keys().next().value as string);
+    // A join: this block's text was just put at the end of the block before
+    // it. The removal says where the text went, so what another writer typed
+    // in this block meanwhile can follow it.
+    const into = joined && was > 0 && joined.block === this.order[was - 1] && joined.text === old.text && old.text.length > 0;
+    this.send({
+      op: "delete_block",
+      block: id,
+      was: this.placeAt(was),
+      ...(into ? { into: { block: joined.block, offset: joined.offset } } : {}),
+    });
     this.order = this.order.filter((other) => other !== id);
-    this.send({ op: "delete_block", block: id });
   }
 
   private localMoved(id: string, toIndex: number): void {
     if (!this.kept.has(id)) return;
+    const from = this.placeAt(this.order.indexOf(id));
     this.order = this.order.filter((other) => other !== id);
     const at = Math.max(0, Math.min(toIndex, this.order.length));
-    this.send({ op: "move_block", block: id, at: this.placeAt(at) });
+    this.send({ op: "move_block", block: id, at: this.placeAt(at), from });
     this.order.splice(at, 0, id);
   }
 
@@ -555,6 +585,8 @@ export class NoteBinding {
             const marks = tidy(change.marks ?? []);
             this.editor.addBlock(blockFromNote({ ...change, marks }), index);
             this.order.splice(index, 0, change.id);
+            // A block the person removed and a merge brought back (another writer had moved it) is not gone.
+            this.gone.delete(change.id);
             this.kept.set(change.id, { kind: change.kind, level: change.level, checked: change.checked, text: change.text, marks });
             touchedCaretBlock = true;
             break;
@@ -564,6 +596,16 @@ export class NoteBinding {
             this.order = this.order.filter((id) => id !== change.block);
             redraw.delete(change.block);
             this.editor.removeBlock(change.block);
+            // A join: an end that was in the block goes with its text.
+            const into = change.into;
+            if (into && this.kept.has(into.block)) {
+              for (const end of ends) {
+                if (end.block !== change.block) continue;
+                end.block = into.block;
+                end.offset += into.offset;
+                touchedCaretBlock = true;
+              }
+            }
             // A removed block lets go of the end that was in it; a range
             // with one end left becomes a caret there.
             if (ends.some((end) => end.block === change.block)) {

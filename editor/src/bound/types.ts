@@ -4,8 +4,9 @@
  * sends small edits, and is told small changes.
  *
  * The JSON of an edit is the JSON of `sprite_notes::Edit` in the hub, with
- * three additions: `id` on insert_block, `marks` on insert_block, and the two
- * mark edits. All offsets and lengths are UTF-16 units, as in JavaScript
+ * these additions: `id` on insert_block, `marks` on insert_block, the two
+ * mark edits, and where a removed or moved block was (`was`, `from`) and
+ * where a joined block's text went (`into`). All offsets and lengths are UTF-16 units, as in JavaScript
  * strings.
  */
 
@@ -53,8 +54,22 @@ export type Edit =
       text: string;
       marks?: Mark[];
     }
-  | { op: "delete_block"; block: string }
-  | { op: "move_block"; block: string; at: Place }
+  | {
+      op: "delete_block";
+      block: string;
+      /** Where the block was: "start" or after the block before it. */
+      was?: Place;
+      /** A join: the block's text was put into this block, starting at this offset, by the edits before this one. */
+      into?: { block: string; offset: number };
+    }
+  | {
+      op: "move_block";
+      block: string;
+      /** Where it goes, read with the block already taken out. */
+      at: Place;
+      /** Where the block was: "start" or after the block before it. */
+      from?: Place;
+    }
   | { op: "set_kind"; block: string; kind: BlockKind; level: number }
   | { op: "set_checked"; block: string; checked: boolean };
 

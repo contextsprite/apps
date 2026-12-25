@@ -188,27 +188,45 @@ impl HostState {
             if op == "set_mark" || op == "clear_mark" {
                 return Err("Bold, links and other formatting cannot be kept in a note yet".into());
             }
-            if let Some(block) = raw.get("block").and_then(Value::as_str)
-                && unseen
-                    .iter()
-                    .any(|batch| batch.iter().any(|c| c["op"] == "delete_block" && c["block"] == block))
-            {
-                return Err("that block was removed on another device".into());
-            }
             // Moved past what it had not seen, batch by batch, and each batch
             // past it in turn (`crossed`). A delete that unseen text was put
-            // inside comes out in two pieces, the later one first.
+            // inside comes out in two pieces, the later one first; a join
+            // brings the unseen text of the block it removes with it; an
+            // edit of a block that was joined away becomes an edit of the
+            // joined block.
             let mut pieces = vec![raw.clone()];
             let mut moved = Vec::with_capacity(unseen.len());
             for batch in &unseen {
-                let (past, batch) = crossed(pieces, (**batch).clone(), false);
+                // Text or a kind for a block that was truly removed (not
+                // joined into its neighbour) has nowhere to go: refused.
+                let lost = |piece: &Value| {
+                    matches!(piece["op"].as_str(), Some("insert_text" | "delete_text" | "set_kind" | "set_checked"))
+                        && batch
+                            .iter()
+                            .any(|c| c["op"] == "delete_block" && !c["into"].is_object() && c["block"] == piece["block"])
+                };
+                if pieces.iter().any(lost) {
+                    return Err("that block was removed on another device".into());
+                }
+                let mut clash = false;
+                let (past, batch) = cross_each(pieces, (**batch).clone(), false, &mut clash);
+                // Joined one way here and the other way there: neither block is left to hold the text.
+                if clash {
+                    return Err("those blocks were joined the other way round on another device".into());
+                }
                 pieces = past;
                 moved.push(batch);
             }
-            pieces.retain(|piece| !(op == "delete_text" && piece["len"].as_u64() == Some(0)));
+            pieces.retain(|piece| !(piece["op"] == "delete_text" && piece["len"].as_u64() == Some(0)));
             let wrote = !pieces.is_empty();
             let mut made = Vec::new();
             for mut edit in pieces {
+                // What the move rule reads and the note document does not.
+                if let Some(fields) = edit.as_object_mut() {
+                    for name in ["was", "from", "into"] {
+                        fields.remove(name);
+                    }
+                }
                 // A kind the note document does not know is kept as a paragraph.
                 if edit.get("kind").and_then(Value::as_str).is_some_and(|k| BlockKind::parse(k).is_none()) {
                     edit["kind"] = json!("paragraph");
@@ -273,13 +291,67 @@ impl HostState {
         Some(json!({ "counter": self.counter, "applied": self.applied, "changes": changes, "marks": marks }))
     }
 
-    /// Host changes that take the editor from `before` to `after`.
+    /// Host changes that take the editor from `before` to `after`. A removed
+    /// block says where it was (`was`) and a moved one where it came from
+    /// (`from`), so the page can read a place named by a block that left it.
+    /// A removed block whose text now ends the block before it was joined
+    /// into it: the removal says where the text went (`into`), after the
+    /// text edits of that block, so typing in the removed block can follow.
     pub fn changes(&self, before: &[Block], after: &[Block]) -> Vec<Value> {
         let mut out = Vec::new();
         let mut order: Vec<String> = before.iter().map(|b| b.id.clone()).collect();
+        let place = |order: &[String], id: &str| -> Value {
+            match order.iter().position(|other| other == id) {
+                Some(i) if i > 0 => json!({ "after": self.editor_id(&order[i - 1]) }),
+                _ => json!("start"),
+            }
+        };
+        let text_changes = |out: &mut Vec<Value>, b: &Block, a: &Block| {
+            if b.text != a.text {
+                // Last run first, so every offset is still an offset in the old text.
+                for (offset, del, ins) in text_runs(&b.text, &a.text).into_iter().rev() {
+                    if del > 0 {
+                        out.push(json!({ "op": "delete_text", "block": self.editor_id(&a.id), "offset": offset, "len": del }));
+                    }
+                    if !ins.is_empty() {
+                        out.push(json!({ "op": "insert_text", "block": self.editor_id(&a.id), "offset": offset, "text": ins }));
+                    }
+                }
+            }
+        };
+        // Joins: removed blocks right after a kept one, whose texts are the end of its new text.
+        let mut joined: HashMap<&str, (&str, usize)> = HashMap::new();
+        let mut i = 0;
+        while i < before.len() {
+            let mut j = i + 1;
+            while j < before.len() && !after.iter().any(|a| a.id == before[j].id) {
+                j += 1;
+            }
+            if let Some(kept) = after.iter().find(|a| a.id == before[i].id) {
+                let mut tail = kept.text.as_str();
+                for gone in before[i + 1..j].iter().rev() {
+                    if gone.text.is_empty() || !tail.ends_with(&gone.text) || tail.len() - gone.text.len() < before[i].text.len() {
+                        break;
+                    }
+                    tail = &tail[..tail.len() - gone.text.len()];
+                    joined.insert(&gone.id, (&kept.id, tail.encode_utf16().count()));
+                }
+            }
+            i = j;
+        }
+        let targets: Vec<&str> = joined.values().map(|(id, _)| *id).collect();
+        for b in before {
+            if let (true, Some(a)) = (targets.contains(&b.id.as_str()), after.iter().find(|a| a.id == b.id)) {
+                text_changes(&mut out, b, a);
+            }
+        }
         for b in before {
             if !after.iter().any(|a| a.id == b.id) {
-                out.push(json!({ "op": "delete_block", "block": self.editor_id(&b.id) }));
+                let mut change = json!({ "op": "delete_block", "block": self.editor_id(&b.id), "was": place(&order, &b.id) });
+                if let Some((into, offset)) = joined.get(b.id.as_str()) {
+                    change["into"] = json!({ "block": self.editor_id(into), "offset": offset });
+                }
+                out.push(change);
                 order.retain(|id| id != &b.id);
             }
         }
@@ -297,7 +369,7 @@ impl HostState {
                 }
                 Some(b) => {
                     if order.get(i) != Some(&a.id) {
-                        out.push(json!({ "op": "move_block", "block": self.editor_id(&a.id), "at": at }));
+                        out.push(json!({ "op": "move_block", "block": self.editor_id(&a.id), "at": at, "from": place(&order, &a.id) }));
                         order.retain(|id| id != &a.id);
                         order.insert(i, a.id.clone());
                     }
@@ -308,16 +380,8 @@ impl HostState {
                     if b.checked != a.checked {
                         out.push(json!({ "op": "set_checked", "block": self.editor_id(&a.id), "checked": a.checked }));
                     }
-                    if b.text != a.text {
-                        // Last run first, so every offset is still an offset in the old text.
-                        for (offset, del, ins) in text_runs(&b.text, &a.text).into_iter().rev() {
-                            if del > 0 {
-                                out.push(json!({ "op": "delete_text", "block": self.editor_id(&a.id), "offset": offset, "len": del }));
-                            }
-                            if !ins.is_empty() {
-                                out.push(json!({ "op": "insert_text", "block": self.editor_id(&a.id), "offset": offset, "text": ins }));
-                            }
-                        }
+                    if !targets.contains(&a.id.as_str()) {
+                        text_changes(&mut out, b, a);
                     }
                 }
             }
@@ -326,44 +390,205 @@ impl HostState {
     }
 }
 
-/// A text edit moved past another one that was made on the same text without
-/// seeing it. Text put exactly where `edit` inserts goes after it, unless
-/// `tie`: then it goes before. A new block put exactly where `by` put one
-/// goes on the far side of it when `tie`. A delete that `by` put text inside is cut in
+fn after_of(place: &Value) -> Option<&str> {
+    place.get("after").and_then(Value::as_str)
+}
+
+/// A move that goes somewhere.
+fn real_move(by: &Value) -> bool {
+    by["op"] == "move_block" && by["from"] != by["at"]
+}
+
+/// The block `by` takes out of its place, and the place it was in (null: it does not say).
+fn taken(by: &Value) -> Option<(&str, &Value)> {
+    if by["op"] == "delete_block" {
+        return Some((by["block"].as_str()?, &by["was"]));
+    }
+    if real_move(by) {
+        return Some((by["block"].as_str()?, &by["from"]));
+    }
+    None
+}
+
+/// The block `by` puts at a place.
+fn placed(by: &Value) -> Option<(&str, &Value)> {
+    if by["op"] == "insert_block" {
+        return Some((by["id"].as_str()?, &by["at"]));
+    }
+    if real_move(by) {
+        return Some((by["block"].as_str()?, &by["at"]));
+    }
+    None
+}
+
+/// Where a block is to go, after `by`. A place is the gap after a block.
+/// "After a block `by` took away" is the gap that block was in. Two blocks
+/// put into one gap: the person's comes first, so the other writer's (the
+/// one moved with `tie`) goes on the far side of it.
+fn goes(mut place: Value, by: &Value, tie: bool) -> Value {
+    if let Some((id, was)) = taken(by)
+        && !was.is_null()
+        && after_of(&place) == Some(id)
+    {
+        place = was.clone();
+    }
+    if let Some((id, at)) = placed(by)
+        && tie
+        && place == *at
+    {
+        let side = if place == "end" || place.get("before").is_some() { "before" } else { "after" };
+        place = json!({ side: id });
+    }
+    place
+}
+
+/// Where a block was (the gap it stood in), after `by`: a block put into that gap stands before it.
+fn stood(mut place: Value, by: &Value) -> Value {
+    if place.is_null() {
+        return place;
+    }
+    if let Some((id, was)) = taken(by)
+        && !was.is_null()
+        && after_of(&place) == Some(id)
+    {
+        place = was.clone();
+    }
+    if let Some((id, at)) = placed(by)
+        && place == *at
+    {
+        place = json!({ "after": id });
+    }
+    place
+}
+
+/// An offset in a block's text after the text edit `by` in that block.
+fn along(x: u64, by: &Value, on_tie: bool) -> u64 {
+    let at = by["offset"].as_u64().unwrap_or(0);
+    match by["op"].as_str() {
+        Some("insert_text") if at < x || (on_tie && at == x) => x + by["text"].as_str().unwrap_or("").encode_utf16().count() as u64,
+        Some("delete_text") if at < x => x - by["len"].as_u64().unwrap_or(0).min(x - at),
+        _ => x,
+    }
+}
+
+/// An edit moved past another one that was made on the same note without
+/// seeing it. `tie` says `edit` is the other writer's and gives way: the
+/// person's text and the person's block come first where both put one at the
+/// same place. Text put exactly where `edit` inserts goes after it, unless
+/// `tie`: then it goes before. A delete that `by` put text inside is cut in
 /// two around that text, the later piece first, so the pieces can be applied
-/// in order and the text put there is kept. The page has the same rule with
-/// `tie` the other way round (desktop/ui/sections/notes.js), so both end on
-/// one text.
+/// in order and the text put there is kept.
+///
+/// Blocks. A removal says where the block was (`was`) and a move where it
+/// came from (`from`), so a place named by a block the other writer took
+/// away can be read without the note. A block both removed is removed once;
+/// a block both moved goes where the person put it; a removal wins over a
+/// move. An edit of a block the other writer removed is dropped (`apply_past`
+/// refuses it first), unless the removal was a join (`into`): then it is an
+/// edit of the joined block, where the text went.
+///
+/// The page and the binding have the same rule in one copy
+/// (editor/src/bound/moves.ts), with `tie` the other way round, so both end
+/// on one note. The cases in editor/test/notes-moves.json hold the two copies
+/// to each other.
 pub fn shifted(mut edit: Value, by: &Value, tie: bool) -> Vec<Value> {
-    // Two new blocks at one place: the person's comes first, so the other
-    // writer's (the one moved with `tie`) is put on the far side of it.
-    if tie && edit["op"] == "insert_block" && by["op"] == "insert_block" && by["id"].is_string() && edit["at"] == by["at"] {
-        let side = if edit["at"] == "end" || edit["at"].get("before").is_some() {
-            "before"
-        } else {
-            "after"
+    let op = edit["op"].as_str().unwrap_or("").to_string();
+    // A move that goes nowhere is no edit: nothing of it is left to move past `by`.
+    if op == "move_block" && !real_move(&edit) {
+        return vec![];
+    }
+    let same_block = edit.get("block").is_some_and(Value::is_string) && edit.get("block") == by.get("block");
+    if by["op"] == "delete_block" && same_block {
+        let into = &by["into"];
+        if op == "delete_block" || op == "move_block" || !into.is_object() {
+            return vec![];
+        }
+        let add = into["offset"].as_u64().unwrap_or(0);
+        let fields: &[&str] = match op.as_str() {
+            "insert_text" | "delete_text" => &["offset"],
+            "set_mark" | "clear_mark" => &["start", "end"],
+            _ => return vec![],
         };
-        edit["at"] = json!({ side: by["id"] });
+        edit["block"] = into["block"].clone();
+        for field in fields {
+            edit[*field] = json!(edit[*field].as_u64().unwrap_or(0) + add);
+        }
         return vec![edit];
     }
-    if edit["block"] != by["block"] || !edit["block"].is_string() {
+    if real_move(by) && same_block {
+        if op == "move_block" {
+            if tie {
+                return vec![];
+            }
+            edit["from"] = by["at"].clone();
+            return vec![edit];
+        }
+        if op == "delete_block" {
+            edit["was"] = by["at"].clone();
+            return vec![edit];
+        }
+    }
+    match op.as_str() {
+        "insert_block" => {
+            edit["at"] = goes(edit["at"].take(), by, tie);
+            return vec![edit];
+        }
+        "move_block" => {
+            let from = stood(edit.get("from").cloned().unwrap_or(Value::Null), by);
+            let mut at = goes(edit["at"].take(), by, tie);
+            // "After itself": the block it was to follow left the gap right after it, so it stays.
+            if after_of(&at).is_some() && after_of(&at) == edit["block"].as_str() && !from.is_null() {
+                at = from.clone();
+            }
+            edit["at"] = at;
+            if !from.is_null() {
+                edit["from"] = from;
+            }
+            return vec![edit];
+        }
+        "delete_block" => {
+            let was = stood(edit.get("was").cloned().unwrap_or(Value::Null), by);
+            if !was.is_null() {
+                edit["was"] = was;
+            }
+            let into = edit.get("into").cloned().unwrap_or(Value::Null);
+            if into.is_object() {
+                let offset = into["offset"].as_u64().unwrap_or(0);
+                let text = by["op"] == "insert_text" || by["op"] == "delete_text";
+                // Text the other writer put in (or took out of) the block joined away
+                // is put in (or taken out of) the joined block, before the block goes.
+                if text && by["block"] == edit["block"] {
+                    let mut piece = by.clone();
+                    piece["block"] = into["block"].clone();
+                    piece["offset"] = json!(by["offset"].as_u64().unwrap_or(0) + offset);
+                    return vec![piece, edit];
+                }
+                if text && by["block"] == into["block"] {
+                    edit["into"]["offset"] = json!(along(offset, by, tie));
+                } else if by["op"] == "delete_block" && by["block"] == into["block"] {
+                    if by["into"].is_object() {
+                        edit["into"] = json!({ "block": by["into"]["block"], "offset": by["into"]["offset"].as_u64().unwrap_or(0) + offset });
+                    } else if let Some(fields) = edit.as_object_mut() {
+                        fields.remove("into");
+                    }
+                }
+            }
+            return vec![edit];
+        }
+        _ => {}
+    }
+    let text = |e: &Value| e["op"] == "insert_text" || e["op"] == "delete_text";
+    if !same_block || !text(&edit) || !text(by) {
         return vec![edit];
     }
     let at = by["offset"].as_u64().unwrap_or(0);
     let put_len = by["text"].as_str().unwrap_or("").encode_utf16().count() as u64;
-    let put = |x: u64, on_tie: bool| -> u64 {
-        match by["op"].as_str() {
-            Some("insert_text") if at < x || (on_tie && at == x) => x + put_len,
-            Some("delete_text") if at < x => x - by["len"].as_u64().unwrap_or(0).min(x - at),
-            _ => x,
-        }
-    };
-    match edit["op"].as_str() {
-        Some("insert_text") => {
+    match op.as_str() {
+        "insert_text" => {
             let offset = edit["offset"].as_u64().unwrap_or(0);
-            edit["offset"] = json!(put(offset, tie));
+            edit["offset"] = json!(along(offset, by, tie));
         }
-        Some("delete_text") => {
+        _ => {
             let start = edit["offset"].as_u64().unwrap_or(0);
             let end = start + edit["len"].as_u64().unwrap_or(0);
             if by["op"] == "insert_text" && start < at && at < end {
@@ -374,22 +599,56 @@ pub fn shifted(mut edit: Value, by: &Value, tie: bool) -> Vec<Value> {
                 return vec![tail, edit];
             }
             // Text put right before the hole stays; text put right after it stays too.
-            let (start, end) = (put(start, true), put(end, false));
+            let (start, end) = (along(start, by, true), along(end, by, false));
             edit["offset"] = json!(start);
             edit["len"] = json!(end.saturating_sub(start));
         }
-        _ => {}
     }
     vec![edit]
 }
 
-/// Two lists of edits made on the same text without seeing each other, each
+/// Two lists of edits made on the same note without seeing each other, each
 /// moved past the other: `(a after b, b after a)`. Every edit of one list is
 /// moved past the other list as that list stands after the edits before it,
 /// so `a` then the moved `b` gives the same text as `b` then the moved `a`.
-/// Text that both put at one place: `a`'s goes first, unless `a_after`. The
-/// page has the same function (`cross` in desktop/ui/sections/notes.js).
+/// Text or a block that both put at one place: `a`'s goes first, unless
+/// `a_after`. The page has the same function (`cross` in editor/src/bound/moves.ts).
+///
+/// Two joins that go opposite ways (one writer joined a block into the one
+/// the other writer joined into it) have no joined block to carry text to:
+/// here both count as plain removals, and `apply_past` refuses the person's.
 pub fn crossed(a: Vec<Value>, b: Vec<Value>, a_after: bool) -> (Vec<Value>, Vec<Value>) {
+    cross_each(a, b, a_after, &mut false)
+}
+
+/// The joins in `a` and `b` that go opposite ways, as (index in `a`, index in `b`).
+fn joined_both_ways(a: &[Value], b: &[Value]) -> Vec<(usize, usize)> {
+    let mut out = Vec::new();
+    for (i, x) in a.iter().enumerate() {
+        for (j, y) in b.iter().enumerate() {
+            if x["op"] == "delete_block"
+                && y["op"] == "delete_block"
+                && x["into"].is_object()
+                && x["into"]["block"] == y["block"]
+                && y["into"]["block"] == x["block"]
+            {
+                out.push((i, j));
+            }
+        }
+    }
+    out
+}
+
+/// `crossed`, and `clash` is set when two joins went opposite ways.
+fn cross_each(mut a: Vec<Value>, mut b: Vec<Value>, a_after: bool, clash: &mut bool) -> (Vec<Value>, Vec<Value>) {
+    for (i, j) in joined_both_ways(&a, &b) {
+        *clash = true;
+        for edit in [&mut a[i], &mut b[j]] {
+            if let Some(fields) = edit.as_object_mut() {
+                fields.remove("into");
+            }
+        }
+    }
     if a.is_empty() || b.is_empty() {
         return (a, b);
     }
@@ -401,15 +660,15 @@ pub fn crossed(a: Vec<Value>, b: Vec<Value>, a_after: bool) -> (Vec<Value>, Vec<
     if a.len() > 1 {
         let mut rest = a;
         let first = vec![rest.remove(0)];
-        let (mut first, b) = crossed(first, b, a_after);
-        let (rest, b) = crossed(rest, b, a_after);
+        let (mut first, b) = cross_each(first, b, a_after, clash);
+        let (rest, b) = cross_each(rest, b, a_after, clash);
         first.extend(rest);
         return (first, b);
     }
     let mut rest = b;
     let first = vec![rest.remove(0)];
-    let (a, mut first) = crossed(a, first, a_after);
-    let (a, rest) = crossed(a, rest, a_after);
+    let (a, mut first) = cross_each(a, first, a_after, clash);
+    let (a, rest) = cross_each(a, rest, a_after, clash);
     first.extend(rest);
     (a, first)
 }
@@ -1503,18 +1762,13 @@ mod tests {
         assert_eq!(pair.texts(), ["[box] HelloWorld"]);
     }
 
-    // Expected to fail (the fix is larger than this card). The person joins
-    // two blocks (the second block's text put into the first, then the
-    // second removed) while the box types in the second. Smallest case:
-    // blocks "Hello", "World"; the box puts "[box]" at 5 in the second; the
-    // person joins. Wanted: "[box]" somewhere in the note. Got "HelloWorld":
-    // `apply_past` gives `delete_block` to the note as it is, and the block
-    // goes with what the box wrote in it. The page ends on the same text, so
-    // the two agree, but another writer's text is lost. A fix needs a join
-    // the note document understands, or the host to carry the unseen text
-    // of a removed block over.
+    // The person joins two blocks (the second block's text put into the
+    // first, then the second removed) while the box types in the second.
+    // The removal is sent as the binding sends a join: it says where the
+    // block's text went (`into`), so the host carries the text the box wrote
+    // in that block over to the joined block instead of losing it with the
+    // block.
     #[test]
-    #[should_panic(expected = "the box's text is kept")]
     fn blocks_the_person_joins_two_blocks_while_the_box_types_in_the_second() {
         let mut pair = Pair::of("Hello\n\nWorld");
         let ids = pair.ids();
@@ -1522,41 +1776,51 @@ mod tests {
         pair.apply(
             &[
                 json!({ "op": "insert_text", "block": ids[0], "offset": 5, "text": "World" }),
-                json!({ "op": "delete_block", "block": ids[1] }),
+                json!({ "op": "delete_block", "block": ids[1], "was": { "after": ids[0] }, "into": { "block": ids[0], "offset": 5 } }),
             ],
             0,
         )
         .unwrap();
         assert!(pair.texts().concat().contains("[box]"), "the box's text is kept: {:?}", pair.texts());
+        // At the place it belongs: after the text it was typed after.
+        assert_eq!(pair.texts(), ["HelloWorld[box]"]);
+        // The page, which has the join already, is told to put the box's text in the joined block.
+        let stored = &pair.state.sent.last().unwrap().1;
+        assert_eq!(stored, &[json!({ "op": "insert_text", "block": ids[0], "offset": 10, "text": "[box]" })]);
     }
 
-    // Expected to fail, the same loss the other way round. The box joins
-    // two blocks while the person types in the second: the person's edit is
-    // of a block the note no longer has and is refused (`apply_past`, "that
-    // block was removed on another device"), the page reads the note again,
-    // and what was typed is gone. The design says a refusal takes "a fault,
-    // not a second writer"; here a second writer reaches it.
+    // The same the other way round. The box joins two blocks while the
+    // person types in the second: the batch says the removal was a join, so
+    // the person's edit is an edit of the joined block, not a refusal.
     #[test]
-    #[should_panic(expected = "the person's text is kept")]
     fn blocks_the_box_joins_two_blocks_while_the_person_types_in_the_second() {
         let mut pair = Pair::of("Hello\n\nWorld");
         let ids = pair.ids();
-        pair.remote(&[
+        let changes = pair.remote(&[
             json!({ "op": "insert_text", "block": ids[0], "offset": 5, "text": "World" }),
             json!({ "op": "delete_block", "block": ids[1] }),
         ]);
+        assert_eq!(
+            changes,
+            [
+                json!({ "op": "insert_text", "block": ids[0], "offset": 5, "text": "World" }),
+                json!({ "op": "delete_block", "block": ids[1], "was": { "after": ids[0] }, "into": { "block": ids[0], "offset": 5 } }),
+            ]
+        );
         pair.apply(&[json!({ "op": "insert_text", "block": ids[1], "offset": 5, "text": "!" })], 0)
             .expect("the person's text is kept");
+        assert_eq!(pair.texts(), ["HelloWorld!"]);
+        // The page shows the batch after its own edit and ends on the same text.
+        let mine = vec![json!({ "op": "insert_text", "block": ids[1], "offset": 5, "text": "!" })];
+        let (shown, _) = crossed(changes, mine, true);
+        assert_eq!(shown[1], json!({ "op": "insert_text", "block": ids[0], "offset": 10, "text": "!" }));
     }
 
-    // Expected to fail (larger than this card). Blocks Alpha, Bravo,
-    // Charlie. The person adds a block after Charlie while the box moves
-    // Charlie to the start. The note puts the new block after Charlie where
-    // it now is; the page had it at the end and only moves Charlie.
-    // `shifted` has no rule for a block move against a new block, and the
-    // page is not told where the note put its block.
+    // Blocks Alpha, Bravo, Charlie. The person adds a block after Charlie
+    // while the box moves Charlie to the start. One rule on both ends: the
+    // new block stays in the place it was put (where Charlie was), and
+    // Charlie goes.
     #[test]
-    #[should_panic(expected = "one order")]
     fn blocks_the_box_moves_a_block_while_the_person_adds_one_after_it() {
         let mut pair = Pair::of("Alpha\n\nBravo\n\nCharlie");
         let mut sheet = Sheet::new(&pair);
@@ -1567,6 +1831,119 @@ mod tests {
         sheet.box_writes(&mut pair, &[json!({ "op": "move_block", "block": ids[2], "at": "start" })]);
         sheet.settle(&mut pair);
         assert_eq!(sheet.shown(), pair.shown(), "one order");
+        assert_eq!(pair.texts(), ["Charlie", "Alpha", "Bravo", "Mine"]);
+        assert_eq!(sheet.refused, 0);
+    }
+
+    /// Every edit of blocks one writer can make on these blocks, as the
+    /// binding and the host send them, with a new block called `fresh`.
+    fn block_edits(blocks: &[(String, String)], fresh: &str) -> Vec<Value> {
+        let sheet = Sheet::of(blocks.to_vec());
+        let mut out = Vec::new();
+        let gaps: Vec<Value> = std::iter::once(json!("start")).chain(blocks.iter().map(|b| json!({ "after": b.0 }))).collect();
+        for gap in &gaps {
+            out.push(json!({ "op": "insert_block", "at": gap, "id": fresh, "kind": "paragraph", "level": 0, "checked": false, "text": fresh }));
+        }
+        for (i, (id, text)) in blocks.iter().enumerate() {
+            out.push(json!({ "op": "delete_block", "block": id, "was": sheet.place(id) }));
+            out.push(json!({ "op": "insert_text", "block": id, "offset": 1, "text": fresh }));
+            if i > 0 {
+                // A join, in one piece here: the text goes over and the block goes.
+                let (before, len) = (&blocks[i - 1].0, blocks[i - 1].1.encode_utf16().count());
+                out.push(json!([
+                    { "op": "insert_text", "block": before, "offset": len, "text": text },
+                    { "op": "delete_block", "block": id, "was": sheet.place(id), "into": { "block": before, "offset": len } },
+                ]));
+            }
+            for gap in &gaps {
+                if after_of(gap) != Some(id) {
+                    out.push(json!({ "op": "move_block", "block": id, "at": gap, "from": sheet.place(id) }));
+                }
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn moves_every_pair_of_block_edits_ends_on_one_note_whichever_writer_goes_first() {
+        let blocks: Vec<(String, String)> = [("a", "Aa"), ("b", "Bb"), ("c", "Cc")]
+            .iter()
+            .map(|(id, text)| (id.to_string(), text.to_string()))
+            .collect();
+        let list = |edit: &Value| edit.as_array().cloned().unwrap_or_else(|| vec![edit.clone()]);
+        let after = |edits: &[Value]| {
+            let mut sheet = Sheet::of(blocks.clone());
+            for edit in edits {
+                sheet.put(edit, false);
+            }
+            sheet.shown()
+        };
+        // One edit, and two in a row (the second made on what the first left).
+        let runs = |names: [&str; 2]| -> Vec<Vec<Value>> {
+            let mut out = Vec::new();
+            for first in block_edits(&blocks, names[0]) {
+                let first = list(&first);
+                for second in block_edits(&after(&first), names[1]) {
+                    out.push(first.iter().cloned().chain(list(&second)).collect());
+                }
+                out.push(first);
+            }
+            out
+        };
+        let (mut pairs, mut clashes, mut failed) = (0, 0, Vec::new());
+        let boxes = runs(["x", "y"]);
+        for page in runs(["p", "q"]) {
+            for the_box in &boxes {
+                let mut clash = false;
+                let (page_after, box_after) = cross_each(page.clone(), the_box.clone(), false, &mut clash);
+                // Two joins that go opposite ways: the host refuses the person's (tested below).
+                if clash {
+                    clashes += 1;
+                    continue;
+                }
+                let run = |first: &[Value], then: &[Value]| after(&first.iter().chain(then).cloned().collect::<Vec<_>>());
+                let (one, other) = (run(the_box, &page_after), run(&page, &box_after));
+                pairs += 1;
+                if one != other && failed.len() < 4 {
+                    failed.push(format!("page {}\n box {}\n host {one:?}\n page {other:?}", json!(page), json!(the_box)));
+                }
+            }
+        }
+        assert!(
+            pairs >= 100_000 && clashes * 100 < pairs,
+            "{pairs} pairs, {clashes} with joins that go opposite ways"
+        );
+        println!("{pairs} pairs of block edits, {clashes} left out (joins that go opposite ways)");
+        assert!(failed.is_empty(), "pairs that end on two notes, the first ones:\n{}", failed.join("\n\n"));
+    }
+
+    #[test]
+    fn moves_the_shared_block_cases_end_on_one_note_whichever_writer_goes_first() {
+        let file: Value = serde_json::from_str(include_str!("../../editor/test/notes-moves.json")).unwrap();
+        let cases = file["blocks"]["cases"].as_array().unwrap();
+        assert!(cases.len() >= 16);
+        let pairs = |list: &Value| -> Vec<(String, String)> {
+            list.as_array()
+                .unwrap()
+                .iter()
+                .map(|b| (b[0].as_str().unwrap().to_string(), b[1].as_str().unwrap().to_string()))
+                .collect()
+        };
+        for case in cases {
+            let name = case["name"].as_str().unwrap();
+            let (page, the_box) = (case["page"].as_array().unwrap().clone(), case["box"].as_array().unwrap().clone());
+            let (page_after, box_after) = crossed(page.clone(), the_box.clone(), false);
+            for (what, first, then) in [
+                ("the person's edits after the box's", &the_box, &page_after),
+                ("the box's edits after the person's", &page, &box_after),
+            ] {
+                let mut sheet = Sheet::of(pairs(&case["start"]));
+                for edit in first.iter().chain(then) {
+                    sheet.put(edit, false);
+                }
+                assert_eq!(sheet.shown(), pairs(&case["want"]), "{what}: {name}");
+            }
+        }
     }
 
     /// The page on every block: notes.js (`show`, the edits on their way)
@@ -1587,8 +1964,14 @@ mod tests {
 
     impl Sheet {
         fn new(pair: &Pair) -> Self {
-            let mut sheet = Sheet {
-                blocks: Vec::new(),
+            let mut sheet = Sheet::of(Vec::new());
+            sheet.read(pair);
+            sheet
+        }
+
+        fn of(blocks: Vec<(String, String)>) -> Self {
+            Sheet {
+                blocks: blocks.into_iter().map(|(id, text)| (id, text.encode_utf16().collect())).collect(),
                 seen: 0,
                 calls: 0,
                 mine: Vec::new(),
@@ -1597,9 +1980,15 @@ mod tests {
                 caret: None,
                 made: 0,
                 refused: 0,
-            };
-            sheet.read(pair);
-            sheet
+            }
+        }
+
+        /// Where a block is, as the binding says it: "start" or after the block before it.
+        fn place(&self, block: &str) -> Value {
+            match self.blocks.iter().position(|b| b.0 == block) {
+                Some(i) if i > 0 => json!({ "after": self.blocks[i - 1].0 }),
+                _ => json!("start"),
+            }
         }
 
         /// The note is read from the host, as after `open`.
@@ -1669,6 +2058,8 @@ mod tests {
                 (Some("insert_block"), _) => {
                     let i = self.index(&change["at"]);
                     let id = change["id"].as_str().unwrap().to_string();
+                    // A block the person removed and a merge brought back (another writer had moved it) is not gone.
+                    self.gone.remove(&id);
                     self.blocks.insert(i, (id, change["text"].as_str().unwrap_or("").encode_utf16().collect()));
                 }
                 (Some("delete_block"), Some(i)) => {
@@ -1690,8 +2081,17 @@ mod tests {
         }
 
         /// The person's edits: on the page at once, to the host later, as one call.
-        fn typed(&mut self, edits: Vec<Value>) {
-            for edit in &edits {
+        fn typed(&mut self, mut edits: Vec<Value>) {
+            for edit in &mut edits {
+                // As the binding sends them: a removal says where the block
+                // was, a move where it came from.
+                let block = edit["block"].as_str().unwrap_or("").to_string();
+                if edit["op"] == "delete_block" && edit.get("was").is_none() {
+                    edit["was"] = self.place(&block);
+                }
+                if edit["op"] == "move_block" && edit.get("from").is_none() {
+                    edit["from"] = self.place(&block);
+                }
                 self.put(edit, true);
             }
             self.calls += 1;
@@ -1719,7 +2119,12 @@ mod tests {
             if !units.is_empty() {
                 edits.push(json!({ "op": "insert_text", "block": before, "offset": len, "text": String::from_utf16(&units).unwrap() }));
             }
-            edits.push(json!({ "op": "delete_block", "block": id }));
+            // A join of a block with text says where the text went.
+            if units.is_empty() {
+                edits.push(json!({ "op": "delete_block", "block": id }));
+            } else {
+                edits.push(json!({ "op": "delete_block", "block": id, "into": { "block": before, "offset": len } }));
+            }
             self.typed(edits);
         }
 
@@ -1775,9 +2180,14 @@ mod tests {
     }
 
     /// One round of the random test. Both write text; blocks are put in,
-    /// taken out, split, joined and moved by the box when `by_box`, and
-    /// split and joined by the person otherwise.
-    fn together_round(seed: u64, by_box: bool) -> u64 {
+    /// taken out, split, joined and moved by the box when `by` is `BOX`,
+    /// split and joined by the person when it is `PERSON`, and by both in
+    /// the same round when it is `BOTH`: then the person also moves and
+    /// removes blocks.
+    const BOX: u8 = 0;
+    const PERSON: u8 = 1;
+    const BOTH: u8 = 2;
+    fn together_round(seed: u64, by: u8) -> u64 {
         let mut state = seed | 1;
         let mut next = move |below: usize| {
             state ^= state << 13;
@@ -1801,9 +2211,20 @@ mod tests {
                         sheet.typed(vec![json!({ "op": "insert_text", "block": id, "offset": at, "text": text })]);
                     }
                 }
-                3 if !by_box && !sheet.blocks.is_empty() => {
+                3 if by != BOX && !sheet.blocks.is_empty() => {
                     let i = next(sheet.blocks.len());
-                    if i > 0 && next(2) == 0 {
+                    if by == BOTH && sheet.blocks.len() > 1 && next(3) == 0 {
+                        let id = sheet.blocks[i].0.clone();
+                        if next(3) == 0 {
+                            sheet.typed(vec![json!({ "op": "delete_block", "block": id })]);
+                        } else {
+                            // Where it goes is read with the block taken out, as the binding sends it.
+                            let rest: Vec<&String> = sheet.blocks.iter().map(|b| &b.0).filter(|other| **other != id).collect();
+                            let to = next(rest.len() + 1);
+                            let at = if to == 0 { json!("start") } else { json!({ "after": rest[to - 1] }) };
+                            sheet.typed(vec![json!({ "op": "move_block", "block": id, "at": at })]);
+                        }
+                    } else if i > 0 && next(2) == 0 {
                         sheet.join(i);
                     } else {
                         let at = next(sheet.blocks[i].1.len() + 1);
@@ -1812,6 +2233,10 @@ mod tests {
                 }
                 4 if sheet.coming.len() < 6 => {
                     let blocks = pair.other.blocks();
+                    // Both writers removed blocks until none was left.
+                    if blocks.is_empty() {
+                        continue;
+                    }
                     let b = &blocks[next(blocks.len())];
                     let len = b.text.len();
                     let kind = next(4);
@@ -1830,8 +2255,12 @@ mod tests {
                     };
                     sheet.box_writes(&mut pair, &edits);
                 }
-                5 if by_box && sheet.coming.len() < 6 => {
+                5 if by != PERSON && sheet.coming.len() < 6 => {
                     let blocks = pair.other.blocks();
+                    // Both writers removed blocks until none was left.
+                    if blocks.is_empty() {
+                        continue;
+                    }
                     let i = next(blocks.len());
                     let b = &blocks[i];
                     let edits = match next(5) {
@@ -1863,6 +2292,28 @@ mod tests {
                 }
             }
             assert!(sheet.caret_is_valid(), "the caret after step {step}: {:?} in {:?}", sheet.caret, sheet.shown());
+            // NOTES_TRACE=1 with NOTES_SEED says what each step left.
+            if std::env::var("NOTES_TRACE").is_ok() {
+                let short = |v: &Value| v.to_string().replace("\"op\":", "").replace("\"block\":", "");
+                eprintln!(
+                    "{step}: page {:?}\n   note {:?}\n   mine {}\n   coming {}",
+                    sheet.shown().iter().map(|b| &b.0[..3]).collect::<Vec<_>>(),
+                    pair.shown().iter().map(|b| &b.0[..3]).collect::<Vec<_>>(),
+                    sheet
+                        .mine
+                        .iter()
+                        .filter(|m| m.1.iter().any(|e| e["op"].as_str().unwrap().contains("block")))
+                        .map(|m| format!("#{} seen {} sent {} {} NOW {}", m.0, m.3, m.4, short(&json!(m.1)), short(&json!(m.2))))
+                        .collect::<Vec<_>>()
+                        .join(" | "),
+                    sheet
+                        .coming
+                        .iter()
+                        .map(|c| format!("n{} applied {} {}", c["counter"], c["applied"], short(&c["changes"])))
+                        .collect::<Vec<_>>()
+                        .join(" | ")
+                );
+            }
         }
         sheet.settle(&mut pair);
         assert_eq!(sheet.shown(), pair.shown(), "the page and the note");
@@ -1879,7 +2330,7 @@ mod tests {
         for round in 0..1000u64 {
             let seed = only.unwrap_or(first.wrapping_add(round.wrapping_mul(0x9e37_79b9_7f4a_7c15)));
             let by_box = only.map_or(round % 2 == 0, |_| std::env::var("NOTES_BY_BOX").is_ok());
-            match std::panic::catch_unwind(|| together_round(seed, by_box)) {
+            match std::panic::catch_unwind(|| together_round(seed, if by_box { BOX } else { PERSON })) {
                 Ok(count) => refused += count,
                 Err(why) => {
                     eprintln!(
@@ -1900,5 +2351,23 @@ mod tests {
         }
         // The refusal and the reading again are part of what is tested.
         assert!(only.is_some() || refused > 0, "no round had a refused edit");
+    }
+
+    #[test]
+    fn any_order_1000_rounds_with_blocks_moved_by_both_writers_in_one_round_end_on_one_note() {
+        // NOTES_SEED=<number> runs that one round again.
+        let only: Option<u64> = std::env::var("NOTES_SEED").ok().and_then(|s| s.parse().ok());
+        let first = 0x6a09_e667_f3bc_c909u64;
+        println!("typing together, blocks moved by both writers: 1000 rounds, first seed {first}, step 11400714819323198485");
+        for round in 0..1000u64 {
+            let seed = only.unwrap_or(first.wrapping_add(round.wrapping_mul(0x9e37_79b9_7f4a_7c15)));
+            if let Err(why) = std::panic::catch_unwind(|| together_round(seed, BOTH)) {
+                eprintln!("typing together, blocks moved by both writers: failed with seed {seed} (NOTES_SEED={seed} runs it again)");
+                std::panic::resume_unwind(why);
+            }
+            if only.is_some() {
+                break;
+            }
+        }
     }
 }

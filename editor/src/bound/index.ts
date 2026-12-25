@@ -12,6 +12,8 @@ import { NoteBinding } from "./binding";
 import type { BindingFailure, BindingTimings, EditorPort } from "./binding";
 
 export type { BindingFailure } from "./binding";
+// The page moves batches past its own edits with the same rule the binding uses.
+export { cross, nonEmpty } from "./moves";
 import type { NoteHost } from "./types";
 
 export type { NoteHost, NoteBlock, Edit, Mark, Place, BlockKind } from "./types";

@@ -37,52 +37,12 @@
   let shown = false;
   let why = '';       // why the note last refused a change
 
-  // ---- moving a text edit past one made without seeing it ----
-  // The same rule as `shifted` in core/src/note_host.rs. Here `tie` is true:
-  // what the box put exactly where the person typed goes after it. A delete
-  // that `by` put text inside comes back as two, the later piece first, so
-  // what was typed inside what the box deletes is kept.
-  function shift(edit, by, tie) {
-    // Two new blocks at one place: the person's comes first, so the other
-    // writer's is put on the far side of it.
-    if (tie && edit.op === 'insert_block' && by.op === 'insert_block' && typeof by.id === 'string'
-        && JSON.stringify(edit.at) === JSON.stringify(by.at)) {
-      return [{ ...edit, at: (edit.at === 'end' || edit.at.before !== undefined) ? { before: by.id } : { after: by.id } }];
-    }
-    if (typeof edit.block !== 'string' || edit.block !== by.block) return [edit];
-    const at = by.offset;
-    const put = (x, onTie) => {
-      if (by.op === 'insert_text' && (at < x || (onTie && at === x))) return x + by.text.length;
-      if (by.op === 'delete_text' && at < x) return x - Math.min(by.len, x - at);
-      return x;
-    };
-    if (edit.op === 'insert_text') return [{ ...edit, offset: put(edit.offset, tie) }];
-    if (edit.op === 'delete_text') {
-      const from = edit.offset, to = edit.offset + edit.len;
-      if (by.op === 'insert_text' && from < at && at < to) {
-        return [{ ...edit, offset: at + by.text.length, len: to - at }, { ...edit, len: at - from }];
-      }
-      const start = put(from, true), end = put(to, false);
-      return [{ ...edit, offset: start, len: Math.max(0, end - start) }];
-    }
-    return [edit];
-  }
-
-  // Two lists of edits made on the same text without seeing each other, each
-  // moved past the other: [a after b, b after a]. The same as `crossed` in
-  // core/src/note_host.rs. Text both put at one place: a's first, unless aAfter.
-  function cross(a, b, aAfter) {
-    if (!a.length || !b.length) return [a, b];
-    if (a.length === 1 && b.length === 1) return [shift(a[0], b[0], aAfter), shift(b[0], a[0], !aAfter)];
-    if (a.length > 1) {
-      const [first, b1] = cross([a[0]], b, aAfter);
-      const [rest, b2] = cross(a.slice(1), b1, aAfter);
-      return [first.concat(rest), b2];
-    }
-    const [a1, first] = cross(a, [b[0]], aAfter);
-    const [a2, rest] = cross(a1, b.slice(1), aAfter);
-    return [a2, first.concat(rest)];
-  }
+  // Moving an edit past one made without seeing it (text, and blocks added,
+  // removed, moved and joined): the binding's rule, editor/src/bound/moves.ts,
+  // which has the same cases as `crossed` in core/src/note_host.rs. Two lists
+  // of edits, each moved past the other: [a after b, b after a]. Text or a
+  // block both put at one place: a's first, unless aAfter.
+  const cross = SpriteEditor.cross;
 
   // "agent:claude" is the assistant called claude; anything else is the box itself.
   function byWords(by) {

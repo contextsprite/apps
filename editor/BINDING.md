@@ -43,17 +43,29 @@ units, as in JavaScript strings and in `sprite_notes::Edit`.
 | `set_mark` | `block`, `start`, `end`, `name`, `value` |
 | `clear_mark` | `block`, `start`, `end`, `name` |
 | `insert_block` | `at`, `id`, `kind`, `level`, `checked`, `text`, `marks?` |
-| `delete_block` | `block` |
-| `move_block` | `block`, `at` |
+| `delete_block` | `block`, `was?`, `into?` |
+| `move_block` | `block`, `at`, `from?` |
 | `set_kind` | `block`, `kind`, `level` |
 | `set_checked` | `block`, `checked` |
 
 `at` is `"start"`, `"end"`, `{ "after": id }` or `{ "before": id }`.
 
 The JSON is the JSON of `sprite_notes::Edit`, so a host in Rust hands most
-edits straight to the note. Three things are added here and are not in the
-note document yet: `id` on `insert_block` (the side that makes a block names
-it), `marks` on `insert_block`, and the two mark edits.
+edits straight to the note. These things are added here and are not in the
+note document: `id` on `insert_block` (the side that makes a block names
+it), `marks` on `insert_block`, the two mark edits, and three fields that say
+what a block edit was, for the other writer's edits made without seeing it
+(the host takes them off before the note gets the edit):
+
+- `was` on `delete_block` and `from` on `move_block`: where the block was,
+  `"start"` or `{ "after": id }` of the block before it. `at` on a move is
+  read with the block already taken out.
+- `into: { block, offset }` on `delete_block`: this removal is a join. The
+  edits before it put the block's text into `block`, starting at `offset`.
+
+Both sides send them: the binding on the person's edits, the host on the
+changes of a merge (it calls a removed block a join when its text is now the
+end of the block before it).
 
 Rules:
 
@@ -83,6 +95,37 @@ Rules:
   them in `refused`; the adapter must turn a non-empty list into a rejection).
 - **Undo.** Changes from the host do not enter the person's undo history.
 
+## Two writers at one place
+
+An edit made without seeing the other writer's is moved past it, by one rule
+in two copies: `src/bound/moves.ts` (the binding, and the page as
+`SpriteEditor.cross`) and `shifted`/`crossed` in `core/src/note_host.rs`.
+`test/notes-moves.json` holds cases both copies must pass.
+
+- **Text.** Both put text at one offset: the person's comes first. Text put
+  inside a stretch the other deletes is kept.
+- **A place** (`at`) is the gap after a block. If the other writer took that
+  block away (removed or moved it), the place is the gap the block was in
+  (`was`, `from`): a new block put "after C" stays where it was put when C
+  is moved away. Both put a block into one gap: the person's comes first.
+- **One block, both writers.** Removed by both: removed once. Moved by both:
+  it goes where the person put it. Removed by one and moved by the other:
+  removed.
+- **A join** stays what it was on the wire (the text put into the block
+  before, then the block removed) and the removal says so (`into`). Chosen
+  over a join edit of its own because the note document has no join, the
+  host would have to read the note to carry one out, and this form needs
+  one more field and no change in the hub. Text the other writer typed in
+  either block is in the joined block on both ends: an edit of the block
+  that was joined away becomes an edit of the joined block, at `offset`
+  further in, and the caret goes with it. A split is unchanged (the tail
+  deleted, a block with it added): text typed in the tail meanwhile stays
+  at the end of the first block.
+- **A refusal** is left for a fault and for two cases with no place to put
+  the text: an edit of a block the other writer truly removed, and two joins
+  that go opposite ways (one writer joined A into B while the other, having
+  moved them, joined B into A).
+
 ## The parts
 
 | File | What it is |
@@ -90,7 +133,7 @@ Rules:
 | `src/bound/types.ts` | The interface. |
 | `src/bound/binding.ts` | The binding: editor events to edits, host changes to redraws. |
 | `src/bound/marks.ts` | Mark and text arithmetic, no editor types. |
-| `src/bound/moves.ts` | Moving an edit past one made without seeing it; used for changes held during a composition. |
+| `src/bound/moves.ts` | Moving an edit past one made without seeing it (text, and blocks added, removed, moved and joined); used by the page for batches that cross its edits, and by the binding for changes held during a composition. |
 | `src/bound/index.ts` | `mountBound`. |
 | `vite.bound.config.ts` | Builds `desktop/ui/editor/editor-bound.js`: `npm run build`. |
 | `test/bound-binding.test.ts` | Unit tests. |
@@ -122,9 +165,15 @@ Rules:
   (an input method, a dead key) are held until the composition ends and then
   drawn, moved past what was composed (`src/bound/moves.ts`). This is tested
   with composition events in jsdom only; no real input method was tried.
-- Two writers changing the order of blocks at the same moment can end with
-  the blocks in a different order on the page and in the note, and a join
-  by one writer loses what the other typed in the joined block. The cases
-  are in `test/notes-page.test.ts`, marked as expected to fail.
+- A join is seen only when the joined block had text and came right after
+  the block it went into. Removing an empty block is a plain removal: what
+  another writer typed in it at that moment goes with it (on the host's
+  side that edit is refused). Both writers joining the same two blocks at
+  once leaves the second block's text in the joined block twice.
+- Two joins that go opposite ways are refused by the host and the note is
+  read again. While text is being composed the host is not asked, so there
+  the two ends could differ until the note is next read; not tried.
+- A kind or a tick set by both writers on one block at once is not moved
+  past the other (nothing here changed that).
 - `mountBound` reads the focused block and caret offset from two private
   fields of the Editor class.
