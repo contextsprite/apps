@@ -133,6 +133,22 @@ impl Client {
         }
     }
 
+    /// A signed `GET` whose answer the caller reads itself: the status and
+    /// the body, whatever they are.
+    pub fn get_raw(&self, path: &str) -> Result<(u16, String)> {
+        let time = crate::now();
+        let resp = self
+            .http
+            .get(format!("{}{path}", self.base))
+            .header(H_DEVICE, &self.device_id)
+            .header(H_TIME, time.to_string())
+            .header(H_SIG, self.key.sign("GET", path, time, &[]))
+            .send()
+            .map_err(offline)?;
+        let status = resp.status().as_u16();
+        Ok((status, resp.text().map_err(offline)?))
+    }
+
     pub fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T> {
         self.send("GET", path, Vec::new(), true, None)
     }

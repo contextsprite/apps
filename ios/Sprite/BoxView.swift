@@ -38,7 +38,10 @@ struct BoxView: View {
                             Task { await model.reach(); await load(); trying = false }
                         }.actionRow().disabled(trying)
                     }
-                    if model.locked && !model.offline {
+                    if model.locked && !model.offline && status?.needsKeys == true {
+                        Text("Open Sprite on one of your other devices to unlock it. This device gets its key after that.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    } else if model.locked && !model.offline {
                         Button("Unlock with this device") { Task { await model.unlock(); await load() } }.actionRow()
                     }
                 }

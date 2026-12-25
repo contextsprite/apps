@@ -5,7 +5,7 @@ import SwiftUI
 struct OnboardingView: View {
     @EnvironmentObject var model: AppModel
 
-    enum Step: Int, CaseIterable { case welcome, how, ready, name, connect, typed, done }
+    enum Step: Int, CaseIterable { case welcome, how, ready, name, connect, typed, done, join, joinTyped, waiting }
 
     @State private var step: Step = .welcome
     @State private var name = ""
@@ -15,6 +15,11 @@ struct OnboardingView: View {
     @State private var busy = false
     @State private var problem: String?
     @State private var scanning = false
+    /// The Sprite this person's iCloud Keychain carries, if any.
+    @State private var carried: CarriedSprite?
+    /// This device asked to join and was refused on another device, or
+    /// nobody answered in time.
+    @State private var turnedAway = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -28,6 +33,9 @@ struct OnboardingView: View {
                 case .connect: connect
                 case .typed: typed
                 case .done: done
+                case .join: join
+                case .joinTyped: joinTyped
+                case .waiting: waiting
                 }
             }
             .transition(.opacity)
@@ -35,6 +43,11 @@ struct OnboardingView: View {
         .animation(.easeInOut(duration: 0.2), value: step)
         .onChange(of: model.pendingLink, initial: true) { linkArrived() }
         .onChange(of: step) { problem = nil; linkArrived() }
+        .task {
+            carried = model.sprite.carriedSprite()
+            // It asked before the app was closed, and still waits.
+            if model.joinWaiting { step = .waiting }
+        }
         #if !targetEnvironment(macCatalyst)
         .fullScreenCover(isPresented: $scanning) {
             ScanSheet { link in
@@ -56,9 +69,23 @@ struct OnboardingView: View {
             Text("Your context, kept at home").font(.largeTitle.bold())
             Text("Sprite holds your notes, tasks and the things your assistants should know about you, on a box you own instead of someone else's cloud.")
                 .font(.title3).foregroundStyle(.secondary)
+            if busy { Working("Joining your Sprite\u{2026}") }
+            if turnedAway {
+                Problem("This device was not let in. It was refused on your other device, or nobody answered within ten minutes. You can ask again.")
+            }
+            if let problem { Problem(problem) }
         } actions: {
-            Button("Get started") { step = .how }.buttonStyle(PrimaryButtonStyle())
-            Text("Setup takes about two minutes.").font(.footnote).foregroundStyle(.secondary)
+            if carried != nil {
+                Button("Join my Sprite") {
+                    turnedAway = false
+                    run(where: carried?.addr) { try await model.joinCarried() }
+                }
+                    .buttonStyle(PrimaryButtonStyle()).disabled(busy)
+                Button("Set up a new box") { step = .how }.buttonStyle(SecondaryButtonStyle()).disabled(busy)
+            } else {
+                Button("Get started") { step = .how }.buttonStyle(PrimaryButtonStyle())
+                Button("I have Sprite on another device") { step = .join }.buttonStyle(SecondaryButtonStyle())
+            }
         }
     }
 
@@ -191,6 +218,118 @@ struct OnboardingView: View {
         .onChange(of: addr) { boxKey = nil }
     }
 
+    private var join: some View {
+        Page {
+            SymbolTile(symbol: "qrcode.viewfinder", tint: .spriteAmber, size: 56)
+            Text("Join your Sprite").font(.largeTitle.bold())
+            Text("On a device that already has your Sprite, open Box, Devices and choose \u{201C}Add a device\u{201D}. It shows a QR code and a code.")
+                .font(.title3).foregroundStyle(.secondary)
+            if busy { Working("Joining your Sprite\u{2026}") }
+            if let problem { Problem(problem) }
+        } actions: {
+            #if !targetEnvironment(macCatalyst)
+            if CodeScanner.supported {
+                Button { scanning = true } label: { Label("Scan the QR code", systemImage: "camera.fill") }
+                    .buttonStyle(PrimaryButtonStyle()).disabled(busy)
+            }
+            #endif
+            Button("Type the address and code") { step = .joinTyped }
+                .buttonStyle(SecondaryButtonStyle()).disabled(busy)
+        }
+    }
+
+    private var joinTyped: some View {
+        Page {
+            Text("Type it in").font(.largeTitle.bold())
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Box address").font(.subheadline.weight(.medium))
+                TextField("192.168.1.20:8443", text: $addr)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
+                    .fieldStyle()
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Join code").font(.subheadline.weight(.medium))
+                TextField("K7QX-2MFD-9PLA", text: $code)
+                    .textInputAutocapitalization(.characters).autocorrectionDisabled()
+                    .font(.body.monospaced())
+                    .fieldStyle()
+            }
+            if busy { Working("Joining your Sprite\u{2026}") }
+            if let problem { Problem(problem) }
+        } actions: {
+            Button("Join") {
+                let addr = fullAddress
+                let code = code.trimmingCharacters(in: .whitespaces)
+                run(where: addr) { try await model.join(addr: addr, code: code) }
+            }
+            .buttonStyle(PrimaryButtonStyle())
+            .disabled(addr.trimmingCharacters(in: .whitespaces).isEmpty || code.trimmingCharacters(in: .whitespaces).isEmpty || busy)
+        }
+    }
+
+    /// "Ask me on another device first" is on: this device is not in until
+    /// one that is says so.
+    private var waiting: some View {
+        Page {
+            SymbolTile(symbol: "hourglass", tint: .spriteAmber, size: 56)
+            Text("Waiting for your other device").font(.largeTitle.bold())
+            Text("Open Sprite on a device that already has it. It asks \u{201C}Allow a new device?\u{201D} Choose Allow there, and this device carries on by itself.")
+                .font(.title3).foregroundStyle(.secondary)
+            Text("Nothing of yours reaches this device until then. If nobody answers within ten minutes, it stops waiting and you can ask again.")
+                .font(.subheadline).foregroundStyle(.secondary)
+            Working("Waiting to be allowed\u{2026}")
+            if let problem { Problem(problem) }
+        } actions: {
+            Button("Use a code instead") { step = .join }.buttonStyle(SecondaryButtonStyle())
+            Button("Stop waiting") {
+                Task {
+                    await model.stopWaiting()
+                    step = .welcome
+                }
+            }
+            .buttonStyle(SecondaryButtonStyle())
+        }
+        .task { await waitToBeAllowed() }
+    }
+
+    /// Ask the box every few seconds whether this device was allowed. It
+    /// stops when the screen is left.
+    private func waitToBeAllowed() async {
+        while !Task.isCancelled, model.joinWaiting {
+            do {
+                switch try await model.joinWait() {
+                case .joined, .locked:
+                    step = .done
+                    return
+                case .turnedAway:
+                    turnedAway = true
+                    step = .welcome
+                    return
+                case .waiting:
+                    problem = nil
+                }
+            } catch {
+                problem = explain(error, addr: carried?.addr)
+            }
+            try? await Task.sleep(for: .seconds(3))
+        }
+    }
+
+    /// What the last screen says about unlocking, which is on without a tap.
+    private var unlockPoint: String {
+        #if targetEnvironment(macCatalyst)
+        return "A box that restarts is locked until one of your devices unlocks it. Open Sprite here to do that."
+        #else
+        if !model.backgroundUnlock {
+            return "A box that restarts is locked until one of your devices unlocks it. On this one that is switched off: open Sprite to unlock, or switch it on under Box."
+        }
+        if model.notificationsDenied {
+            return "A box that restarts is locked until one of your devices unlocks it. Notifications for Sprite are off, so this device can't be woken: open Sprite to unlock, or allow notifications in Settings."
+        }
+        return "A box that restarts is locked until one of your devices unlocks it. This one does that by itself: the box wakes it with a notification that carries no content. You can switch that off under Box."
+        #endif
+    }
+
     private var done: some View {
         Page {
             SymbolTile(symbol: "checkmark", tint: .spriteAmber, size: 72)
@@ -198,23 +337,13 @@ struct OnboardingView: View {
             Text("This device now holds the key to your Sprite.")
                 .font(.title3).foregroundStyle(.secondary)
             Point("lock.open.fill", .spriteAmber, "It unlocks your box",
-                  "A box that restarts is locked until one of your devices unlocks it. This one can do that by itself: the box wakes it with a notification that carries no content.")
+                  unlockPoint)
             Point("arrow.triangle.2.circlepath", .spriteSky, "Notes sync on their own",
                   "Write here, even away from home. Changes reach the box when it is in reach.")
             Point("sparkles", .spriteCream, "Assistants edit alongside you",
                   "When an assistant you've connected changes a note, the edit appears here and merges with yours.")
         } actions: {
-            #if targetEnvironment(macCatalyst)
             Button("Write your first note") { model.justPaired = false }.buttonStyle(PrimaryButtonStyle())
-            #else
-            Button("Let it unlock by itself") {
-                Task {
-                    await model.enableBackgroundUnlock()
-                    model.justPaired = false
-                }
-            }.buttonStyle(PrimaryButtonStyle())
-            Button("Not now, I'll open Sprite to unlock") { model.justPaired = false }.buttonStyle(SecondaryButtonStyle())
-            #endif
         }
     }
 
@@ -251,14 +380,17 @@ struct OnboardingView: View {
         case .ready: return 2
         case .name: return 3
         case .connect, .typed, .done: return 4
+        case .join, .joinTyped, .waiting: return 4
         }
     }
 
-    private var canGoBack: Bool { step != .welcome && step != .done && !busy }
+    private var canGoBack: Bool { step != .welcome && step != .done && step != .waiting && !busy }
 
     private func back() {
         switch step {
         case .typed: step = .connect
+        case .join: step = model.joinWaiting ? .waiting : .welcome
+        case .joinTyped: step = .join
         default: if let previous = Step(rawValue: step.rawValue - 1) { step = previous }
         }
     }
@@ -271,7 +403,8 @@ struct OnboardingView: View {
     /// the person's name, then pairs.
     private func linkArrived() {
         guard let link = model.pendingLink, !busy else { return }
-        if step == .connect || step == .typed {
+        // Joining needs no name, so a join link is used wherever it arrives.
+        if step == .connect || step == .typed || (link.hasPrefix("sprite://join") && step != .done) {
             model.pendingLink = nil
             pair(link: link)
         }
@@ -281,6 +414,14 @@ struct OnboardingView: View {
         let link = link.trimmingCharacters(in: .whitespacesAndNewlines)
         guard link.hasPrefix("sprite://") else {
             problem = "That isn't a Sprite link. It should start with sprite://claim."
+            return
+        }
+        if link.hasPrefix("sprite://join") {
+            run(where: nil) { try await model.join(link: link) }
+            return
+        }
+        guard step == .connect || step == .typed else {
+            problem = "That is the code of a new box. Choose Back, then Get started, to set it up."
             return
         }
         let name = trimmedName
@@ -315,7 +456,7 @@ struct OnboardingView: View {
         Task {
             do {
                 try await work()
-                if model.justPaired { step = .done }
+                if model.justPaired { step = .done } else if model.joinWaiting { step = .waiting }
             } catch {
                 problem = explain(error, addr: addr)
             }

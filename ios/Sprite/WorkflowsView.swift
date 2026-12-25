@@ -139,7 +139,7 @@ struct AnswerButtons: View {
                     }
                 }
                 .buttonStyle(.bordered)
-                .tint(word == "no" ? .red : word == "yes" ? .green : .accentColor)
+                .tint(word == "no" || word == "refuse" ? .red : word == "yes" || word == "allow" ? .green : .accentColor)
             }
         }
     }

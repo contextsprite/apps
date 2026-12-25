@@ -53,7 +53,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
                 let content = UNMutableNotificationContent()
                 content.title = "Your answer did not get through"
                 content.body = "Open Sprite to answer again."
-                content.userInfo[NoticeDestination.key] = NoticeDestination.today.rawValue
+                content.userInfo[NoticeDestination.key] = (run.hasPrefix(NoticeDestination.deviceRun) ? NoticeDestination.devices : .today).rawValue
                 center.add(UNNotificationRequest(identifier: "sprite-answer-\(run)", content: content, trigger: nil))
             }
             // UIKit takes its snapshot of the app from this call, and stops

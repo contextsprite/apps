@@ -7,8 +7,14 @@ use std::io::{Read, Write};
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 
-use sprite_core::{LeaseOutcome, LockState, SecretStore, Sprite, SpriteError, answer_lease};
-use sprite_testkit::{free_addr, wait_until_up};
+use sprite_core::{LeaseOutcome, LockState, SecretStore, Sprite, SpriteError, answer_lease, answer_lease_unwoken};
+use sprite_testkit::wait_until_up;
+
+/// An address nothing listens on yet.
+fn free_addr() -> std::net::SocketAddr {
+    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    format!("127.0.0.1:{port}").parse().unwrap()
+}
 
 #[derive(Default)]
 struct MemorySecrets(Mutex<BTreeMap<String, Vec<u8>>>);
@@ -28,6 +34,11 @@ impl SecretStore for MemorySecrets {
 /// A stand-in push relay: whatever it is asked, it answers with the tag of
 /// the network it "sees" the box on.
 fn push_relay() -> String {
+    push_relay_saying(Arc::new(Mutex::new("net-home".to_string())))
+}
+
+/// The same, on a network that can change while the test runs.
+fn push_relay_saying(net: Arc<Mutex<String>>) -> String {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     std::thread::spawn(move || {
@@ -35,7 +46,7 @@ fn push_relay() -> String {
             let Ok(mut stream) = stream else { continue };
             let mut buf = [0u8; 4096];
             let _ = stream.read(&mut buf);
-            let body = r#"{"net":"net-home"}"#;
+            let body = format!(r#"{{"net":"{}"}}"#, net.lock().unwrap());
             let _ = write!(
                 stream,
                 "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
@@ -143,5 +154,96 @@ fn a_restarted_box_is_unlocked_by_the_phone_in_the_background() {
     let update = phone.update_state().unwrap();
     assert!(!update.can_update && update.available.is_none() && update.last_result.is_empty(), "{update:?}");
     assert!(matches!(phone.update_install(), Err(SpriteError::Refused { .. })));
+    sprite.stop();
+}
+
+/// What the desktop app does while it runs: look at the box now and then,
+/// until it is open or it is plain that it will not be.
+fn desktop_looks(secrets: &Arc<dyn SecretStore>, until: LeaseOutcome) -> LeaseOutcome {
+    let mut last = LeaseOutcome::Offline;
+    for _ in 0..50 {
+        last = answer_lease_unwoken(secrets.clone());
+        if last == until {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+    last
+}
+
+#[test]
+fn a_restarted_box_is_opened_by_a_desktop_that_holds_a_lease() {
+    let dir = tempfile::tempdir().unwrap();
+    let net = Arc::new(Mutex::new("net-home".to_string()));
+    let (data, addr, relay) = (dir.path().join("box"), free_addr(), push_relay_saying(net.clone()));
+    let sprite = TestBox::start(&data, addr, &relay);
+    let link = std::fs::read_to_string(data.join("claim.txt")).unwrap().lines().nth(1).unwrap().to_string();
+    let open = |name: &str, secrets: &Arc<dyn SecretStore>| Sprite::open(dir.path().join(name).to_str().unwrap().into(), secrets.clone()).unwrap();
+
+    let phone_secrets: Arc<dyn SecretStore> = Arc::new(MemorySecrets::default());
+    let phone = open("phone", &phone_secrets);
+    phone.claim_with_link(link, None, "Samira".into(), "Test phone".into()).unwrap();
+    let id = phone.create_note("Water the plants".into()).unwrap();
+    phone.sync().unwrap();
+
+    // ---- a desktop joins with a code and makes its lease at once ----
+    // It has no push token: nothing wakes it, it looks by itself.
+    let secrets: Arc<dyn SecretStore> = Arc::new(MemorySecrets::default());
+    let desktop = open("desktop", &secrets);
+    assert_eq!(answer_lease_unwoken(secrets.clone()), LeaseOutcome::NoLease);
+    desktop
+        .join_with_code(addr.to_string(), phone.add_device().unwrap().code, "Desk".into())
+        .unwrap();
+    assert_eq!(answer_lease_unwoken(secrets.clone()), LeaseOutcome::NoLease, "joined, but no lease yet");
+    desktop.lease_renew().unwrap();
+    assert_eq!(
+        desktop_looks(&secrets, LeaseOutcome::AlreadyOpen),
+        LeaseOutcome::AlreadyOpen,
+        "an open box only renews"
+    );
+    assert!(phone.devices().unwrap().iter().any(|d| d.name == "Desk" && d.leased));
+
+    // ---- the box restarts while the desktop app is open ----
+    sprite.stop();
+    assert_eq!(answer_lease_unwoken(secrets.clone()), LeaseOutcome::Offline, "the box is down");
+    let sprite = TestBox::start(&data, addr, &relay);
+    assert_eq!(desktop.status().unwrap().state, LockState::Locked);
+    assert_eq!(desktop_looks(&secrets, LeaseOutcome::Unlocked), LeaseOutcome::Unlocked);
+    assert_eq!(desktop.status().unwrap().state, LockState::Ready);
+    desktop.sync().unwrap();
+    assert!(desktop.notes().iter().any(|n| n.id == id));
+    // The phone, which was not asked, finds its box open.
+    assert_eq!(phone.status().unwrap().state, LockState::Ready);
+
+    // ---- the app was closed over the restart, and answers when it starts ----
+    sprite.stop();
+    drop(desktop);
+    let sprite = TestBox::start(&data, addr, &relay);
+    assert_eq!(desktop_looks(&secrets, LeaseOutcome::Unlocked), LeaseOutcome::Unlocked);
+    let desktop = open("desktop", &secrets);
+    assert_eq!(desktop.status().unwrap().state, LockState::Ready);
+
+    // ---- the box turns up on a network the lease does not know: it stays locked ----
+    sprite.stop();
+    *net.lock().unwrap() = "net-elsewhere".into();
+    let sprite = TestBox::start(&data, addr, &relay);
+    std::thread::sleep(std::time::Duration::from_secs(2));
+    assert_eq!(answer_lease_unwoken(secrets.clone()), LeaseOutcome::SomewhereNew);
+    assert_eq!(desktop.status().unwrap().state, LockState::Locked);
+    // The person opens it there, and from then on that place counts as home.
+    desktop.unlock().unwrap();
+    desktop.lease_renew().unwrap();
+    sprite.stop();
+    let sprite = TestBox::start(&data, addr, &relay);
+    assert_eq!(desktop_looks(&secrets, LeaseOutcome::Unlocked), LeaseOutcome::Unlocked);
+
+    // ---- switched off on the desktop: the lease is gone from both sides ----
+    desktop.lease_drop().unwrap();
+    assert!(secrets.get("lease".into()).is_none());
+    assert!(!phone.devices().unwrap().iter().any(|d| d.name == "Desk" && d.leased));
+    sprite.stop();
+    let sprite = TestBox::start(&data, addr, &relay);
+    assert_eq!(answer_lease_unwoken(secrets.clone()), LeaseOutcome::NoLease);
+    assert_eq!(desktop.status().unwrap().state, LockState::Locked);
     sprite.stop();
 }

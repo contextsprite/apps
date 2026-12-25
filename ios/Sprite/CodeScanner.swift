@@ -90,7 +90,7 @@ struct ScanSheet: View {
                 }
                 Spacer()
                 if allowed == true {
-                    Text("Point the camera at the QR code in your box's log")
+                    Text("Point the camera at the QR code")
                         .font(.callout.weight(.medium))
                         .foregroundStyle(Color.spriteCream)
                         .padding(.horizontal, 16).padding(.vertical, 10)

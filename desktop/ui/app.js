@@ -13,17 +13,28 @@ let thread = '';        // '' is the main conversation
 let seq = 0;            // where to wait from
 let round = 0;          // which load is the latest, so an older answer is dropped
 let waiting = false;
+let again = 0;          // the timer that looks at a locked or unreachable box again
 
 async function begin() {
   let state;
+  clearTimeout(again);
   try { state = await call('start'); } catch (e) { state = { paired: true, error: String(e) }; }
   $('claim').hidden = state.paired;
   $('app').hidden = !state.paired;
   $('unkept').hidden = state.kept !== false;
-  if (!state.paired) return $('person').focus();
+  if (!state.paired) return $('join-addr').focus();
   $('who').textContent = state.person || '';
+  $('unlock-alone').checked = state.unlocks !== false;
+  if (state.needs_keys && !state.error) {
+    // Joined while the box was locked: the keys come once another device opens it.
+    banner('Waiting for one of your other devices to open Sprite.');
+    return setTimeout(begin, 4000);
+  }
   banner(state.error ? state.error : state.locked ? 'The box is locked.' : '', state.locked && !state.error ? ['Unlock', unlockBox] : null);
-  if (state.locked || state.error) return;
+  // Out of reach, or locked where this desktop may not open it by itself
+  // (or was told not to): look again, in case the box comes back or another
+  // device opens it.
+  if (state.locked || state.error) { again = setTimeout(begin, 10000); return; }
   await Promise.all([loadThreads(), loadChat()]);
   $('text').focus();
   watch();
@@ -41,9 +52,127 @@ function banner(text, action) {
 }
 
 async function unlockBox() {
-  try { await call('unlock'); } catch (e) { return banner(String(e), ['Try again', unlockBox]); }
+  clearTimeout(again);
+  try { await call('unlock'); } catch (e) {
+    // Keep looking: the box may come back, and then this desktop opens it by itself.
+    banner(String(e), ['Try again', unlockBox]);
+    again = setTimeout(begin, 10000);
+    return;
+  }
   begin();
 }
+
+// ---- joining a Sprite the person already has ----
+
+const swap = claim => { $('join-form').hidden = claim; $('claim-form').hidden = !claim; $(claim ? 'person' : 'join-addr').focus(); };
+$('to-claim').onclick = () => swap(true);
+$('to-join').onclick = () => swap(false);
+
+$('join-form').onsubmit = async event => {
+  event.preventDefault();
+  $('join-error').hidden = true;
+  $('do-join').disabled = true;
+  try { await call('join', { addr: $('join-addr').value, code: $('join-code').value }); }
+  catch (e) { $('join-error').hidden = false; $('join-error').textContent = String(e); $('do-join').disabled = false; return; }
+  $('do-join').disabled = false;
+  begin();
+};
+
+// ---- this person's devices ----
+
+const how = { claim: 'set the box up', code: 'joined with a code', icloud: 'joined through iCloud' };
+
+// The device whose "Remove" was pressed once. It lets go by itself after a
+// few seconds, as "Unpair this desktop" does.
+let armed = '';
+let disarm = 0;
+function arm(id) {
+  clearTimeout(disarm);
+  armed = id;
+  if (id) disarm = setTimeout(() => arm(''), 4000);
+  loadDevices();
+}
+
+async function loadDevices() {
+  let all;
+  try { all = await call('devices'); } catch (e) { return devicesError(e); }
+  $('device-list').replaceChildren(...all.map(d => {
+    const item = document.createElement('li');
+    const text = document.createElement('div');
+    text.textContent = d.name || 'A device';
+    const small = document.createElement('small');
+    small.textContent = d.waiting
+      ? 'Asks to join through iCloud. Allow it only if it is yours.'
+      : (d.this ? 'This desktop · ' : '') + (how[d.how] || '');
+    text.append(small);
+    item.append(text);
+    if (d.waiting) {
+      const answers = document.createElement('span');
+      answers.className = 'answers';
+      for (const [word, allow] of [['Allow', true], ['Refuse', false]]) {
+        const button = document.createElement('button');
+        if (!allow) button.className = 'quiet';
+        button.textContent = word;
+        button.onclick = async () => {
+          for (const b of answers.children) b.disabled = true;
+          devicesError('');
+          try { await call('answer_device', { id: d.id, allow }); } catch (e) { devicesError(e); }
+          loadDevices();
+        };
+        answers.append(button);
+      }
+      item.append(answers);
+    } else if (!d.this) {
+      const off = document.createElement('button');
+      off.className = 'quiet';
+      // The first press arms it. The list is drawn again every few seconds,
+      // so which one is armed is kept outside it.
+      off.textContent = armed === d.id ? 'Remove it?' : 'Remove';
+      off.onclick = async () => {
+        if (armed !== d.id) return arm(d.id);
+        arm('');
+        try { await call('remove_device', { id: d.id }); } catch (e) { devicesError(e); }
+        loadDevices();
+      };
+      item.append(off);
+    }
+    return item;
+  }));
+}
+
+// A device that asks to join shows up while the dialog is open.
+setInterval(() => { if ($('devices').open) loadDevices(); }, 5000);
+
+function devicesError(e) {
+  $('devices-error').hidden = !e;
+  $('devices-error').textContent = e ? String(e) : '';
+}
+
+$('unlock-alone').onchange = async () => {
+  const box = $('unlock-alone');
+  const on = box.checked;
+  box.disabled = true;
+  devicesError('');
+  // The switch shows what was kept. A lease that could not be made or
+  // dropped just now is said, and does not move the switch back.
+  try {
+    const now = await call('set_unlock_alone', { on });
+    box.checked = now.on;
+    if (now.error) devicesError((now.on ? 'It is on, but this desktop has no lease yet: ' : 'It is off, but the box was not told: ') + now.error);
+  } catch (e) { box.checked = !on; devicesError(e); }
+  box.disabled = false;
+};
+
+$('show-devices').onclick = () => { armed = ''; devicesError(''); $('join-code-shown').hidden = true; $('devices').showModal(); loadDevices(); };
+$('close-devices').onclick = () => $('devices').close();
+$('add-device').onclick = async () => {
+  devicesError('');
+  try {
+    const made = await call('add_device');
+    $('join-code-shown').hidden = false;
+    $('join-code-shown').textContent = made.code + ' — type it on the new device within ten minutes.';
+  } catch (e) { devicesError(e); }
+};
 
 // ---- claiming ----
 
@@ -80,11 +209,12 @@ $('claim-form').onsubmit = async event => {
 $('forget').onclick = async () => {
   if ($('forget').dataset.sure !== '1') {
     $('forget').dataset.sure = '1';
-    $('forget').textContent = 'Unpair this desktop?';
-    setTimeout(() => { $('forget').dataset.sure = ''; $('forget').textContent = 'Unpair'; }, 4000);
+    $('forget').textContent = 'Unpair it?';
+    setTimeout(() => { $('forget').dataset.sure = ''; $('forget').textContent = 'Unpair this desktop'; }, 4000);
     return;
   }
-  try { await call('forget'); } catch (e) { return banner(String(e)); }
+  try { await call('forget'); } catch (e) { return devicesError(e); }
+  $('devices').close();
   location.reload();
 };
 

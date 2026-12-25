@@ -124,6 +124,20 @@ pub fn renew(secrets: &Arc<dyn SecretStore>, paired: &Paired, client: &Client) -
 /// lease if the box is where it was; never ask the person anything.
 #[uniffi::export]
 pub fn answer_lease(secrets: Arc<dyn SecretStore>, net: String) -> LeaseOutcome {
+    answer(secrets, Some(&net))
+}
+
+/// A device nothing wakes, such as a desktop app that is running or has
+/// just started, looks at its box by itself and answers its lease. No push
+/// brought a network tag, so the home check rests on what the box reports:
+/// the router it had when the lease was made, and, when the lease knows
+/// networks the relay saw the box on, one of those.
+#[uniffi::export]
+pub fn answer_lease_unwoken(secrets: Arc<dyn SecretStore>) -> LeaseOutcome {
+    answer(secrets, None)
+}
+
+fn answer(secrets: Arc<dyn SecretStore>, net: Option<&str>) -> LeaseOutcome {
     let Some(mut lease) = load(&secrets) else {
         return LeaseOutcome::NoLease;
     };
@@ -161,7 +175,11 @@ pub fn answer_lease(secrets: Arc<dyn SecretStore>, net: String) -> LeaseOutcome 
         // network this phone knows as home, and the box reports the router
         // it had then. A lease made before the relay had seen the box has
         // no home yet, and waits for the person to open the app once.
-        let at_home = !net.is_empty() && lease.nets.contains(&net) && state.home.gateway == lease.gateway;
+        let known = match net {
+            Some(net) => !net.is_empty() && lease.nets.iter().any(|n| n == net),
+            None => lease.nets.is_empty() || lease.nets.contains(&state.home.net),
+        };
+        let at_home = known && state.home.gateway == lease.gateway;
         if !at_home {
             // The key just proposed was never sent: drop it again.
             lease.keys.remove(0);
@@ -248,9 +266,22 @@ pub fn answer_run(secrets: Arc<dyn SecretStore>, run: String, word: String) -> b
         let paired: Paired = serde_json::from_slice(&secrets.get(crate::SECRET_BOX.into())?).ok()?;
         let key = secrets.get(SECRET_DEVICE.into()).and_then(|s| DeviceKey::from_secret(&s).ok())?;
         let client = Client::pinned(&paired.addr, &paired.cert_pem, paired.device_id.clone(), key).ok()?;
+        // "Allow a new device?" is answered to the device, not to a run.
+        if let Some(device) = run.strip_prefix(sprite_proto::DEVICE_ASK_RUN) {
+            let verb = match word.as_str() {
+                "allow" => "allow",
+                "refuse" => "refuse",
+                _ => return None,
+            };
+            return client
+                .post::<serde_json::Value>(&format!("/v1/devices/{device}/{verb}"), &serde_json::json!({}))
+                .ok()
+                .map(|_| ());
+        }
         client
             .post::<sprite_proto::WfRun>(&format!("/v1/runs/{run}/reply"), &sprite_proto::RunReply { word: word.clone() })
             .ok()
+            .map(|_| ())
     };
     answer().is_some()
 }
@@ -295,7 +326,13 @@ pub fn fill_ask(secrets: Arc<dyn SecretStore>, said: Vec<FillTurn>) -> FillReply
             .ok_or(SpriteError::NotPaired)?;
         let client = Client::pinned(&paired.addr, &paired.cert_pem, paired.device_id.clone(), key)?;
         let fill = sprite_proto::Fill {
-            said: said.iter().map(|s| sprite_proto::FillSaid { mine: s.mine, text: s.text.clone() }).collect(),
+            said: said
+                .iter()
+                .map(|s| sprite_proto::FillSaid {
+                    mine: s.mine,
+                    text: s.text.clone(),
+                })
+                .collect(),
         };
         client.post_slow("/v1/fill", &fill, 120)
     };
@@ -309,7 +346,14 @@ pub fn fill_ask(secrets: Arc<dyn SecretStore>, said: Vec<FillTurn>) -> FillReply
     FillReply {
         problem,
         say: answer.say,
-        values: answer.values.into_iter().map(|v| FillRow { label: v.label, value: v.value }).collect(),
+        values: answer
+            .values
+            .into_iter()
+            .map(|v| FillRow {
+                label: v.label,
+                value: v.value,
+            })
+            .collect(),
     }
 }
 

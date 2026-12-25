@@ -7,6 +7,9 @@ import UserNotifications
 @MainActor
 final class AppModel: ObservableObject {
     @Published var paired = false
+    /// This device asked to join through iCloud and waits for one of the
+    /// person's other devices to allow it.
+    @Published var joinWaiting = false
     /// True from a successful claim until setup's last screen is dismissed.
     @Published var justPaired = false
     @Published var notes: [NoteRow] = []
@@ -67,10 +70,26 @@ final class AppModel: ObservableObject {
     var waitingApprovals: Int { approvals.filter { $0.state == "waiting" }.count }
     /// Workflows an assistant wrote that wait for the person's yes.
     var waitingWorkflows: Int { workflows.filter(\.waiting).count }
-    /// The person chose to let this phone unlock the box after a restart.
-    @Published var backgroundUnlock = UserDefaults.standard.bool(forKey: "backgroundUnlock") {
+    /// This device unlocks the box by itself after a restart. On unless the
+    /// person switched it off: a device that never chose has nothing stored
+    /// and gets on, and an explicit off stays off.
+    @Published var backgroundUnlock = AppModel.unlocksUnlessOff {
         didSet { UserDefaults.standard.set(backgroundUnlock, forKey: "backgroundUnlock") }
     }
+    private nonisolated static var unlocksUnlessOff: Bool {
+        #if targetEnvironment(macCatalyst)
+        // The Mac build has no switch for it and is not woken yet.
+        return false
+        #else
+        return UserDefaults.standard.object(forKey: "backgroundUnlock") as? Bool ?? true
+        #endif
+    }
+    /// The person switched "Carry my Sprite in iCloud" off, or it was
+    /// switched off for a lost device: do not switch it back on unasked.
+    @Published var carryOff = UserDefaults.standard.bool(forKey: "carryOff") {
+        didSet { UserDefaults.standard.set(carryOff, forKey: "carryOff") }
+    }
+    private var carryChecked = false
     /// They chose that, but notifications for Sprite are switched off.
     @Published var notificationsDenied = false
     private var leaseRenewed: Date?
@@ -88,6 +107,7 @@ final class AppModel: ObservableObject {
         browser = BrowserController(sprite: Core.shared)
         location = LocationFeeder(sprite: sprite)
         paired = sprite.isPaired()
+        joinWaiting = sprite.joinWaiting()
         notes = sprite.notes()
         if paired { startWatching() }
         NotificationCenter.default.addObserver(forName: .spritePushToken, object: nil, queue: .main) { [weak self] note in
@@ -95,7 +115,10 @@ final class AppModel: ObservableObject {
             Task { @MainActor in await self?.gotPushToken(token) }
         }
         // The token can change between launches; ask for it each time.
-        if paired && (backgroundUnlock || takesNotices) { Task { await registerForPushes(asking: false) } }
+        // A phone that had the app before unlocking by itself was the rule
+        // is asked for notifications here, once: iOS asks only while the
+        // person has not answered.
+        if paired && (backgroundUnlock || takesNotices) { Task { await registerForPushes(asking: backgroundUnlock) } }
     }
 
     // MARK: Unlocking by itself after a restart
@@ -117,7 +140,13 @@ final class AppModel: ObservableObject {
 
     func disableBackgroundUnlock() async {
         backgroundUnlock = false
+        await dropLease()
+    }
+
+    /// Give the lease up, here and on the box. The person's choice stays as it is.
+    private func dropLease() async {
         notificationsDenied = false
+        leaseRenewed = nil
         do {
             try await core { try $0.leaseDrop() }
             // Workflows may still have things to tell this phone.
@@ -166,10 +195,12 @@ final class AppModel: ObservableObject {
     }
 
     func forgetBox() async {
-        if backgroundUnlock { await disableBackgroundUnlock() }
+        // Unpairing is not switching it off: the next box gets a lease again.
+        if backgroundUnlock { await dropLease() }
         location.stop()
         do { try await core { try $0.forget() } } catch { show(error) }
         paired = false
+        joinWaiting = false
         justPaired = false
         locked = false
         offline = false
@@ -206,11 +237,72 @@ final class AppModel: ObservableObject {
         await didPair()
     }
 
+    /// Join a Sprite this person already has, with the code or QR code a
+    /// device that is in shows under Devices.
+    func join(link: String) async throws {
+        let device = UIDevice.current.name
+        try await core { try $0.joinWithLink(link: link, addr: nil, deviceName: device) }
+        await didPair()
+    }
+
+    func join(addr: String, code: String) async throws {
+        let device = UIDevice.current.name
+        try await core { try $0.joinWithCode(addr: addr, code: code, deviceName: device) }
+        await didPair()
+    }
+
+    /// Join the Sprite that iCloud Keychain carries.
+    func joinCarried() async throws {
+        let device = UIDevice.current.name
+        try await core { try $0.joinCarried(deviceName: device) }
+        // "Ask me on another device first" is on: not in yet.
+        if sprite.joinWaiting() {
+            joinWaiting = true
+            return
+        }
+        await didPair()
+    }
+
+    /// Ask the box where this device stands while it waits to be allowed.
+    /// Allowed, it is paired from here on; turned away, it has forgotten the box.
+    func joinWait() async throws -> JoinWait {
+        let state = try await core { try $0.joinWait() }
+        switch state {
+        case .joined, .locked: await didPair()
+        case .turnedAway: joinWaiting = false
+        case .waiting: break
+        }
+        return state
+    }
+
+    /// The person gave up waiting to be allowed.
+    func stopWaiting() async {
+        _ = try? await core { try $0.forget() }
+        joinWaiting = false
+    }
+
     private func didPair() async {
+        joinWaiting = false
         justPaired = true
         paired = true
+        // The lease is made here, with no extra tap: the box is open.
+        leaseRenewed = nil
         await refresh()
         startWatching()
+        // Notifications are what wake this device. Asked once, over the
+        // last screen of setup, which says what they are for.
+        if backgroundUnlock { Task { await registerForPushes(asking: true) } }
+    }
+
+    /// Once per launch: take the keys a device that joined a locked box
+    /// still waits for, and put the person key in iCloud Keychain unless
+    /// that was switched off.
+    private func settleDevice() async {
+        if sprite.needsKeys() { _ = try? await core { try $0.status() } }
+        guard !carryChecked, !carryOff, !sprite.needsKeys() else { return }
+        // Once per launch, whatever the answer: an older box has no such thing.
+        carryChecked = true
+        _ = try? await core { try $0.carry(on: true) }
     }
 
     func newNote(_ text: String) async -> String? {
@@ -226,6 +318,7 @@ final class AppModel: ObservableObject {
     /// stay usable and sync later.
     func refresh() async {
         do {
+            await settleDevice()
             _ = try await core { try $0.sync() }
             offline = false
             locked = false
@@ -298,7 +391,21 @@ final class AppModel: ObservableObject {
 
     /// Answer a run: yes or no to its question, or a word its message offered.
     func reply(run: String, word: String) async {
-        do { _ = try await core { try $0.replyRun(run: run, word: word) } } catch { show(error) }
+        do {
+            if run.hasPrefix(NoticeDestination.deviceRun) {
+                // "Allow a new device?" is answered to the device, not to a run.
+                let id = String(run.dropFirst(NoticeDestination.deviceRun.count))
+                // Only these two words answer it; any other is ignored, as
+                // the notification's buttons are in the core.
+                switch word {
+                case "allow": try await core { try $0.allowDevice(id: id) }
+                case "refuse": try await core { try $0.refuseDevice(id: id) }
+                default: return
+                }
+            } else {
+                _ = try await core { try $0.replyRun(run: run, word: word) }
+            }
+        } catch { show(error) }
         await loadOverview()
     }
 
@@ -436,6 +543,8 @@ final class AppModel: ObservableObject {
         case .today:
             dashboardID = UUID()
             tab = 0
+        case .devices:
+            openSettings(.devices)
         }
     }
 

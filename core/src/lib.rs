@@ -11,13 +11,15 @@
 
 mod browser;
 mod client;
+mod devices;
 pub use browser::{BrowserHistoryRow, BrowserStepRow};
+pub use devices::{CarriedSprite, DeviceRow, JoinCodeRow, JoinWait, SECRET_PERSON};
 mod lease;
 mod lines;
 mod local;
 mod workflows;
 
-pub use lease::{LeaseOutcome, answer_lease};
+pub use lease::{LeaseOutcome, answer_lease, answer_lease_unwoken, answer_run};
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -109,6 +111,9 @@ pub struct BoxStatus {
     /// Empty while locked.
     pub person_name: String,
     pub role: String,
+    /// This device is in but has not been given the keys yet: it joined
+    /// while the box was locked, and waits for another device to open it.
+    pub needs_keys: bool,
 }
 
 /// Something that waits for the person's yes because of an answer.
@@ -1120,8 +1125,10 @@ impl Sprite {
         }))
     }
 
+    /// Whether this device is in. One that still waits for another device
+    /// to allow it is not: see `join_wait`.
     pub fn is_paired(&self) -> bool {
-        self.lock().paired.is_some()
+        self.lock().paired.as_ref().is_some_and(|p| !p.waiting)
     }
 
     /// Read a claim link or scanned QR code without contacting anything.
@@ -1162,8 +1169,16 @@ impl Sprite {
 
     pub fn status(&self) -> Result<BoxStatus> {
         let inner = self.lock();
-        let status: Status = client_of(&inner)?.get("/v1/status")?;
+        let client = client_of(&inner)?;
+        let status: Status = client.get("/v1/status")?;
+        // A device that joined a locked box takes its keys as soon as
+        // another device has opened it.
+        let mut needs_keys = self.secrets.get(SECRET_DATA.into()).is_none();
+        if needs_keys && status.state == BoxState::Ready {
+            needs_keys = self.fetch_keys(client).is_err();
+        }
         Ok(BoxStatus {
+            needs_keys,
             state: if status.state == BoxState::Ready {
                 LockState::Ready
             } else {
@@ -1179,6 +1194,11 @@ impl Sprite {
     /// Send this person's key back to a box that restarted.
     pub fn unlock(&self) -> Result<()> {
         let inner = self.lock();
+        if inner.paired.is_some() && self.secrets.get(SECRET_DATA.into()).is_none() {
+            return Err(SpriteError::Refused {
+                reason: "Waiting for one of your other devices to open Sprite".into(),
+            });
+        }
         let data_key = self.secrets.get(SECRET_DATA.into()).ok_or(SpriteError::NotPaired)?;
         let household_key = self.secrets.get(SECRET_HOUSEHOLD.into());
         let req = UnlockRequest {
@@ -2153,6 +2173,8 @@ impl Sprite {
     /// Forget the box on this device: pairing, keys and local copies.
     pub fn forget(&self) -> Result<()> {
         let mut inner = self.lock();
+        // The person key in the synced keychain stays: it belongs to the
+        // person's other devices too.
         for name in [SECRET_DEVICE, SECRET_DATA, SECRET_HOUSEHOLD, SECRET_BOX, lease::SECRET_LEASE] {
             self.secrets.remove(name.into());
         }
@@ -2174,7 +2196,7 @@ impl Sprite {
 
     fn claim(&self, addr: &str, fingerprint: Option<&str>, code: &str, person_name: &str, device_name: &str) -> Result<()> {
         let mut inner = self.lock();
-        if inner.paired.is_some() {
+        if inner.paired.as_ref().is_some_and(|p| !p.waiting) {
             return Err(SpriteError::invalid("This phone is already paired with a Sprite"));
         }
         let (info, seen): (Info, String) = client::fetch_info(addr)?;
@@ -2197,6 +2219,7 @@ impl Sprite {
             person_name: person_name.trim().to_string(),
             device_name: device_name.trim().to_string(),
             device_key: key.public_b64(),
+            person_key: String::new(),
         };
         let done: ClaimResponse = pinned.post_unsigned("/v1/claim", &req)?;
 
@@ -2215,6 +2238,7 @@ impl Sprite {
             box_id: done.box_id,
             device_id: done.device_id,
             person_id: done.person_id,
+            waiting: false,
         };
         local::save_paired(&self.dir, &paired)?;
         self.secrets.set(SECRET_BOX.into(), serde_json::to_vec(&paired).unwrap_or_default());

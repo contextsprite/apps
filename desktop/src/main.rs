@@ -9,12 +9,21 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
-use sprite_core::{ChatRow, LockState, SecretStore, Sprite, SpriteError, ThreadRow};
+use sprite_core::{ChatRow, LeaseOutcome, LockState, SecretStore, Sprite, SpriteError, ThreadRow, answer_lease_unwoken};
 
 const SERVICE: &str = "sprite-desktop";
-const DEVICE: &str = "Sprite desktop";
+
+/// What this device is called on the box: the machine's name when it has one.
+fn device_name() -> String {
+    let host = std::fs::read_to_string("/etc/hostname").unwrap_or_default();
+    match host.trim() {
+        "" => "Desktop".into(),
+        host => format!("Desktop ({host})"),
+    }
+}
 
 /// Secrets in the desktop's keyring (the Secret Service: GNOME Keyring,
 /// KWallet, KeePassXC), one entry each.
@@ -67,6 +76,84 @@ struct App {
     sprite: Arc<Sprite>,
     /// The keys are in the keyring and outlive the app.
     kept: bool,
+    alone: Arc<Alone>,
+}
+
+/// Opening the box after a restart without being asked. This desktop holds
+/// a lease for that, kept by the core with the other secrets and never in
+/// a file. Nothing wakes a desktop: it answers while the window is open and
+/// when the app starts.
+struct Alone {
+    secrets: Arc<dyn SecretStore>,
+    /// The app's folder. An empty file `unlock-off` there says the person
+    /// switched this off; it is on without one.
+    dir: PathBuf,
+    /// When the lease was last renewed. Its lock is also held over every
+    /// use of the lease and every change of the switch, so that a renewal
+    /// that started before the switch went off cannot finish after it.
+    renewed: Mutex<Option<Instant>>,
+}
+
+impl Alone {
+    fn off_mark(&self) -> PathBuf {
+        self.dir.join("unlock-off")
+    }
+
+    fn on(&self) -> bool {
+        !self.off_mark().exists()
+    }
+
+    /// Make the lease, or renew it with a new key: at most once an hour
+    /// unless `now`. The box must be open. Does nothing when switched off.
+    fn keep(&self, sprite: &Sprite, now: bool) -> Result<(), SpriteError> {
+        let mut renewed = self.renewed.lock().unwrap();
+        // Read under the lock: the switch may have gone off while this waited.
+        if !self.on() || (!now && renewed.is_some_and(|at| at.elapsed() < Duration::from_secs(3600))) {
+            return Ok(());
+        }
+        sprite.lease_renew()?;
+        *renewed = Some(Instant::now());
+        Ok(())
+    }
+
+    /// This desktop has just claimed or joined a box: it gets its lease
+    /// at once. A box that was locked when it joined gives the lease when
+    /// the app next finds it open.
+    fn paired(&self, sprite: &Sprite) {
+        let _ = self.keep(sprite, true);
+    }
+
+    /// The box is locked: open it with the lease if it is where it was.
+    fn answer(&self) -> bool {
+        let _held = self.renewed.lock().unwrap();
+        self.on() && matches!(answer_lease_unwoken(self.secrets.clone()), LeaseOutcome::Unlocked | LeaseOutcome::AlreadyOpen)
+    }
+
+    /// The switch. `Err` is a switch that did not move. `Ok` is one that
+    /// did, with what went wrong with the lease after that, if anything:
+    /// the choice is kept either way and the lease is tried again later.
+    fn switch(&self, sprite: &Sprite, on: bool) -> Result<Option<SpriteError>, SpriteError> {
+        let kept = |e: std::io::Error| SpriteError::Storage { reason: e.to_string() };
+        let mut renewed = self.renewed.lock().unwrap();
+        let done = if on {
+            match std::fs::remove_file(self.off_mark()) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(kept(e)),
+                _ => {}
+            }
+            sprite.lease_renew().map(|_| *renewed = Some(Instant::now()))
+        } else {
+            std::fs::write(self.off_mark(), b"").map_err(kept)?;
+            *renewed = None;
+            // The lease is gone from this desktop either way, which is what counts.
+            sprite.lease_drop()
+        };
+        // Out of reach or locked is no fault: the lease is made when the box
+        // is next found open, and a dropped one runs out on the box.
+        Ok(match done {
+            Ok(()) | Err(SpriteError::Offline { .. } | SpriteError::Locked) => None,
+            Err(e) => Some(e),
+        })
+    }
 }
 
 /// Where the app's own state is: `$SPRITE_DESKTOP_DIR`, else the usual
@@ -124,17 +211,29 @@ fn thread_row(t: ThreadRow) -> Value {
 /// Where the app stands: paired or not, and when paired what the box says.
 #[tauri::command]
 async fn start(app: tauri::State<'_, App>) -> Result<Value, String> {
-    let kept = app.kept;
+    let (kept, alone) = (app.kept, app.alone.clone());
     off(&app, move |sprite| {
         if !sprite.is_paired() {
             return Ok(json!({ "paired": false, "kept": kept }));
         }
-        Ok(match sprite.status() {
+        let unlocks = alone.on();
+        let mut status = sprite.status();
+        if unlocks {
+            // A box that restarted is opened here, without a question.
+            if matches!(&status, Ok(s) if s.state == LockState::Locked && !s.needs_keys) && alone.answer() {
+                status = sprite.status();
+            }
+            // Found open: the lease is made, or renewed with a new key.
+            if matches!(&status, Ok(s) if s.state == LockState::Ready && !s.needs_keys) {
+                let _ = alone.keep(&sprite, false);
+            }
+        }
+        Ok(match status {
             Ok(s) => json!({
-                "paired": true, "kept": kept, "locked": s.state == LockState::Locked,
+                "paired": true, "kept": kept, "unlocks": unlocks, "locked": s.state == LockState::Locked, "needs_keys": s.needs_keys,
                 "person": s.person_name, "role": s.role, "version": s.version,
             }),
-            Err(e) => json!({ "paired": true, "kept": kept, "error": e.to_string() }),
+            Err(e) => json!({ "paired": true, "kept": kept, "unlocks": unlocks, "error": e.to_string() }),
         })
     })
     .await
@@ -156,25 +255,93 @@ async fn look(app: tauri::State<'_, App>, addr: String, link: String) -> Result<
 
 #[tauri::command]
 async fn claim(app: tauri::State<'_, App>, addr: String, code: String, link: String, person: String) -> Result<(), String> {
+    let alone = app.alone.clone();
     off(&app, move |sprite| {
         let addr = addr.trim().to_string();
         if link.trim().is_empty() {
-            sprite.claim_with_code(addr, code.trim().to_string(), person.trim().to_string(), DEVICE.into())
+            sprite.claim_with_code(addr, code.trim().to_string(), person.trim().to_string(), device_name())?;
         } else {
             sprite.claim_with_link(
                 link.trim().to_string(),
                 (!addr.is_empty()).then_some(addr),
                 person.trim().to_string(),
-                DEVICE.into(),
-            )
+                device_name(),
+            )?;
         }
+        alone.paired(&sprite);
+        Ok(())
+    })
+    .await
+}
+
+/// Join a box that is already claimed, with the code another device shows
+/// under Devices, "Add a device": typed with the address, or as its link.
+#[tauri::command]
+async fn join(app: tauri::State<'_, App>, addr: String, code: String) -> Result<(), String> {
+    let alone = app.alone.clone();
+    off(&app, move |sprite| {
+        let (addr, code) = (addr.trim().to_string(), code.trim().to_string());
+        if code.starts_with("sprite://") {
+            sprite.join_with_link(code, (!addr.is_empty()).then_some(addr), device_name())?;
+        } else {
+            sprite.join_with_code(addr, code, device_name())?;
+        }
+        alone.paired(&sprite);
+        Ok(())
+    })
+    .await
+}
+
+/// This person's devices, the one in hand first.
+#[tauri::command]
+async fn devices(app: tauri::State<'_, App>) -> Result<Vec<Value>, String> {
+    off(&app, |sprite| {
+        Ok(sprite
+            .devices()?
+            .into_iter()
+            .map(|d| json!({ "id": d.id, "name": d.name, "this": d.this, "how": d.how, "last_used": d.last_used, "in_use": d.in_use, "waiting": d.waiting }))
+            .collect())
+    })
+    .await
+}
+
+/// A code for one more device.
+#[tauri::command]
+async fn add_device(app: tauri::State<'_, App>) -> Result<Value, String> {
+    off(&app, |sprite| {
+        let made = sprite.add_device()?;
+        Ok(json!({ "code": made.code, "expires_at": made.expires_at }))
     })
     .await
 }
 
 #[tauri::command]
+async fn remove_device(app: tauri::State<'_, App>, id: String) -> Result<(), String> {
+    off(&app, move |sprite| sprite.remove_device(id, false)).await
+}
+
+/// Let in a device that asked to join through iCloud and waits, or turn it away.
+#[tauri::command]
+async fn answer_device(app: tauri::State<'_, App>, id: String, allow: bool) -> Result<(), String> {
+    off(&app, move |sprite| if allow { sprite.allow_device(id) } else { sprite.refuse_device(id) }).await
+}
+
+#[tauri::command]
 async fn unlock(app: tauri::State<'_, App>) -> Result<(), String> {
     off(&app, |sprite| sprite.unlock()).await
+}
+
+/// The switch under Devices: whether this desktop opens the box by itself
+/// after a restart. Off drops the lease here and on the box. Answers where
+/// the switch now stands, and separately what went wrong with the lease.
+#[tauri::command]
+async fn set_unlock_alone(app: tauri::State<'_, App>, on: bool) -> Result<Value, String> {
+    let alone = app.alone.clone();
+    off(&app, move |sprite| {
+        let fault = alone.switch(&sprite, on)?;
+        Ok(json!({ "on": on, "error": fault.map(|e| e.to_string()) }))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -214,8 +381,11 @@ async fn stop(app: tauri::State<'_, App>, thread: String) -> Result<(), String> 
 /// Wait for something to change in the conversations; the window asks again each time.
 #[tauri::command]
 async fn wait(app: tauri::State<'_, App>, since: u64) -> Result<Value, String> {
+    let alone = app.alone.clone();
     off(&app, move |sprite| {
         let news = sprite.chat_wait(since, 50)?;
+        // A window left open for weeks keeps its lease from running out.
+        let _ = alone.keep(&sprite, false);
         Ok(json!({ "seq": news.seq, "changed": news.changed }))
     })
     .await
@@ -229,7 +399,7 @@ fn main() {
     let secrets: Arc<dyn SecretStore> = if kept { Arc::new(Keyring) } else { Arc::new(Forgetful::default()) };
     let sprite = make_private(&dir)
         .map_err(|e| e.to_string())
-        .and_then(|()| Sprite::open(dir.to_string_lossy().into_owned(), secrets).map_err(said));
+        .and_then(|()| Sprite::open(dir.to_string_lossy().into_owned(), secrets.clone()).map_err(said));
     let sprite = match sprite {
         Ok(sprite) => sprite,
         Err(e) => {
@@ -240,9 +410,33 @@ fn main() {
     let leftover = (!kept).then(|| dir.clone());
 
     tauri::Builder::default()
-        .manage(App { sprite, kept })
+        .manage(App {
+            sprite,
+            kept,
+            alone: Arc::new(Alone {
+                secrets,
+                dir: dir.clone(),
+                renewed: Mutex::new(None),
+            }),
+        })
         .invoke_handler(tauri::generate_handler![
-            start, look, claim, unlock, forget, threads, new_thread, chat, say, stop, wait
+            start,
+            look,
+            claim,
+            join,
+            devices,
+            add_device,
+            remove_device,
+            answer_device,
+            unlock,
+            set_unlock_alone,
+            forget,
+            threads,
+            new_thread,
+            chat,
+            say,
+            stop,
+            wait
         ])
         .build(tauri::generate_context!())
         .expect("the window could not be opened")
