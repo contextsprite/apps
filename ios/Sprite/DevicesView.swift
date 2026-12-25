@@ -58,7 +58,7 @@ struct DevicesView: View {
             }
             if carried {
                 Section {
-                    Toggle("Ask me on another device first", isOn: Binding(get: { askFirst ?? false }, set: { ask($0) }))
+                    Toggle("Ask me on another device first", isOn: Binding(get: { askFirst ?? true }, set: { ask($0) }))
                         .disabled(askFirst == nil)
                 } footer: {
                     Text(askFirst == nil ? "Your Sprite has not said yet whether this is on. It is read again in a moment." : "A device that joins through iCloud waits until you allow it here or on another device you already use. If nobody answers within ten minutes it is turned away. A device you add with a code never waits.")
@@ -227,8 +227,8 @@ struct DevicesView: View {
             // On was asked for and the box keeps another device's key
             // that has not reached this one.
             if on && !now { throw NotCarried() }
-            // Switching it on switches asking first on with it: the screen
-            // is read again once this is done.
+            // Asking first is on unless it was switched off here before,
+            // and stays as it was: the screen is read again once this is done.
         }
     }
 }

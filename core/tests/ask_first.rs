@@ -19,8 +19,9 @@ fn a_device_that_joins_through_the_keychain_waits_to_be_allowed() {
     let phone_secrets = Secrets::new(&icloud);
     let phone = open("phone", phone_secrets.clone());
     phone.claim_with_link(sprite_box.link(), None, "Samira".into(), "iPhone".into()).unwrap();
-    // The switch is off until the keychain carries the Sprite, and on with it.
-    assert!(!phone.ask_first().unwrap());
+    // The switch is on from the start, before the keychain carries
+    // anything, and carrying the Sprite leaves it on.
+    assert!(phone.ask_first().unwrap());
     assert!(phone.carry(true).unwrap());
     assert!(phone.ask_first().unwrap());
 

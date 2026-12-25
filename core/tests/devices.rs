@@ -70,10 +70,12 @@ fn a_desktop_joins_with_a_code_and_a_tablet_through_the_keychain() {
     let tablet = open("tablet", Secrets::new(&icloud));
     assert!(tablet.carried_sprite().is_none(), "nothing is carried until the phone switches it on");
     assert!(!phone.carried_on().unwrap());
+    // Asking on another device first is on from the start, and still on
+    // once the keychain carries the Sprite; this test joins without, and
+    // `ask_first.rs` joins with.
+    assert!(phone.ask_first().unwrap());
     assert!(phone.carry(true).unwrap());
     assert!(phone.carried_on().unwrap());
-    // Asking on another device first comes on with it; this test joins
-    // without, and `ask_first.rs` joins with.
     assert!(phone.ask_first().unwrap());
     assert!(!phone.set_ask_first(false).unwrap());
     assert!(!phone.ask_first().unwrap());
@@ -119,6 +121,9 @@ fn a_desktop_joins_with_a_code_and_a_tablet_through_the_keychain() {
     assert!(icloud.lock().unwrap().get(SECRET_PERSON).is_none());
     // Forgetting a device leaves the keychain's item to the others.
     assert!(phone.carry(true).unwrap());
+    // Switching the keychain on again does not undo the person's choice:
+    // asking first was switched off above and stays off.
+    assert!(!phone.ask_first().unwrap());
     watch.forget().unwrap();
     assert!(icloud.lock().unwrap().get(SECRET_PERSON).is_some());
     assert!(watch.carried_sprite().is_some());

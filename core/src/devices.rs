@@ -67,8 +67,9 @@ pub struct DeviceRow {
 pub enum JoinWait {
     /// It is in and holds its keys.
     Joined,
-    /// The person asked to be asked first: one of their other devices has
-    /// to allow this one. Ask again in a few seconds.
+    /// The box asks first, as it does unless the person switched that off:
+    /// one of their other devices has to allow this one. Ask again in a
+    /// few seconds.
     Waiting,
     /// It is in, but the box is locked: the keys follow once another
     /// device has opened it, as `status` fetches them.
@@ -273,7 +274,8 @@ impl Sprite {
     }
 
     /// Whether a device that joins through the keychain has to be allowed
-    /// on one of the person's other devices first.
+    /// on one of the person's other devices first. On for every person
+    /// until they switch it off.
     pub fn ask_first(&self) -> Result<bool> {
         let inner = self.lock();
         let ask: AskFirst = client_of(&inner)?.get("/v1/person/ask")?;
@@ -325,9 +327,9 @@ impl Sprite {
     /// the rest in the keychain that syncs. A box that has one already is
     /// left alone when this device does not hold it: the keychain has not
     /// caught up yet, or does not sync. Asking on another device first is
-    /// switched on before it, since that is how it starts out, and the key
-    /// is not given if that fails; `set_ask_first` switches it off. Off: the box forgets the key, so the copy in the
-    /// keychain lets nobody in.
+    /// left as the box holds it: on for everyone unless the person switched
+    /// it off themselves, and that choice stays (`set_ask_first`). Off: the
+    /// box forgets the key, so the copy in the keychain lets nobody in.
     pub fn carry(&self, on: bool) -> Result<bool> {
         let inner = self.lock();
         let client = client_of(&inner)?;
@@ -346,14 +348,6 @@ impl Sprite {
             Some(key) => key,
             None => DeviceKey::generate(),
         };
-        // Whoever holds the keychain cannot get in alone unless the person
-        // says so, and the box must have said it asks before it is given a
-        // key to let devices in with. If this fails nothing has been given,
-        // and switching on again starts over.
-        let ask: AskFirst = client.put("/v1/person/ask", &AskFirst { ask_first: true })?;
-        if !ask.ask_first {
-            return Err(refused("Sprite could not switch on asking on another device first. Try again."));
-        }
         let _: serde_json::Value = client.put(
             "/v1/person/key",
             &PersonKey {
