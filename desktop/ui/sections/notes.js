@@ -8,7 +8,12 @@
   const root = $('notes-root');
 
   const SEND_AFTER = 600;    // ms after the last key before the note goes to the box
-  const FETCH_EVERY = 4000;  // ms between looks at the box while a note is open
+  // ms between looks at the box while a note is open and the window is shown.
+  // A box edit shows at most this long after it was made, plus the exchange
+  // (a few ms on a box nearby): under the 3 seconds asked for, at half the
+  // requests of 1 s. The box can also say that something changed
+  // (GET /v1/changes waits for it); the core does not listen to it yet.
+  const FETCH_EVERY = 2000;
 
   const side = el('div', 'notes-side');
   const head = el('header');
@@ -51,6 +56,11 @@
     return edit;
   }
 
+  // "agent:claude" is the assistant called claude; anything else is the box itself.
+  function byWords(by) {
+    return by.startsWith('agent:') ? 'Last changed by ' + by.slice(6) + ', on the box' : 'Last changed by the box';
+  }
+
   // ---- the host the editor is bound to ----
   // Edits go to the Rust side one call at a time, in order, each saying the
   // last batch of changes the editor had seen when it was made. A batch of
@@ -65,6 +75,7 @@
     let early = [];       // batches that came before it did
     let closed = false;
     let drains = [];      // resolvers of drained()
+    const byBox = new Map();  // block id -> the writer on the box that changed it last
 
     function pump() {
       if (flying || !queue.length) return;
@@ -92,12 +103,32 @@
       if (closed || batch.note !== id || batch.counter <= seen) return;
       let unseen = queue.flatMap(each => each.edits);
       if (flying && flying.n > batch.applied) unseen = flying.edits.concat(unseen);
+      // Who changed which block last. A block the person has edits on their
+      // way in was changed by the person after the box: no mark.
+      for (const [block, by] of Object.entries(batch.marks || {})) {
+        if (by && !unseen.some(mine => mine.block === block)) byBox.set(block, by); else byBox.delete(block);
+      }
       let changes = batch.changes;
       for (const mine of unseen) changes = changes.map(change => shift(change, mine, true));
       seen = batch.counter;
       changes = changes.filter(change => !(change.op === 'delete_text' && change.len === 0));
       for (const listener of listeners) listener(changes);
+      paint();
     }
+
+    // The quiet mark on blocks the box changed last. The editor redraws
+    // blocks as it likes, so the mark is put back whenever the page changes.
+    function paint() {
+      if (closed) return;
+      for (const block of holder.querySelectorAll('[data-block-id]')) {
+        const by = byBox.get(block.dataset.blockId);
+        if (block.classList.contains('by-box') !== !!by) block.classList.toggle('by-box', !!by);
+        if (by && block.title !== byWords(by)) block.title = byWords(by);
+        if (!by && block.title) block.removeAttribute('title');
+      }
+    }
+    const watcher = new MutationObserver(paint);
+    watcher.observe(holder, { childList: true, subtree: true });
 
     const stop = listen('note-changed', event => { if (ready) show(event.payload); else early.push(event.payload); });
 
@@ -108,6 +139,9 @@
         // What is in the answer is not shown again; what came after it is.
         seen = answer.counter;
         calls = answer.applied;
+        byBox.clear();
+        for (const block of answer.blocks) if (block.by) byBox.set(block.id, block.by);
+        queueMicrotask(paint);
         ready = true;
         const waiting = early;
         early = [];
@@ -117,6 +151,10 @@
       apply(edits) {
         return new Promise((resolve, reject) => {
           queue.push({ edits, seen, resolve, reject });
+          // The person changed the block: the box's mark goes.
+          let marked = false;
+          for (const edit of edits) if (edit.block && byBox.delete(edit.block)) marked = true;
+          if (marked) paint();
           pump();
           typed();
         });
@@ -128,7 +166,7 @@
       idle: () => !flying && !queue.length,
       // Every edit handed over has been answered by the Rust side (taken or refused).
       drained: () => (!flying && !queue.length) ? Promise.resolve() : new Promise(done => drains.push(done)),
-      close() { closed = true; stop.then(off => off()); },
+      close() { closed = true; watcher.disconnect(); stop.then(off => off()); },
     };
   }
 

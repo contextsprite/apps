@@ -14,6 +14,14 @@
 //!   had been applied when it was made, so the page can move the batch past
 //!   the edits that were still on their way.
 //!
+//! A block that a writer on the box (the model or an assistant, any author
+//! that is not a device) changed last is remembered in `by`, and the editor
+//! is told, so it can show a quiet mark on it; the person's next edit of the
+//! block takes it off. Prototype: this is kept in memory while the note is
+//! open. The note document says who wrote as each peer (`Note::authors`) but
+//! not which blocks a peer changed, so the writer is read from the authors a
+//! merge added, and every block that merge changed is taken to be theirs.
+//!
 //! Prototype: marks are refused (the note document has none), and block ids
 //! made by the editor are kept in a map in memory because the note document
 //! names its own blocks.
@@ -39,6 +47,19 @@ pub struct HostState {
     counter: u64,
     applied: u64,
     sent: Vec<(u64, Vec<Value>)>,
+    /// Note block id -> the writer on the box that changed it last.
+    by: HashMap<String, String>,
+}
+
+/// The writer on the box that a merge brought edits from: an author the
+/// note did not have before it, who is not a device. The box writes every
+/// tool edit as a new author entry (`Note::apply_at`).
+pub fn box_writer(before: &[(u64, String)], after: &[(u64, String)]) -> Option<String> {
+    after
+        .iter()
+        .rev()
+        .find(|entry| !entry.1.starts_with("device:") && !before.contains(entry))
+        .map(|(_, name)| name.clone())
 }
 
 impl HostState {
@@ -61,7 +82,7 @@ impl HostState {
             .iter()
             .map(|b| {
                 json!({ "id": self.editor_id(&b.id), "kind": b.kind.as_str(), "level": b.level,
-                        "checked": b.checked, "text": b.text, "marks": [] })
+                        "checked": b.checked, "text": b.text, "marks": [], "by": self.by.get(&b.id) })
             })
             .collect();
         json!({ "counter": self.counter, "applied": self.applied, "blocks": blocks })
@@ -146,8 +167,13 @@ impl HostState {
             } else {
                 None
             };
+            let touched = edit.get("block").and_then(Value::as_str).map(str::to_string);
             let parsed: Edit = serde_json::from_value(edit).map_err(|e| e.to_string())?;
             let made = write(&parsed)?;
+            // The person changed the block: it is no longer the box's last word.
+            if let Some(block) = touched {
+                self.by.remove(&block);
+            }
             for change in &mut unseen {
                 shift(change, raw, true);
             }
@@ -160,17 +186,41 @@ impl HostState {
     }
 
     /// Another writer's edits were merged: what to send the editor, if anything.
-    pub fn merged(&mut self, before: &[Block], after: &[Block]) -> Option<Value> {
+    /// `by` is the writer on the box they came from ([`box_writer`]), or
+    /// `None` for another of the person's devices. `marks` in the answer says,
+    /// for each block whose mark changed, who (or null: the mark goes).
+    pub fn merged(&mut self, before: &[Block], after: &[Block], by: Option<&str>) -> Option<Value> {
         let changes = self.changes(before, after);
         if changes.is_empty() {
             return None;
+        }
+        let mut marks = serde_json::Map::new();
+        for change in &changes {
+            let key = match change["op"].as_str() {
+                Some("insert_block") => "id",
+                Some("move_block") => continue,
+                _ => "block",
+            };
+            let Some(editor_id) = change[key].as_str() else { continue };
+            let note_id = self.note_id(editor_id);
+            match by {
+                Some(name) if change["op"] != "delete_block" => {
+                    self.by.insert(note_id, name.to_string());
+                    marks.insert(editor_id.to_string(), json!(name));
+                }
+                _ => {
+                    if self.by.remove(&note_id).is_some() {
+                        marks.insert(editor_id.to_string(), Value::Null);
+                    }
+                }
+            }
         }
         self.counter += 1;
         self.sent.push((self.counter, changes.clone()));
         if self.sent.len() > REMEMBERED {
             self.sent.remove(0);
         }
-        Some(json!({ "counter": self.counter, "applied": self.applied, "changes": changes }))
+        Some(json!({ "counter": self.counter, "applied": self.applied, "changes": changes, "marks": marks }))
     }
 
     /// Host changes that take the editor from `before` to `after`.
@@ -365,7 +415,7 @@ impl NoteHost {
     /// Send this note's edits to the box and merge what others wrote: the
     /// same exchange as [`OpenNote::sync`], but nothing is held while the
     /// box answers, so typing goes on. Returns the changes for the editor
-    /// (`{ counter, applied, changes }`) when the merge changed what it shows.
+    /// (`{ counter, applied, changes, marks }`) when the merge changed what it shows.
     pub fn sync(&self) -> Result<Option<Value>> {
         let gone = || SpriteError::invalid("That note isn't on this device");
         let (client, req, had) = {
@@ -388,8 +438,10 @@ impl NoteHost {
         // Typed while the box was answering: that is not on the box yet.
         let quiet = note.version_vector() == had;
         let before = note.blocks();
+        let writers = note.authors();
         note.merge(&unb64(&resp.updates).unwrap_or_default())?;
         let after = note.blocks();
+        let by = box_writer(&writers, &note.authors());
         local::save_note(&self.note.sprite.dir, &self.note.id, &note)?;
         let entry = inner.index.notes.get_mut(&self.note.id).ok_or_else(gone)?;
         entry.box_vv = resp.vv;
@@ -399,7 +451,7 @@ impl NoteHost {
         }
         entry.title = note.display_title();
         local::save_index(&self.note.sprite.dir, &inner.index)?;
-        Ok(state.merged(&before, &after))
+        Ok(state.merged(&before, &after, by.as_deref()))
     }
 }
 
@@ -407,21 +459,25 @@ impl NoteHost {
 mod tests {
     use super::*;
 
-    /// A note on this device with the host's state, and another writer's copy.
+    /// A note on this device with the host's state, and the box's copy, which
+    /// a writer on the box edits as the box's `update` tool does (`apply_at`).
     struct Pair {
         note: Note,
         other: Note,
         state: HostState,
+        /// The last batch sent to the editor.
+        last: Option<Value>,
     }
 
     impl Pair {
         fn new() -> Self {
             let note = Note::from_markdown(1, "device:test", "Demo", "First paragraph.\n\nSecond paragraph.").unwrap();
-            let other = Note::open(&note.snapshot().unwrap(), 2, "agent:test").unwrap();
+            let other = Note::open(&note.snapshot().unwrap(), 2, "box").unwrap();
             Pair {
                 note,
                 other,
                 state: HostState::default(),
+                last: None,
             }
         }
 
@@ -440,16 +496,41 @@ mod tests {
                 .apply(edits, seen, |edit| note.apply(std::slice::from_ref(edit)).map_err(|e| e.to_string()))
         }
 
-        /// The other writer edits its copy, which has not seen what the
-        /// editor typed since the last merge; this copy merges it.
+        /// A writer on the box edits the box's copy, which has not seen what
+        /// the editor typed since the last merge; this copy merges it.
         fn remote(&mut self, edits: &[Value]) -> Vec<Value> {
-            let edits: Vec<Edit> = edits.iter().map(|e| serde_json::from_value(e.clone()).unwrap()).collect();
-            self.other.apply(&edits).unwrap();
-            let before = self.note.blocks();
-            self.note.merge(&self.other.updates_since(&self.note.version_vector()).unwrap()).unwrap();
-            let sent = self.state.merged(&before, &self.note.blocks());
+            let version = self.other.version();
+            self.remote_at(&version, edits)
+        }
+
+        /// The same, against the version of the note the writer read.
+        fn remote_at(&mut self, version: &[u8], edits: &[Value]) -> Vec<Value> {
+            self.last = self.box_writes(version, edits).and_then(|()| self.exchange());
             self.other.merge(&self.note.updates_since(&self.other.version_vector()).unwrap()).unwrap();
-            sent.map(|s| s["changes"].as_array().unwrap().clone()).unwrap_or_default()
+            self.last.as_ref().map(|s| s["changes"].as_array().unwrap().clone()).unwrap_or_default()
+        }
+
+        /// The box's `update` tool: nothing reaches this device yet.
+        fn box_writes(&mut self, version: &[u8], edits: &[Value]) -> Option<()> {
+            let edits: Vec<Edit> = edits.iter().map(|e| serde_json::from_value(e.clone()).unwrap()).collect();
+            if !edits.is_empty() {
+                self.other.apply_at(version, "agent:test", &edits).unwrap();
+            }
+            Some(())
+        }
+
+        /// What `NoteHost::sync` does with the box's answer.
+        fn exchange(&mut self) -> Option<Value> {
+            let before = self.note.blocks();
+            let writers = self.note.authors();
+            self.note.merge(&self.other.updates_since(&self.note.version_vector()).unwrap()).unwrap();
+            let by = box_writer(&writers, &self.note.authors());
+            self.state.merged(&before, &self.note.blocks(), by.as_deref())
+        }
+
+        /// Who the editor is told changed each block last, by block id.
+        fn by(&self) -> Vec<Value> {
+            self.state.open(&self.note)["blocks"].as_array().unwrap().iter().map(|b| b["by"].clone()).collect()
         }
 
         fn texts(&self) -> Vec<String> {
@@ -628,6 +709,130 @@ mod tests {
         pair.apply(&[json!({ "op": "insert_text", "block": ids[0], "offset": 5, "text": "!" })], 0)
             .unwrap();
         assert_eq!(pair.texts()[0], "First! para[box] graph.");
+    }
+
+    // ---- the box as the second writer: the cases of the prototype 8 card ----
+
+    #[test]
+    fn a_the_box_edits_another_block_while_the_person_types_in_one() {
+        let mut pair = Pair::new();
+        let ids = pair.ids();
+        pair.apply(&[json!({ "op": "insert_text", "block": ids[0], "offset": 16, "text": " Typ" })], 0).unwrap();
+        let changes = pair.remote(&[json!({ "op": "replace_text", "block": ids[1], "find": "Second", "replace": "2nd" })]);
+        // Typed before the change was shown.
+        pair.apply(&[json!({ "op": "insert_text", "block": ids[0], "offset": 20, "text": "ed." })], 0).unwrap();
+        assert_eq!(pair.texts(), ["First paragraph. Typed.", "2nd paragraph."]);
+        // Only the box's block is touched, so the caret's block is not redrawn.
+        assert!(changes.iter().all(|c| c["block"] == ids[1].as_str()), "{changes:?}");
+        assert_eq!(pair.by(), [Value::Null, json!("agent:test")]);
+        assert_eq!(pair.last.as_ref().unwrap()["marks"], json!({ ids[1].as_str(): "agent:test" }));
+    }
+
+    #[test]
+    fn b_the_box_edits_the_same_block_before_the_caret() {
+        let mut pair = Pair::new();
+        let ids = pair.ids();
+        pair.apply(&[json!({ "op": "insert_text", "block": ids[0], "offset": 16, "text": " Typ" })], 0).unwrap();
+        let anchor = pair.note.anchor(&ids[0], 20).unwrap();
+        let changes = pair.remote(&[json!({ "op": "replace_text", "block": ids[0], "find": "First", "replace": "The first" })]);
+        assert_eq!(pair.texts()[0], "The first paragraph. Typ");
+        // The caret stays on its letter, by the editor's rule and by the document's.
+        let caret = shift_caret(&ids[0], 20, &changes);
+        assert_eq!(caret, 24);
+        assert_eq!(pair.note.resolve(&anchor).map(|(_, offset)| offset), Some(caret));
+        assert_eq!(pair.by()[0], "agent:test");
+        // Keys pressed before the change was shown (seen 0) land after "Typ".
+        pair.apply(&[json!({ "op": "insert_text", "block": ids[0], "offset": 20, "text": "ed." })], 0).unwrap();
+        assert_eq!(pair.texts()[0], "The first paragraph. Typed.");
+        // The person edited the block: the mark is off.
+        assert_eq!(pair.by(), [Value::Null, Value::Null]);
+    }
+
+    #[test]
+    fn c_the_box_appends_a_block() {
+        let mut pair = Pair::new();
+        let ids = pair.ids();
+        pair.apply(&[json!({ "op": "insert_text", "block": ids[1], "offset": 17, "text": " Mine." })], 0).unwrap();
+        let changes = pair.remote(&[json!({ "op": "insert_block", "at": "end", "kind": "task", "text": "From the box" })]);
+        assert_eq!(pair.texts(), ["First paragraph.", "Second paragraph. Mine.", "From the box"]);
+        assert_eq!(changes.len(), 1);
+        assert_eq!((changes[0]["op"].as_str(), changes[0]["kind"].as_str()), (Some("insert_block"), Some("task")));
+        assert_eq!(changes[0]["at"], json!({ "after": ids[1] }));
+        assert_eq!(pair.by(), [Value::Null, Value::Null, json!("agent:test")]);
+        // The person ticks it: an edit of the block, so the mark goes.
+        let new = pair.ids()[2].clone();
+        pair.apply(&[json!({ "op": "set_checked", "block": new, "checked": true })], 1).unwrap();
+        assert_eq!(pair.by()[2], Value::Null);
+    }
+
+    #[test]
+    fn d_the_box_edits_twice_while_this_device_is_away_and_both_arrive_in_one_merge() {
+        let mut pair = Pair::new();
+        let ids = pair.ids();
+        let version = pair.other.version();
+        pair.box_writes(&version, &[json!({ "op": "insert_text", "block": ids[0], "offset": 0, "text": "[1] " })]);
+        let version = pair.other.version();
+        pair.box_writes(&version, &[json!({ "op": "insert_block", "at": "end", "text": "Added while away" })]);
+        // Meanwhile the person types here, with nothing sent.
+        pair.apply(&[json!({ "op": "insert_text", "block": ids[0], "offset": 16, "text": " Offline words." })], 0).unwrap();
+        let sent = pair.exchange().unwrap();
+        assert_eq!(pair.texts(), ["[1] First paragraph. Offline words.", "Second paragraph.", "Added while away"]);
+        assert_eq!(sent["changes"].as_array().unwrap().len(), 2);
+        assert_eq!(pair.by(), [json!("agent:test"), Value::Null, json!("agent:test")]);
+    }
+
+    #[test]
+    fn e_the_box_edits_against_an_old_version_of_the_note() {
+        let mut pair = Pair::new();
+        let ids = pair.ids();
+        // The assistant read the note here.
+        let old = pair.other.version();
+        // Since then the person rewrote the start of the first block and typed in the second; the box has both.
+        pair.apply(
+            &[
+                json!({ "op": "delete_text", "block": ids[0], "offset": 0, "len": 5 }),
+                json!({ "op": "insert_text", "block": ids[0], "offset": 0, "text": "Opening" }),
+                json!({ "op": "insert_text", "block": ids[1], "offset": 17, "text": " Mine." }),
+            ],
+            0,
+        )
+        .unwrap();
+        assert!(pair.remote(&[]).is_empty());
+        let anchor = pair.note.anchor(&ids[0], 7).unwrap();
+        // The assistant's edits were made on what it read.
+        let changes = pair.remote_at(
+            &old,
+            &[
+                json!({ "op": "insert_text", "block": ids[0], "offset": 16, "text": " (checked)" }),
+                json!({ "op": "set_text", "block": ids[1], "text": "Second paragraph, reworded." }),
+            ],
+        );
+        assert_eq!(pair.texts(), ["Opening paragraph. (checked)", "Second paragraph, reworded. Mine."]);
+        // Nothing the person wrote is in a delete.
+        assert!(changes.iter().all(|c| c["op"] != "delete_text" || c["block"] == ids[1].as_str()), "{changes:?}");
+        assert_eq!(pair.note.resolve(&anchor).map(|(_, offset)| offset), Some(shift_caret(&ids[0], 7, &changes)));
+        assert_eq!(pair.by(), [json!("agent:test"), json!("agent:test")]);
+        // A version the box never gave out is refused by the document, and nothing changes.
+        assert!(pair.other.apply_at(b"not a version", "agent:test", &[]).is_err());
+    }
+
+    #[test]
+    fn another_device_of_the_person_takes_the_boxs_mark_off_and_leaves_none() {
+        let mut pair = Pair::new();
+        let ids = pair.ids();
+        pair.remote(&[json!({ "op": "insert_text", "block": ids[0], "offset": 0, "text": "[box] " })]);
+        assert_eq!(pair.by()[0], "agent:test");
+        // The phone: a device author, with a peer of its own.
+        let phone = Note::open(&pair.note.snapshot().unwrap(), 3, "device:phone").unwrap();
+        phone.apply(&[Edit::InsertText { block: ids[0].clone(), offset: 0, text: "Phone. ".into() }, Edit::InsertText { block: ids[1].clone(), offset: 0, text: "Phone. ".into() }]).unwrap();
+        let before = pair.note.blocks();
+        let writers = pair.note.authors();
+        pair.note.merge(&phone.updates_since(&pair.note.version_vector()).unwrap()).unwrap();
+        let by = box_writer(&writers, &pair.note.authors());
+        assert_eq!(by, None);
+        let sent = pair.state.merged(&before, &pair.note.blocks(), by.as_deref()).unwrap();
+        assert_eq!(sent["marks"], json!({ ids[0].as_str(): null }));
+        assert_eq!(pair.by(), [Value::Null, Value::Null]);
     }
 
     #[test]

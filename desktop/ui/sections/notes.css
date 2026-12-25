@@ -18,3 +18,6 @@
 .notes-mark[data-state="offline"]::before { background: var(--sprite-danger); }
 /* The editor takes the app's colours: its own variables read the --sprite- ones. */
 .notes-editor { flex: 1; min-height: 0; overflow-y: auto; padding: 0 max(16px, calc(50% - 380px)) 24px; background: var(--sprite-background); color: var(--sprite-text); }
+/* A block the box (the model or an assistant) changed last: a thin, quiet line
+   in the gutter. It goes when the person edits the block. */
+.notes-editor [data-block-id].by-box { box-shadow: -8px 0 0 0 var(--sprite-background), -10px 0 0 0 color-mix(in srgb, var(--sprite-accent) 55%, var(--sprite-background)); }

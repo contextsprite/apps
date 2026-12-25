@@ -138,12 +138,25 @@ pub async fn notes_close(open: tauri::State<'_, Open>) -> Result<Value, String> 
     .map_err(|e| e.to_string())?
 }
 
+/// The window Notes lives in. Tauri names the window of tauri.conf.json
+/// "main"; the capture window (capture.rs) and any other are not it.
+const MAIN: &str = "main";
+
+/// Closing this window is leaving the open note. Closing any other window
+/// (the capture window) is not, and must not send or hold anything.
+fn holds_the_note(label: &str) -> bool {
+    label == MAIN
+}
+
 /// The window is closing with a note open that the box does not have all
 /// of: send it first. If that fails the window stays, the page says so
 /// (`note-unsent`), and closing again closes it; the edits are on this
 /// desktop either way and go up when the box is back.
 pub fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
     let tauri::WindowEvent::CloseRequested { api, .. } = event else { return };
+    if !holds_the_note(window.label()) {
+        return;
+    }
     let open = window.state::<Open>();
     let Some(host) = open.now() else { return };
     if !host.unsent() || open.told.swap(false, Ordering::SeqCst) {
@@ -159,4 +172,22 @@ pub fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
             let _ = window.emit("note-unsent", ());
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_main_window_runs_the_send_pending_step_at_closing() {
+        assert!(holds_the_note("main"));
+        // The capture window's label (capture.rs, LABEL).
+        assert!(!holds_the_note("capture"));
+        assert!(!holds_the_note(""));
+        // The main window has no label in tauri.conf.json, so Tauri calls it "main".
+        let conf: Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let windows = conf["app"]["windows"].as_array().unwrap();
+        assert_eq!(windows.len(), 1);
+        assert_eq!(windows[0].get("label").and_then(Value::as_str).unwrap_or("main"), MAIN);
+    }
 }
