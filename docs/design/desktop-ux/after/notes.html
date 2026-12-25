@@ -4,9 +4,8 @@
 <meta charset="utf-8">
 <title>Sprite: Notes</title>
 <link rel="stylesheet" href="after.css">
-<!-- Add #dark or #light to the address to choose the theme; without it the system's setting is followed.
-     Add #grid (or #dark-grid, #light-grid) to draw the keylines over the page. -->
-<script>{ const theme = location.hash.slice(1).split("-").find((w) => w === "dark" || w === "light"); if (theme) document.documentElement.dataset.theme = theme; }</script>
+<!-- Add #dark or #light for theme, #compact, #regular or #roomy for vertical density, and #grid for keylines (combine with hyphens, e.g. #dark-roomy). -->
+<script>{ const apply = () => { const p = location.hash.slice(1).split("-"); const t = p.find((w) => w === "dark" || w === "light"); const d = p.find((w) => w === "compact" || w === "regular" || w === "roomy"); if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; if (d) document.documentElement.dataset.density = d; else delete document.documentElement.dataset.density; }; apply(); addEventListener("hashchange", apply); }</script>
 <script src="keylines.js" defer></script>
 </head>
 <body>

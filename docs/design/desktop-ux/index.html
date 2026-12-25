@@ -27,6 +27,9 @@
   section.block { padding-bottom: 28px; border-bottom: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
   ul.archive { margin: 8px 0 16px; padding-left: 20px; }
   ul.archive li { margin: 4px 0; }
+  table.figures { border-collapse: collapse; margin: 12px 0 20px; font-size: 13px; max-width: 100%; font-variant-numeric: tabular-nums; }
+  table.figures th, table.figures td { text-align: left; padding: 6px 12px 6px 0; border-bottom: 1px solid color-mix(in srgb, currentColor 16%, transparent); }
+  table.figures th { font-weight: 600; opacity: .8; }
   @media (max-width: 960px) {
     body { padding: 12px; }
     .stack { gap: 16px; }
@@ -42,6 +45,87 @@
 <p>Owner decision (2026-12-25): variant A (44 px icon rail) is final, with alignment rules and automated checks in <a href="review.md">review.md</a> and <a href="align-check.mjs">align-check.mjs</a>. Variants B and C and the earlier 184 px sidebar are archived under <code>after/old/</code> below.</p>
 <p>Open live pages: <a href="after/dashboard.html#light">Dashboard (light)</a> · <a href="after/dashboard.html#dark">Dashboard (dark)</a> · <a href="after/notes.html#light">Notes (light)</a> · <a href="after/notes.html#dark">Notes (dark)</a> · <a href="after/workflows.html#light">Workflows (light)</a> · <a href="after/workflows.html#dark">Workflows (dark)</a>. Each capture below is full-width for landscape phone viewing; tap any image to open the full-size PNG.</p>
 <p>One thing these images cannot show: on this workstation the real window draws everything 1.36 times larger than the prototype captures (finding 1 in the review). The last section has captures of the real window.</p>
+
+<section class="block">
+<h2>Vertical room: three densities</h2>
+<p>Same icon rail, horizontal keylines, font sizes and control heights — only the vertical rhythm variables (<code>--v-*</code> in <code>after/after.css</code>) change, scaled from <strong>compact</strong> (1×, as before) to <strong>regular</strong> (~1.2× on the 4 px unit, recommended) and <strong>roomy</strong> (~1.4×). Add <code>#compact</code>, <code>#regular</code> or <code>#roomy</code> to any live page (combined with theme as <code>#dark-roomy</code>). All three pass <code>align-check.mjs</code> with 0 violations across both themes and both window sizes.</p>
+<table class="figures">
+  <thead>
+    <tr><th>Metric</th><th>Compact (1×)</th><th>Regular (~1.2×, recommended)</th><th>Roomy (~1.4×)</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>Rows (1-line / 2-line), group gap, strip</td><td>30 / 42 px, 24 px, 36 px</td><td>36 / 48 px, 32 px, 40 px</td><td>40 / 56 px, 40 px, 44 px</td></tr>
+    <tr><td>Dashboard items in view (1280×800 / 900×600)</td><td>18 of 18 / 8 of 18</td><td>18 of 18 / 6 of 18</td><td>18 of 18 / 6 of 18</td></tr>
+    <tr><td>Notes in view in list (1280×800 / 900×600)</td><td>17 / 12</td><td>15 / 11</td><td>13 / 9</td></tr>
+    <tr><td>Lines of a note in view (1280×800 / 900×600)</td><td>33 / 24</td><td>30 / 22</td><td>27 / 19</td></tr>
+    <tr><td>Workflows in view in list (1280×800 / 900×600)</td><td>16 / 11</td><td>13 / 9</td><td>11 / 8</td></tr>
+  </tbody>
+</table>
+
+<h3>Dashboard — light, 1280 by 800</h3>
+<div class="stack">
+  <figure>
+    <figcaption><span><strong>Compact (1×, current)</strong> <span class="meta">— 30/42 px rows, 24 px groups, 36 px strip · 18 of 18 items in view (8 of 18 at 900×600), 487 px tall</span></span><span class="links"><a href="after/shots/density-dashboard-compact-light-1280.png">full-size PNG</a> · <a href="after/dashboard.html#light-compact">open live page</a></span></figcaption>
+    <a href="after/shots/density-dashboard-compact-light-1280.png"><img src="after/shots/density-dashboard-compact-light-1280.png" alt="Dashboard, compact density, light, 1280 by 800"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Regular (~1.2×, recommended)</strong> <span class="meta">— 36/48 px rows, 32 px groups, 40 px strip · 18 of 18 items in view (6 of 18 at 900×600), 586 px tall</span></span><span class="links"><a href="after/shots/density-dashboard-regular-light-1280.png">full-size PNG</a> · <a href="after/dashboard.html#light-regular">open live page</a></span></figcaption>
+    <a href="after/shots/density-dashboard-regular-light-1280.png"><img src="after/shots/density-dashboard-regular-light-1280.png" alt="Dashboard, regular density, light, 1280 by 800"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Roomy (~1.4×)</strong> <span class="meta">— 40/56 px rows, 40 px groups, 44 px strip · 18 of 18 items in view (6 of 18 at 900×600), 684 px tall</span></span><span class="links"><a href="after/shots/density-dashboard-roomy-light-1280.png">full-size PNG</a> · <a href="after/dashboard.html#light-roomy">open live page</a></span></figcaption>
+    <a href="after/shots/density-dashboard-roomy-light-1280.png"><img src="after/shots/density-dashboard-roomy-light-1280.png" alt="Dashboard, roomy density, light, 1280 by 800"></a>
+  </figure>
+</div>
+
+<h3>Notes — light, 1280 by 800</h3>
+<div class="stack">
+  <figure>
+    <figcaption><span><strong>Compact (1×, current)</strong> <span class="meta">— 42 px list rows, 22 px note line height, 8 px paragraph gap · 17 notes in list, 33 lines in view (12 / 24 at 900×600)</span></span><span class="links"><a href="after/shots/density-notes-compact-light-1280.png">full-size PNG</a> · <a href="after/notes.html#light-compact">open live page</a></span></figcaption>
+    <a href="after/shots/density-notes-compact-light-1280.png"><img src="after/shots/density-notes-compact-light-1280.png" alt="Notes, compact density, light, 1280 by 800"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Regular (~1.2×, recommended)</strong> <span class="meta">— 48 px list rows, 24 px note line height, 12 px paragraph gap · 15 notes in list, 30 lines in view (11 / 22 at 900×600)</span></span><span class="links"><a href="after/shots/density-notes-regular-light-1280.png">full-size PNG</a> · <a href="after/notes.html#light-regular">open live page</a></span></figcaption>
+    <a href="after/shots/density-notes-regular-light-1280.png"><img src="after/shots/density-notes-regular-light-1280.png" alt="Notes, regular density, light, 1280 by 800"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Roomy (~1.4×)</strong> <span class="meta">— 56 px list rows, 26 px note line height, 16 px paragraph gap · 13 notes in list, 27 lines in view (9 / 19 at 900×600)</span></span><span class="links"><a href="after/shots/density-notes-roomy-light-1280.png">full-size PNG</a> · <a href="after/notes.html#light-roomy">open live page</a></span></figcaption>
+    <a href="after/shots/density-notes-roomy-light-1280.png"><img src="after/shots/density-notes-roomy-light-1280.png" alt="Notes, roomy density, light, 1280 by 800"></a>
+  </figure>
+</div>
+
+<h3>Dashboard — dark, 1280 by 800</h3>
+<div class="stack">
+  <figure>
+    <figcaption><span><strong>Compact (1×, current)</strong> <span class="meta">— 30/42 px rows, 24 px groups, 36 px strip · 18 of 18 items in view</span></span><span class="links"><a href="after/shots/density-dashboard-compact-dark-1280.png">full-size PNG</a> · <a href="after/dashboard.html#dark-compact">open live page</a></span></figcaption>
+    <a href="after/shots/density-dashboard-compact-dark-1280.png"><img src="after/shots/density-dashboard-compact-dark-1280.png" alt="Dashboard, compact density, dark, 1280 by 800"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Regular (~1.2×, recommended)</strong> <span class="meta">— 36/48 px rows, 32 px groups, 40 px strip · 18 of 18 items in view</span></span><span class="links"><a href="after/shots/density-dashboard-regular-dark-1280.png">full-size PNG</a> · <a href="after/dashboard.html#dark-regular">open live page</a></span></figcaption>
+    <a href="after/shots/density-dashboard-regular-dark-1280.png"><img src="after/shots/density-dashboard-regular-dark-1280.png" alt="Dashboard, regular density, dark, 1280 by 800"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Roomy (~1.4×)</strong> <span class="meta">— 40/56 px rows, 40 px groups, 44 px strip · 18 of 18 items in view</span></span><span class="links"><a href="after/shots/density-dashboard-roomy-dark-1280.png">full-size PNG</a> · <a href="after/dashboard.html#dark-roomy">open live page</a></span></figcaption>
+    <a href="after/shots/density-dashboard-roomy-dark-1280.png"><img src="after/shots/density-dashboard-roomy-dark-1280.png" alt="Dashboard, roomy density, dark, 1280 by 800"></a>
+  </figure>
+</div>
+
+<h3>Notes — dark, 1280 by 800</h3>
+<div class="stack">
+  <figure>
+    <figcaption><span><strong>Compact (1×, current)</strong> <span class="meta">— 42 px list rows, 22 px note line height, 8 px paragraph gap · 17 notes in list, 33 lines in view</span></span><span class="links"><a href="after/shots/density-notes-compact-dark-1280.png">full-size PNG</a> · <a href="after/notes.html#dark-compact">open live page</a></span></figcaption>
+    <a href="after/shots/density-notes-compact-dark-1280.png"><img src="after/shots/density-notes-compact-dark-1280.png" alt="Notes, compact density, dark, 1280 by 800"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Regular (~1.2×, recommended)</strong> <span class="meta">— 48 px list rows, 24 px note line height, 12 px paragraph gap · 15 notes in list, 30 lines in view</span></span><span class="links"><a href="after/shots/density-notes-regular-dark-1280.png">full-size PNG</a> · <a href="after/notes.html#dark-regular">open live page</a></span></figcaption>
+    <a href="after/shots/density-notes-regular-dark-1280.png"><img src="after/shots/density-notes-regular-dark-1280.png" alt="Notes, regular density, dark, 1280 by 800"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Roomy (~1.4×)</strong> <span class="meta">— 56 px list rows, 26 px note line height, 16 px paragraph gap · 13 notes in list, 27 lines in view</span></span><span class="links"><a href="after/shots/density-notes-roomy-dark-1280.png">full-size PNG</a> · <a href="after/notes.html#dark-roomy">open live page</a></span></figcaption>
+    <a href="after/shots/density-notes-roomy-dark-1280.png"><img src="after/shots/density-notes-roomy-dark-1280.png" alt="Notes, roomy density, dark, 1280 by 800"></a>
+  </figure>
+</div>
+</section>
 
 <section class="block">
 <h2>Dashboard — before and after</h2>

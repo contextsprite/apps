@@ -13,7 +13,79 @@
   /* One hairline, lighter than the control border. */
   --hair: color-mix(in srgb, var(--sprite-text) 9%, var(--sprite-background));
   --r: 6px;
-  font: 13px/19px "Inter Variable", "Inter", system-ui, sans-serif;
+  /* Vertical rhythm: three densities ("compact", "regular", "roomy") on the 4 px unit.
+     Compact is 1x (the baseline); regular scales ~1.2x (+4/+8 px steps); roomy scales ~1.4x
+     (+8/+16 px steps). Line heights stay whole pixels and strip heights stay even so 9-pixel
+     capitals still centre on odd-height controls at 0.00 px (alignment rule 1).
+     The same variable names are meant for desktop/ui/app.css. */
+  --v-line: 19px;           /* body text line height (13 px text) */
+  --v-line-small: 16px;     /* secondary text line height (12 px text) */
+  --v-line-tile: 20px;      /* dashboard tile headline & schedule line height */
+  --v-row: 30px;            /* single-line row min-height */
+  --v-row-two: 42px;        /* two-line row min-height */
+  --v-row-two-line: 18px;   /* primary line height inside a two-line row */
+  --v-row-pad: 4px;         /* vertical padding of a single-line row and card */
+  --v-pick-pad: 4px;        /* vertical padding of a selectable list row */
+  --v-group: 24px;          /* space between groups (and note top padding) */
+  --v-head-gap: 8px;        /* space under a group heading (and minor vertical gaps) */
+  --v-tight: 4px;           /* tight vertical gap (heading sub-gap, tile sub-gap) */
+  --v-pane-top: 16px;       /* pane top padding (.page, .flow) */
+  --v-pane-bottom: 32px;    /* pane bottom padding (.page, .flow, .note) */
+  --v-strip: 36px;          /* title strip height (even, so odd controls centre on whole pixels) */
+  --v-dash-gap: 16px;       /* space between dashboard tiles / sections */
+  --v-dash-top: 12px;       /* space above dashboard tiles, list headings and action rows */
+  --v-note-line: 22px;      /* note body and workflow prose line height (14 px text) */
+  --v-note-h1-line: 28px;   /* note title line height (22 px text) */
+  --v-note-p: 8px;          /* paragraph spacing in a note */
+  --v-note-task-pad: 2px;   /* vertical padding on a note task row */
+  --v-note-check-top: 3px;  /* checkbox top offset in a note task (centred on first line's capitals) */
+  font: 13px/var(--v-line) "Inter Variable", "Inter", system-ui, sans-serif;
+}
+:root[data-density=regular] {
+  --v-line: 20px;
+  --v-line-small: 18px;
+  --v-line-tile: 22px;
+  --v-row: 36px;
+  --v-row-two: 48px;
+  --v-row-two-line: 20px;
+  --v-row-pad: 8px;
+  --v-pick-pad: 4px;
+  --v-group: 32px;
+  --v-head-gap: 12px;
+  --v-tight: 4px;
+  --v-pane-top: 20px;
+  --v-pane-bottom: 40px;
+  --v-strip: 40px;
+  --v-dash-gap: 24px;
+  --v-dash-top: 16px;
+  --v-note-line: 24px;
+  --v-note-h1-line: 32px;
+  --v-note-p: 12px;
+  --v-note-task-pad: 4px;
+  --v-note-check-top: 4px;
+}
+:root[data-density=roomy] {
+  --v-line: 22px;
+  --v-line-small: 20px;
+  --v-line-tile: 24px;
+  --v-row: 40px;
+  --v-row-two: 56px;
+  --v-row-two-line: 22px;
+  --v-row-pad: 8px;
+  --v-pick-pad: 4px;
+  --v-group: 40px;
+  --v-head-gap: 16px;
+  --v-tight: 8px;
+  --v-pane-top: 24px;
+  --v-pane-bottom: 48px;
+  --v-strip: 44px;
+  --v-dash-gap: 32px;
+  --v-dash-top: 20px;
+  --v-note-line: 26px;
+  --v-note-h1-line: 36px;
+  --v-note-p: 16px;
+  --v-note-task-pad: 6px;
+  --v-note-check-top: 5px;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { --sprite-background: #171614; --sprite-text: #ece9e2; --sprite-accent: #8fb2ee; --sprite-danger: #f2b8b5; } }
 :root[data-theme=dark] { color-scheme: dark; --sprite-background: #171614; --sprite-text: #ece9e2; --sprite-accent: #8fb2ee; --sprite-danger: #f2b8b5; }
@@ -109,9 +181,9 @@ kbd { display: inline-flex; align-items: center; justify-content: center; font: 
   box-shadow: inset 1px 0 0 var(--hair); /* the rail's hairline, drawn inside so the pane starts on the rail keyline (44) */
 }
 
-/* The title strip: 36 px tall, full 36 px interior via inset hairline so strips align across panes. */
+/* The title strip: --v-strip tall (even), full interior via inset hairline so strips align across panes. */
 .strip {
-  flex: none; height: 36px; display: flex; align-items: center; gap: 8px;
+  flex: none; height: var(--v-strip); display: flex; align-items: center; gap: 8px;
   padding: 0 var(--key-end) 0 var(--key-inset); box-shadow: inset 0 -1px 0 var(--hair);
 }
 .strip h1 { font-size: 13px; font-weight: 600; line-height: 20px; }
@@ -126,22 +198,23 @@ kbd { display: inline-flex; align-items: center; justify-content: center; font: 
 }
 .strip.side { padding: 0 var(--key-list-inset); box-shadow: none; }
 .strip.side button { margin-left: auto; width: 27px; padding: 0 0 2px; } /* the + glyph is drawn 1 px below the capitals' middle: lifted so its own ink is centred */
-/* An odd-height control in the 36 px strip: 1 px of top margin puts it on whole pixels (5 above, 4 below),
+/* An odd-height control in an even-height strip: 1 px of top margin puts it on whole pixels,
    centred on the title's capitals. */
 .strip > button, .strip > .badge, .strip > .pill { margin-top: 1px; }
 
 /* A page of groups. No group has an outline; rows are divided by hairlines. */
-.page { flex: 1; min-height: 0; overflow-y: auto; padding: 16px var(--key-end) 32px var(--key-inset); }
-.group + .group { margin-top: 24px; }
+.page { flex: 1; min-height: 0; overflow-y: auto; padding: var(--v-pane-top) var(--key-end) var(--v-pane-bottom) var(--key-inset); }
+.group + .group { margin-top: var(--v-group); }
 .group > h2 {
-  font-size: 12px; font-weight: 600; line-height: 16px; color: var(--sprite-muted);
-  padding-bottom: 8px; border-bottom: 1px solid var(--hair);
+  font-size: 12px; font-weight: 600; line-height: var(--v-line-small); color: var(--sprite-muted);
+  padding-bottom: var(--v-head-gap); border-bottom: 1px solid var(--hair);
   display: flex; justify-content: space-between; align-items: baseline;
 }
 .group > h2 span { font-weight: 400; }
 .rows > li {
   display: flex; align-items: baseline; gap: 12px;
-  min-height: 30px; padding: 4px 0; line-height: 21px;
+  min-height: var(--v-row); padding: var(--v-row-pad) 0;
+  line-height: calc(var(--v-row) - 2 * var(--v-row-pad) - 1px);
   border-bottom: 1px solid var(--hair);
 }
 .rows > li.check { gap: 8px; }
@@ -150,40 +223,40 @@ kbd { display: inline-flex; align-items: center; justify-content: center; font: 
 .rows > li.check > input[type=checkbox] { align-self: center; }
 .rows > li > .text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rows > li > .text small { font-size: 12px; color: var(--sprite-muted); margin-left: 8px; }
-.rows > li.two { align-items: center; min-height: 42px; line-height: 18px; }
+.rows > li.two { align-items: center; min-height: var(--v-row-two); line-height: var(--v-row-two-line); }
 .rows > li.two > .end input[type=checkbox] { margin-top: 1px; } /* on the middle of the two-line block */
-.rows > li.two > .text small { display: block; margin: 0; line-height: 16px; overflow: hidden; text-overflow: ellipsis; }
+.rows > li.two > .text small { display: block; margin: 0; line-height: var(--v-line-small); overflow: hidden; text-overflow: ellipsis; }
 .rows > li > .end {
   flex: none; display: inline-flex; gap: 8px; align-items: center;
   font-size: 12px; color: var(--sprite-muted);
 }
-.rows.pick > li { padding: 4px var(--key-hang); margin: 0; border-bottom: 0; border-radius: var(--r); }
+.rows.pick > li { padding: var(--v-pick-pad) var(--key-hang); margin: 0; border-bottom: 0; border-radius: var(--r); }
 .rows.pick > li.on { background: var(--sprite-accent-soft); }
-.empty { color: var(--sprite-muted); padding: 8px 0; }
+.empty { color: var(--sprite-muted); padding: var(--v-head-gap) 0; }
 
 /* The one thing that may be a card: something that waits for an answer now. */
 .asks {
   box-shadow: inset 0 0 0 1px var(--sprite-border); border-radius: 8px;
-  background: var(--sprite-surface); padding: 4px var(--key-hang); margin: 8px calc(0px - var(--key-hang)) 0; /* the card hangs: its text stays on the inset */
+  background: var(--sprite-surface); padding: var(--v-row-pad) var(--key-hang); margin: var(--v-head-gap) calc(0px - var(--key-hang)) 0; /* the card hangs: its text stays on the inset */
 }
 .asks > li:last-child { border-bottom: 0; }
 
 /* Dashboard */
 .dash { display: grid; grid-template-columns: calc(2 * var(--key-col) + var(--key-gutter)) var(--key-col); gap: 0 var(--key-gutter); }
 .dash > aside .group:first-child { margin-top: 0; }
-.today { display: grid; grid-template-columns: repeat(auto-fill, var(--key-col)); gap: 16px var(--key-gutter); padding-top: 12px; }
-.today article > small { font-size: 12px; line-height: 16px; color: var(--sprite-muted); display: block; }
-.today article > strong { display: block; font-size: 14px; line-height: 20px; font-weight: 600; margin: 2px 0 4px; }
+.today { display: grid; grid-template-columns: repeat(auto-fill, var(--key-col)); gap: var(--v-dash-gap) var(--key-gutter); padding-top: var(--v-dash-top); }
+.today article > small { font-size: 12px; line-height: var(--v-line-small); color: var(--sprite-muted); display: block; }
+.today article > strong { display: block; font-size: 14px; line-height: var(--v-line-tile); font-weight: 600; margin: calc(var(--v-tight) / 2) 0 var(--v-tight); }
 .today article.urgent > small { display: inline-flex; align-items: center; gap: 8px; }
 .today article.urgent > small::after { /* after the label, so the label starts on the column's keyline like its neighbours */
   content: ""; width: 7px; height: 7px; border-radius: 50%;
-  background: var(--sprite-accent); flex: none; align-self: flex-start; margin-top: 4px; /* whole pixels, on the label's capitals */
+  background: var(--sprite-accent); flex: none; align-self: flex-start; margin-top: calc((var(--v-line-small) - 8px) / 2); /* whole pixels, on the label's capitals */
 }
-.today .line { display: grid; grid-template-columns: calc(2 * var(--key-text) - 8px) 1fr auto; gap: 8px; line-height: 20px; align-items: baseline; }
+.today .line { display: grid; grid-template-columns: calc(2 * var(--key-text) - 8px) 1fr auto; gap: 8px; line-height: var(--v-line-tile); align-items: baseline; }
 .today .line > :first-child, .today .line > :last-child { color: var(--sprite-muted); }
-.today .answers { display: flex; gap: 8px; margin-top: 8px; }
+.today .answers { display: flex; gap: 8px; margin-top: var(--v-head-gap); }
 .today p { max-width: 44ch; }
-.today article > p.muted { margin-top: 4px; }
+.today article > p.muted { margin-top: var(--v-tight); }
 .goal { width: 56px; height: 5px; border-radius: 2.5px; background: var(--sprite-surface); overflow: hidden; }
 .goal i { display: block; height: 100%; background: var(--sprite-accent); }
 .goal.over i { background: var(--sprite-danger); }
@@ -191,37 +264,37 @@ kbd { display: inline-flex; align-items: center; justify-content: center; font: 
 /* Two panes: a list of things and the one that is open. */
 .panes { flex: 1; min-height: 0; display: grid; grid-template-columns: var(--key-list) minmax(0, 1fr); }
 .panes > .list { box-shadow: inset -1px 0 0 var(--hair); /* inside the list's width, so the open pane starts on the list keyline */ display: flex; flex-direction: column; min-height: 0; }
-.panes > .list > .scroll { overflow-y: auto; padding: 0 var(--key-hang) 8px; }
+.panes > .list > .scroll { overflow-y: auto; padding: 0 var(--key-hang) var(--v-head-gap); }
 .panes > .one { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.notes a { display: block; padding: 4px var(--key-hang); border-radius: var(--r); color: inherit; text-decoration: none; }
+.notes a { display: flex; flex-direction: column; justify-content: center; min-height: var(--v-row-two); padding: var(--v-pick-pad) var(--key-hang); border-radius: var(--r); color: inherit; text-decoration: none; }
 .notes a.on { background: var(--sprite-accent-soft); }
 .notes a span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.notes a .small { line-height: 16px; }
-.list h2 { font-size: 12px; font-weight: 600; color: var(--sprite-muted); padding: 12px var(--key-hang) 4px; }
+.notes a .small { line-height: var(--v-line-small); }
+.list h2 { font-size: 12px; font-weight: 600; color: var(--sprite-muted); padding: var(--v-dash-top) var(--key-hang) var(--v-tight); }
 
 /* The note: the editor's own type scale, text on the background, 66 characters wide. */
-.note { flex: 1; overflow-y: auto; padding: 24px var(--key-end) 32px var(--key-inset); font-size: 14px; line-height: 22px; }
+.note { flex: 1; overflow-y: auto; padding: var(--v-group) var(--key-end) var(--v-pane-bottom) var(--key-inset); font-size: 14px; line-height: var(--v-note-line); }
 .note > * { max-width: var(--key-read); margin-left: auto; margin-right: auto; }
-.note h1 { font-size: 22px; line-height: 28px; margin-bottom: 8px; }
-.note h2 { font-size: 15px; font-weight: 600; margin: 24px auto 4px; }
-.note p { margin-bottom: 8px; }
-.note .task { display: flex; gap: 8px; align-items: flex-start; padding: 2px 0; }
-.note .task input[type=checkbox] { margin-top: 3px; } /* a checkbox before text sits on the first line's capitals, also when the text wraps */
+.note h1 { font-size: 22px; line-height: var(--v-note-h1-line); margin-bottom: var(--v-note-p); }
+.note h2 { font-size: 15px; font-weight: 600; margin: var(--v-group) auto var(--v-tight); }
+.note p { margin-bottom: var(--v-note-p); }
+.note .task { display: flex; gap: 8px; align-items: flex-start; padding: var(--v-note-task-pad) 0; }
+.note .task input[type=checkbox] { margin-top: var(--v-note-check-top); } /* a checkbox before text sits on the first line's capitals, also when the text wraps */
 .note .task.done span { color: var(--sprite-muted); text-decoration: line-through; }
 .note .by-box { box-shadow: -10px 0 0 0 var(--sprite-background), -12px 0 0 0 color-mix(in srgb, var(--sprite-accent) 55%, var(--sprite-background)); }
 
 /* The open workflow. */
-.flow { flex: 1; overflow-y: auto; padding: 16px var(--key-end) 32px var(--key-inset); }
+.flow { flex: 1; overflow-y: auto; padding: var(--v-pane-top) var(--key-end) var(--v-pane-bottom) var(--key-inset); }
 .flow > * { max-width: var(--key-read); }
-.words { padding-top: 8px; line-height: 22px; }
+.words { padding-top: var(--v-head-gap); line-height: var(--v-note-line); }
 .words .in { padding-left: var(--key-text); }
 .words .when { color: var(--sprite-muted); }
-.actions { display: flex; gap: 8px; align-items: center; margin-top: 12px; }
+.actions { display: flex; gap: 8px; align-items: center; margin-top: var(--v-dash-top); }
 
 /* A small window: navigation stays under a third (244 px / 900 = 27.1%). */
 @media (max-width: 1000px) {
   #app { grid-template-columns: 44px minmax(0, 1fr); }
   .dash { grid-template-columns: calc(2 * var(--key-col) + var(--key-gutter)); }
-  .dash > aside .group:first-child { margin-top: 24px; }
+  .dash > aside .group:first-child { margin-top: var(--v-group); }
   .note > *, .flow > * { max-width: none; } /* the reading column is the pane: from the inset to the right inset */
 }

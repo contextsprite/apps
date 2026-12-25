@@ -669,15 +669,16 @@ function runBrowserAudit(dotBoxes) {
   }
 
   // ---------------------------------------------------------------------------
-  // 2. TITLE STRIPS: 36 px height, vertical centering, baseline across panes
+  // 2. TITLE STRIPS: --v-strip height (default 36 px), vertical centering, baseline across panes
   // ---------------------------------------------------------------------------
   const strips = [...document.querySelectorAll(".strip")].filter(visible);
   const stripBaselines = [];
   for (const strip of strips) {
     const sr = strip.getBoundingClientRect();
     const stripCenterY = (sr.top + sr.bottom) / 2;
-    if (Math.abs(sr.height - 36) > 0.5) {
-      add("strip-height", sel(strip), `strip height is ${R(sr.height)}px, expected 36px`, sr.height - 36);
+    const expectedStripH = parseFloat(getComputedStyle(strip).getPropertyValue("--v-strip")) || 36;
+    if (Math.abs(sr.height - expectedStripH) > 0.5) {
+      add("strip-height", sel(strip), `strip height is ${R(sr.height)}px, expected ${expectedStripH}px`, sr.height - expectedStripH);
     }
 
     const runs = allTextRuns(strip).filter((r) => !r.el.closest("button"));
@@ -1512,7 +1513,10 @@ async function checkTarget(cdp, target, theme, size, opts) {
 
     let url = target;
     if (!/^https?:|^file:/.test(url)) {
-      url = pathToFileURL(path.resolve(target)).href;
+      const hashIdx = url.indexOf("#");
+      const filePart = hashIdx >= 0 ? url.slice(0, hashIdx) : url;
+      const hashPart = hashIdx >= 0 ? url.slice(hashIdx) : "";
+      url = pathToFileURL(path.resolve(filePart)).href + hashPart;
     }
     // Append theme hash for mock pages if no hash present
     if (!opts.mockHost && !opts.initScript && !url.includes("#")) {

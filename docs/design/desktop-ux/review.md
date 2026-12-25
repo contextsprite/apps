@@ -94,6 +94,15 @@ quiet mark beside a paragraph the box changed, the keyboard shortcuts, the captu
 10. **An empty state is one muted line where the content would be**, saying what is missing and the
     key or button that makes one. No box, no heading over an empty group, no blank pane behind a
     divider.
+11. **Vertical rhythm comes from one set of variables (`--v-*`), never raw vertical pixel values.**
+    Line heights (`--v-line`, `--v-line-small`, `--v-line-tile`, `--v-note-line`, `--v-note-h1-line`,
+    `--v-row-two-line`), row heights (`--v-row`, `--v-row-two`), vertical paddings and gaps
+    (`--v-row-pad`, `--v-pick-pad`, `--v-group`, `--v-head-gap`, `--v-tight`, `--v-pane-top`,
+    `--v-pane-bottom`, `--v-dash-gap`, `--v-dash-top`, `--v-note-p`, `--v-note-task-pad`,
+    `--v-note-check-top`), and the title strip height (`--v-strip`) are defined once on `:root` (and
+    swapped as a single set via `data-density`). Control heights (27 px, 19 px, 15 px, 7 px, 5 px),
+    font sizes and horizontal keylines do not change with density. See "Vertical rhythm: three
+    densities" below.
 
 One change to a colour was needed: a second, lighter line colour (`--hair`) for dividers, and a
 fainter sidebar fill (3.5% instead of 6%), so that hairlines do not read as box edges. The palette
@@ -138,13 +147,15 @@ Rules 1 and 2 come first in the script too, each reported on its own:
    right-aligned time/count) shares one alphabetic baseline (`align-items: baseline`, spread ≤ 0.25
    px). Non-text inline marks (checkboxes, 7 px status dots, 5 px goal bars) centre optically on the
    text's cap height.
-5. **36 px title strips aligned across panes.** Every `.strip` has a full 36 px interior (use an
-   inset `box-shadow` hairline instead of `border-bottom` so bordered and borderless strips have the
-   same centre). Text baselines match across side-by-side strips (≤ 0.5 px) and controls sit
-   vertically centred.
-6. **4 px spacing grid.** Gaps, paddings, margins, and vertical rhythm between groups (24 px) are
-   multiples of 4 px (4, 8, 12, 16, 24, 32). Control heights (27 px, odd for rule 1) and row minimums (30 / 42 px)
-   remain as defined in the desktop rules.
+5. **Title strips (`--v-strip`, even height) aligned across panes.** Every `.strip` has a full
+   `var(--v-strip)` interior (36 / 40 / 44 px by density; use an inset `box-shadow` hairline instead
+   of `border-bottom` so bordered and borderless strips have the same centre). Text baselines match
+   across side-by-side strips (≤ 0.5 px) and odd-height controls sit vertically centred with 1 px
+   top margin.
+6. **4 px spacing grid.** Gaps, paddings, margins, and vertical rhythm between groups (`--v-group`:
+   24 / 32 / 40 px) are multiples of 4 px. Control heights (27 px, odd for rule 1) remain fixed; row
+   minimums (`--v-row`, `--v-row-two`) and all other vertical rhythm measures come from the `--v-*`
+   variables.
 7. **Icon rail box and stroke.** The 44 px rail has a full 44 px interior (the 1 px dividing
    hairline sits on `#content`, not inside `#sidebar`). Each hit area is 32×32 px centred on integer
    pixels (`left: 6px`, centre `22 px`), the selected mark fills that exact 32×32 box, and every
@@ -250,6 +261,71 @@ Proof that it bites: a copy of the Dashboard with the "Latest" heading moved 2 p
 Two things the check does not do. It accepts any keyline of the pane, so an edge on the wrong
 line of the right kind passes. And in a pane beside a second list at 1280 wide, both the centred
 and the from-the-inset reading lines exist, though a note uses one pair and a workflow the other.
+
+## Vertical rhythm: three densities (2026-12-25)
+
+The owner, looking at the final icon-rail design: "The desktop is seeming too tight vertically.
+Should we design for more white space?" The answer to the earlier "Everything's a box, and it's
+big" was fewer boxes and narrower navigation, not squeezed rows. Widths, the 44 px rail, the
+absence of boxes, font sizes and control sizes (27 px buttons/fields, 19 px badges, 15 px
+checkboxes) stay fixed; only vertical rhythm scales, through one set of `--v-*` variables in
+`after/after.css` (same names meant for `desktop/ui/app.css`).
+
+**Three sets by ratio on the 4 px unit:** **compact** is 1× (the current baseline); **regular**
+scales ~1.2× (+4 / +8 px steps on the 4 px unit); **roomy** scales ~1.4× (+8 / +16 px steps).
+Add `#compact`, `#regular` or `#roomy` to any mock page (combined with theme and grid by hyphens,
+e.g. `#dark-roomy`, `#light-regular-grid`).
+
+| Variable | What it sets | Compact (1×) | Regular (~1.2×) | Roomy (~1.4×) |
+|---|---|---:|---:|---:|
+| `--v-line` | body text line height (13 px text) | 19 px | 20 px | 22 px |
+| `--v-line-small` | secondary text line height (12 px text) | 16 px | 18 px | 20 px |
+| `--v-line-tile` | dashboard tile headline & schedule line height | 20 px | 22 px | 24 px |
+| `--v-row` | single-line row min-height | 30 px | 36 px | 40 px |
+| `--v-row-two` | two-line row min-height | 42 px | 48 px | 56 px |
+| `--v-row-two-line` | primary line height inside a two-line row | 18 px | 20 px | 22 px |
+| `--v-row-pad` | vertical padding of a single-line row and card | 4 px | 8 px | 8 px |
+| `--v-pick-pad` | vertical padding of a selectable list row | 4 px | 4 px | 4 px |
+| `--v-group` | space between groups (and note top padding) | 24 px | 32 px | 40 px |
+| `--v-head-gap` | space under a group heading (and minor vertical gaps) | 8 px | 12 px | 16 px |
+| `--v-tight` | tight vertical gap (heading sub-gap, tile sub-gap) | 4 px | 4 px | 8 px |
+| `--v-pane-top` | pane top padding (`.page`, `.flow`) | 16 px | 20 px | 24 px |
+| `--v-pane-bottom` | pane bottom padding (`.page`, `.flow`, `.note`) | 32 px | 40 px | 48 px |
+| `--v-strip` | title strip height | 36 px | 40 px | 44 px |
+| `--v-dash-gap` | space between dashboard tiles / sections | 16 px | 24 px | 32 px |
+| `--v-dash-top` | space above dashboard tiles, list headings and actions | 12 px | 16 px | 20 px |
+| `--v-note-line` | note body and workflow prose line height (14 px text) | 22 px | 24 px | 26 px |
+| `--v-note-h1-line` | note title line height (22 px text) | 28 px | 32 px | 36 px |
+| `--v-note-p` | paragraph spacing in a note | 8 px | 12 px | 16 px |
+| `--v-note-task-pad` | vertical padding on a note task row | 2 px | 4 px | 6 px |
+| `--v-note-check-top` | checkbox top offset in a note task | 3 px | 4 px | 5 px |
+
+**Keeping rule 1 at 0.00 px across all three sets:** strip heights stay even (`36 / 40 / 44 px`),
+so odd-height controls (`27 / 19 px`) still centre on 9-pixel capitals with `margin-top: 1px`;
+single-line rows compute `line-height: calc(var(--v-row) - 2 * var(--v-row-pad) - 1px)` (`21 / 19 /
+23 px`, always odd) so 15 px checkboxes stay on exact half-pixels; urgent status dots compute
+`margin-top: calc((var(--v-line-small) - 8px) / 2)` (`4 / 5 / 6 px`); and note checkboxes step
+`3 / 4 / 5 px` as `--v-note-line` steps `22 / 24 / 26 px`.
+
+**Figures per set** (measured in headless Chromium; list capacities are whole rows that fit in the
+list pane, and note lines are whole body lines that fit below the strip and top padding):
+
+| Metric | Compact (1×) | Regular (~1.2×) | Roomy (~1.4×) |
+|---|---:|---:|---:|
+| Dashboard items in view (1280×800) | 18 of 18 (487 px) | 18 of 18 (586 px) | 18 of 18 (684 px) |
+| Dashboard items in view (900×600) | 8 of 18 | 6 of 18 | 6 of 18 |
+| Notes in view in list (1280×800 / 900×600) | 17 / 12 | 15 / 11 | 13 / 9 |
+| Lines of a note in view (1280×800 / 900×600) | 33 / 24 | 30 / 22 | 27 / 19 |
+| Workflows in view in list (1280×800 / 900×600) | 16 / 11 | 13 / 9 | 11 / 8 |
+
+**Recommendation: Regular.** It gives rows, group headings and note paragraphs clear breathing room
+while still fitting all 18 Dashboard items at 1280×800 and all 9 Workflows at 900×600 without
+scrolling. Roomy pushes the 900×600 Workflows list into scrolling (8 of 9 in view) and trims a note
+viewport to 19 lines, while compact keeps the vertical tightness the owner flagged.
+
+**Check:** `align-check.mjs` passes all 36 checks (3 screens × 3 densities × 2 themes × 2 sizes)
+with **0 violations** (rule 1: 0 of 600 pairs off, worst 0.22 px; rule 2: 0 edges off a keyline).
+Captures of all three densities are in the first section of `index.html`.
 
 ## Alignment audit and automated check (`align-check.mjs`)
 
@@ -377,8 +453,10 @@ redraw, are dropped and archived under `after/old/` (links kept working in `inde
 ## Build cards, in order
 
 Each is an hour or less. Paths are under `desktop/`. Every visual card must pass
-`node docs/design/desktop-ux/align-check.mjs` (both themes, 1280×800 and 900×600), and each card's
-last line says which keylines its screens use.
+`node docs/design/desktop-ux/align-check.mjs` (both themes, 1280×800 and 900×600), use the `--v-*`
+vertical rhythm variables for every vertical measure (never a raw vertical `px` value outside
+invariant control/widget sizes and 1–2 px optical nudges), and each card's last line says which
+keylines its screens use.
 
 1. **The window is the size the stylesheet says.** Decide with the owner on their screen, then set
    the web view's zoom so the system text size setting does not also enlarge spacing and controls
@@ -387,11 +465,13 @@ last line says which keylines its screens use.
    buttons and fields with optically centred text, 19 px badge/pill metrics (12 px text), `tabular-nums` for
    numbers, group headings in sentence case and scoped so they do not reach the note editor
    (finding 12). `ui/app.css`, `ui/capture.css`.
-   Keylines: defines all ten `--key-*` variables in `ui/app.css`.
+   Keylines and vertical rhythm: defines all ten `--key-*` variables and all `--v-*` vertical rhythm
+   variables (set to the owner's chosen density) in `ui/app.css`; later cards read `--v-*` and never
+   write raw vertical `px` values.
 3. **Lists and facts without boxes.** `.list`, `dl.facts`, `.words`, `.log` lose fill and outline;
-   rows 30 and 42 px with hairlines, single-line baseline alignment, and shared left/right edges.
-   `ui/app.css`, `ui/app.js` (`item`), `ui/sections/sources.css`, `ui/sections/workflows.css`,
-   `ui/sections/memory.css`.
+   rows use `--v-row` and `--v-row-two` with hairlines, single-line baseline alignment, and shared
+   left/right edges. `ui/app.css`, `ui/app.js` (`item`), `ui/sections/sources.css`,
+   `ui/sections/workflows.css`, `ui/sections/memory.css`.
    Keylines: inset, text, end; list-inset and hang in second lists.
 4. **Navigation: 44 px icon rail (variant A).** Replace the 208 px sidebar with the 44 px icon rail
    (full 44 px interior, hairline on `#content`, seven 32×32 px icon buttons with 16×16 px 1.5 px
@@ -399,10 +479,10 @@ last line says which keylines its screens use.
    Ask to a `Ctrl K` overlay, remove the "Sprite" row, footer name and printed key hints.
    `ui/index.html`, `ui/app.css`, `ui/app.js`.
    Keylines: rail.
-5. **Title strip instead of page titles.** One 36 px strip per pane (full 36 px interior via inset
-   hairline so baselines match across panes, right padding matching pane padding); remove the 22 px
-   titles. `ui/index.html`, `ui/app.css`, `ui/app.js`, `ui/sections/dashboard.js`, `workflows.js`,
-   `sources.js`, `memory.js`.
+5. **Title strip instead of page titles.** One `var(--v-strip)` strip per pane (full interior via
+   inset hairline so baselines match across panes, right padding matching pane padding); remove the
+   22 px titles. `ui/index.html`, `ui/app.css`, `ui/app.js`, `ui/sections/dashboard.js`,
+   `workflows.js`, `sources.js`, `memory.js`.
    Keylines: inset and end (list-inset in a second list's strip).
 6. **Dashboard.** Approvals as the one card, workflow tiles as unboxed text, to-do (optically
    centred checkboxes), goals and pages in a side column that stacks under 1000 wide.
