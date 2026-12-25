@@ -83,6 +83,8 @@ pub async fn notes_open(app: tauri::State<'_, App>, open: tauri::State<'_, Open>
 #[tauri::command]
 pub async fn notes_apply(open: tauri::State<'_, Open>, note: String, edits: Vec<Value>, seen: u64) -> Result<(), String> {
     let host = open.now().filter(|host| host.id() == note).ok_or("That note is not open")?;
+    // New edits: the person is told again if these cannot be sent at closing.
+    open.told.store(false, Ordering::SeqCst);
     tauri::async_runtime::spawn_blocking(move || host.apply(&edits, seen))
         .await
         .map_err(|e| e.to_string())?
@@ -111,6 +113,12 @@ pub async fn notes_sync(window: tauri::Window, open: tauri::State<'_, Open>) -> 
     })
     .await
     .map_err(|e| e.to_string())?
+    .inspect(|answer| {
+        // The box has everything: an earlier "not sent" warning no longer stands.
+        if answer["sent"] == true {
+            open.told.store(false, Ordering::SeqCst);
+        }
+    })
 }
 
 /// The note is being left: send what is pending. `sent` false says it is

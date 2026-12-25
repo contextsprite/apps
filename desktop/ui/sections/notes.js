@@ -64,6 +64,7 @@
     let ready = false;    // open() has answered
     let early = [];       // batches that came before it did
     let closed = false;
+    let drains = [];      // resolvers of drained()
 
     function pump() {
       if (flying || !queue.length) return;
@@ -80,7 +81,11 @@
           for (const each of batch.concat(queue)) each.reject(new Error(String(error)));
           queue = [];
         },
-      ).finally(() => { flying = null; pump(); });
+      ).finally(() => {
+        flying = null;
+        pump();
+        if (!flying && !queue.length) { for (const done of drains.splice(0)) done(); }
+      });
     }
 
     function show(batch) {
@@ -121,6 +126,8 @@
         return () => listeners.delete(listener);
       },
       idle: () => !flying && !queue.length,
+      // Every edit handed over has been answered by the Rust side (taken or refused).
+      drained: () => (!flying && !queue.length) ? Promise.resolve() : new Promise(done => drains.push(done)),
       close() { closed = true; stop.then(off => off()); },
     };
   }
@@ -206,6 +213,9 @@
     clearTimeout(sendTimer);
     watch(false);
     was.editor.destroy();
+    // Edits still on their way reach the note before it is closed: closing
+    // first would refuse them ("not open") and miss them when sending.
+    await was.host.drained();
     was.host.close();
     holder.replaceChildren();
     state('saved');

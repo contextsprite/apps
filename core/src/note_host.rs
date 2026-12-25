@@ -128,10 +128,12 @@ impl HostState {
             for change in &unseen {
                 shift(&mut edit, change, false);
             }
-            for change in &mut unseen {
-                shift(change, raw, true);
-            }
+            // The unseen changes are moved past this edit only once the note
+            // has taken it: a refused edit leaves them where they were.
             if op == "delete_text" && edit["len"].as_u64() == Some(0) {
+                for change in &mut unseen {
+                    shift(change, raw, true);
+                }
                 continue;
             }
             // A kind the note document does not know is kept as a paragraph.
@@ -146,6 +148,9 @@ impl HostState {
             };
             let parsed: Edit = serde_json::from_value(edit).map_err(|e| e.to_string())?;
             let made = write(&parsed)?;
+            for change in &mut unseen {
+                shift(change, raw, true);
+            }
             if let (Some(editor_id), Some(note_id)) = (editor_id, made.first()) {
                 self.to_note.insert(editor_id.clone(), note_id.clone());
                 self.to_editor.insert(note_id.clone(), editor_id);
@@ -606,6 +611,23 @@ mod tests {
             pair.apply(&[json!({ "op": "insert_text", "block": ids[1], "offset": 0, "text": "x" })], 1)
                 .is_err()
         );
+    }
+
+    #[test]
+    fn a_refused_edit_does_not_move_the_changes_it_had_not_seen() {
+        let mut pair = Pair::new();
+        let ids = pair.ids();
+        pair.remote(&[json!({ "op": "insert_text", "block": ids[0], "offset": 10, "text": "[box] " })]);
+        // Refused by the note: it would have pulled the unseen change to the start.
+        assert!(
+            pair.apply(&[json!({ "op": "delete_text", "block": ids[0], "offset": 0, "len": 500 })], 0)
+                .is_err()
+        );
+        assert_eq!(pair.texts()[0], "First para[box] graph.");
+        // An edit before the unseen change, still without seeing it, stays where it was made.
+        pair.apply(&[json!({ "op": "insert_text", "block": ids[0], "offset": 5, "text": "!" })], 0)
+            .unwrap();
+        assert_eq!(pair.texts()[0], "First! para[box] graph.");
     }
 
     #[test]
