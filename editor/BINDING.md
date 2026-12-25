@@ -90,9 +90,12 @@ Rules:
 | `src/bound/types.ts` | The interface. |
 | `src/bound/binding.ts` | The binding: editor events to edits, host changes to redraws. |
 | `src/bound/marks.ts` | Mark and text arithmetic, no editor types. |
+| `src/bound/moves.ts` | Moving an edit past one made without seeing it; used for changes held during a composition. |
 | `src/bound/index.ts` | `mountBound`. |
 | `vite.bound.config.ts` | Builds `desktop/ui/editor/editor-bound.js`: `npm run build`. |
 | `test/bound-binding.test.ts` | Unit tests. |
+| `test/bound-together.test.ts` | Two writers: selection, block moves and composition, on the stand-in host. |
+| `test/notes-page.test.ts` | Two writers from the page's side: the real `desktop/ui/sections/notes.js` with the binding and the editor. `test/notes-moves.json` holds the cases the Rust host's tests read too. |
 | `../desktop/ui/editor/memory-host.js` | Stand-in host, plain JavaScript: one note in memory, `remote(edits)` plays a second writer. It does not merge. |
 | `../desktop/ui/editor/demo-bound.html` | Demo page on the stand-in. Serve the folder: `python3 -m http.server -d desktop/ui/editor`. |
 | `scripts/demo-bound-check.mjs` | Opens the demo in headless Chromium, types real keys while the second writer types, measures. |
@@ -113,8 +116,15 @@ Rules:
 - The binding finds what changed by comparing a block's text with what it
   last sent (one replaced run, never cutting an emoji's two halves apart). In repeated letters the offset it reports can
   differ from where the key landed; the text is the same.
-- A selection (not a bare caret) in a block that another writer changes
-  collapses to a caret. Composing text (Korean, Japanese) during a remote
-  change was not tried.
+- A selection keeps both ends on their characters through another writer's
+  change, by the caret's rule; if the block one end is in is removed, a caret
+  is left at the other end. Changes that arrive while text is being composed
+  (an input method, a dead key) are held until the composition ends and then
+  drawn, moved past what was composed (`src/bound/moves.ts`). This is tested
+  with composition events in jsdom only; no real input method was tried.
+- Two writers changing the order of blocks at the same moment can end with
+  the blocks in a different order on the page and in the note, and a join
+  by one writer loses what the other typed in the joined block. The cases
+  are in `test/notes-page.test.ts`, marked as expected to fail.
 - `mountBound` reads the focused block and caret offset from two private
   fields of the Editor class.

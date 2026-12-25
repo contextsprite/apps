@@ -338,7 +338,11 @@ pub fn shifted(mut edit: Value, by: &Value, tie: bool) -> Vec<Value> {
     // Two new blocks at one place: the person's comes first, so the other
     // writer's (the one moved with `tie`) is put on the far side of it.
     if tie && edit["op"] == "insert_block" && by["op"] == "insert_block" && by["id"].is_string() && edit["at"] == by["at"] {
-        let side = if edit["at"] == "end" || edit["at"].get("before").is_some() { "before" } else { "after" };
+        let side = if edit["at"] == "end" || edit["at"].get("before").is_some() {
+            "before"
+        } else {
+            "after"
+        };
         edit["at"] = json!({ side: by["id"] });
         return vec![edit];
     }
@@ -1316,5 +1320,585 @@ mod tests {
         // The long-block fallback: one replaced run.
         let (long_a, long_b) = ("a".repeat(3000), "b".repeat(3000));
         assert_eq!(text_runs(&long_a, &long_b), vec![(0, 3000, long_b.clone())]);
+    }
+
+    // ---- typing together: text, blocks and the caret (notes design, section 2, card 5) ----
+    //
+    // The host is the real one on the real note document. The page is the
+    // model below, which follows desktop/ui/sections/notes.js and the
+    // binding; the real page code is tested against a stand-in host in
+    // editor/test/notes-page.test.ts. The two meet in the shared cases of
+    // editor/test/notes-moves.json. All text is invented.
+
+    impl Pair {
+        fn of(markdown: &str) -> Self {
+            let note = Note::from_markdown(1, "device:test", "Demo", markdown).unwrap();
+            let other = Note::open(&note.snapshot().unwrap(), 2, "box").unwrap();
+            Pair {
+                note,
+                other,
+                state: HostState::default(),
+                last: None,
+            }
+        }
+
+        /// (id, text) of every block, as the editor is given them.
+        fn shown(&self) -> Vec<(String, String)> {
+            self.state.open(&self.note)["blocks"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|b| (b["id"].as_str().unwrap().to_string(), b["text"].as_str().unwrap().to_string()))
+                .collect()
+        }
+    }
+
+    /// A text after text edits of one block, in order.
+    fn put_all(text: &str, edits: &[Value]) -> String {
+        let mut units: Vec<u16> = text.encode_utf16().collect();
+        for edit in edits {
+            let at = edit["offset"].as_u64().unwrap() as usize;
+            match edit["op"].as_str() {
+                Some("insert_text") => {
+                    units.splice(at..at, edit["text"].as_str().unwrap().encode_utf16());
+                }
+                Some("delete_text") => {
+                    units.drain(at..at + edit["len"].as_u64().unwrap() as usize);
+                }
+                _ => {}
+            }
+        }
+        String::from_utf16(&units).unwrap()
+    }
+
+    #[test]
+    fn moves_the_shared_cases_end_on_one_text_on_the_host_and_on_the_page() {
+        let file: Value = serde_json::from_str(include_str!("../../editor/test/notes-moves.json")).unwrap();
+        let text = file["text"].as_str().unwrap();
+        let cases = file["cases"].as_array().unwrap();
+        assert!(cases.len() >= 19);
+        for case in cases {
+            let name = case["name"].as_str().unwrap();
+            let want = case["want"].as_str().unwrap();
+            let mut pair = Pair::of(text);
+            let block = pair.ids()[0].clone();
+            let named = |edits: &Value| -> Vec<Value> {
+                let mut edits = edits.as_array().unwrap().clone();
+                for edit in &mut edits {
+                    edit["block"] = json!(block);
+                }
+                edits
+            };
+            let (page, the_box) = (named(&case["page"]), named(&case["box"]));
+            // The rule by itself, both ways round.
+            let (page_after, box_after) = crossed(page.clone(), the_box.clone(), false);
+            assert_eq!(
+                put_all(&put_all(text, &the_box), &page_after),
+                want,
+                "the person's edits after the box's: {name}"
+            );
+            assert_eq!(put_all(&put_all(text, &page), &box_after), want, "the box's edits after the person's: {name}");
+            // The host: the box's edits are merged, then the person's arrive, made without them.
+            let changes = pair.remote(&the_box);
+            pair.apply(&page, 0).unwrap();
+            assert_eq!(pair.texts()[0], want, "the note: {name}");
+            // The page: its own edits, then the host's changes moved past them.
+            let (shown, _) = crossed(changes, page.clone(), true);
+            assert_eq!(put_all(&put_all(text, &page), &shown), want, "the page: {name}");
+        }
+    }
+
+    #[test]
+    fn blocks_the_box_adds_removes_and_moves_blocks_next_to_the_one_being_typed_in() {
+        let mut pair = Pair::of("Alpha\n\nBravo\n\nCharlie");
+        let ids = pair.ids();
+        pair.remote(&[json!({ "op": "insert_block", "at": { "after": ids[0] }, "kind": "paragraph", "text": "Box" })]);
+        pair.remote(&[json!({ "op": "delete_block", "block": ids[0] })]);
+        pair.remote(&[json!({ "op": "move_block", "block": ids[2], "at": "start" })]);
+        // Typed before any of the three was shown.
+        pair.apply(&[json!({ "op": "insert_text", "block": ids[1], "offset": 5, "text": "!" })], 0)
+            .unwrap();
+        assert_eq!(pair.texts(), ["Charlie", "Box", "Bravo!"]);
+    }
+
+    #[test]
+    fn blocks_both_add_a_block_after_the_same_block_and_the_persons_comes_first_on_both_sides() {
+        let mut pair = Pair::of("Alpha\n\nBravo");
+        let ids = pair.ids();
+        let changes = pair.remote(&[json!({ "op": "insert_block", "at": { "after": ids[0] }, "kind": "paragraph", "text": "Box" })]);
+        let mine = json!({ "op": "insert_block", "at": { "after": ids[0] }, "id": "p-1", "kind": "paragraph", "level": 0, "checked": false, "text": "Mine" });
+        pair.apply(std::slice::from_ref(&mine), 0).unwrap();
+        assert_eq!(pair.texts(), ["Alpha", "Mine", "Box", "Bravo"]);
+        // The page has its own block after Alpha and is told to put the box's after that one.
+        let (shown, _) = crossed(changes, vec![mine], true);
+        assert_eq!(shown.len(), 1);
+        assert_eq!(shown[0]["at"], json!({ "after": "p-1" }));
+    }
+
+    #[test]
+    fn blocks_the_box_removes_the_block_being_typed_in_and_the_edit_is_refused() {
+        // The design: an edit of a block the note no longer has is refused,
+        // not put somewhere else, and the page reads the note again. The
+        // removal wins; what was typed in that block is not kept.
+        let mut pair = Pair::of("Alpha\n\nBravo");
+        let ids = pair.ids();
+        pair.remote(&[json!({ "op": "delete_block", "block": ids[1] })]);
+        let why = pair
+            .apply(&[json!({ "op": "insert_text", "block": ids[1], "offset": 5, "text": "!" })], 0)
+            .unwrap_err();
+        assert!(why.contains("removed"), "{why}");
+        assert_eq!(pair.texts(), ["Alpha"]);
+        // What the page reads again is the note, with both numbers.
+        let opened = pair.state.open(&pair.note);
+        assert_eq!((opened["counter"].as_u64(), opened["applied"].as_u64()), (Some(1), Some(1)));
+        assert_eq!(opened["blocks"].as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn blocks_the_box_splits_the_block_being_typed_in() {
+        // A split by the box: the tail deleted, a new block with it.
+        for (offset, want) in [(2, ["HePllo", " World"]), (8, ["HelloP", " World"])] {
+            let mut pair = Pair::of("Hello World");
+            let ids = pair.ids();
+            pair.remote(&[
+                json!({ "op": "delete_text", "block": ids[0], "offset": 5, "len": 6 }),
+                json!({ "op": "insert_block", "at": { "after": ids[0] }, "kind": "paragraph", "text": " World" }),
+            ]);
+            // Typed before the split was shown. After the split point the
+            // text stays in the first block, at its end: kept, not carried over.
+            pair.apply(&[json!({ "op": "insert_text", "block": ids[0], "offset": offset, "text": "P" })], 0)
+                .unwrap();
+            assert_eq!(pair.texts(), want);
+        }
+    }
+
+    #[test]
+    fn blocks_the_person_splits_and_joins_blocks_the_box_types_in() {
+        // Split, the box typing in what becomes the second half: its text stays in the first block.
+        let mut pair = Pair::of("Hello World");
+        let ids = pair.ids();
+        pair.remote(&[json!({ "op": "insert_text", "block": ids[0], "offset": 8, "text": "[box]" })]);
+        pair.apply(
+            &[
+                json!({ "op": "delete_text", "block": ids[0], "offset": 5, "len": 6 }),
+                json!({ "op": "insert_block", "at": { "after": ids[0] }, "id": "p-1", "kind": "paragraph", "level": 0, "checked": false, "text": " World" }),
+            ],
+            0,
+        )
+        .unwrap();
+        assert_eq!(pair.texts(), ["Hello[box]", " World"]);
+
+        // Join, the box typing in the first block.
+        let mut pair = Pair::of("Hello\n\nWorld");
+        let ids = pair.ids();
+        pair.remote(&[json!({ "op": "insert_text", "block": ids[0], "offset": 0, "text": "[box] " })]);
+        pair.apply(
+            &[
+                json!({ "op": "insert_text", "block": ids[0], "offset": 5, "text": "World" }),
+                json!({ "op": "delete_block", "block": ids[1] }),
+            ],
+            0,
+        )
+        .unwrap();
+        assert_eq!(pair.texts(), ["[box] HelloWorld"]);
+    }
+
+    // Expected to fail (the fix is larger than this card). The person joins
+    // two blocks (the second block's text put into the first, then the
+    // second removed) while the box types in the second. Smallest case:
+    // blocks "Hello", "World"; the box puts "[box]" at 5 in the second; the
+    // person joins. Wanted: "[box]" somewhere in the note. Got "HelloWorld":
+    // `apply_past` gives `delete_block` to the note as it is, and the block
+    // goes with what the box wrote in it. The page ends on the same text, so
+    // the two agree, but another writer's text is lost. A fix needs a join
+    // the note document understands, or the host to carry the unseen text
+    // of a removed block over.
+    #[test]
+    #[should_panic(expected = "the box's text is kept")]
+    fn blocks_the_person_joins_two_blocks_while_the_box_types_in_the_second() {
+        let mut pair = Pair::of("Hello\n\nWorld");
+        let ids = pair.ids();
+        pair.remote(&[json!({ "op": "insert_text", "block": ids[1], "offset": 5, "text": "[box]" })]);
+        pair.apply(
+            &[
+                json!({ "op": "insert_text", "block": ids[0], "offset": 5, "text": "World" }),
+                json!({ "op": "delete_block", "block": ids[1] }),
+            ],
+            0,
+        )
+        .unwrap();
+        assert!(pair.texts().concat().contains("[box]"), "the box's text is kept: {:?}", pair.texts());
+    }
+
+    // Expected to fail, the same loss the other way round. The box joins
+    // two blocks while the person types in the second: the person's edit is
+    // of a block the note no longer has and is refused (`apply_past`, "that
+    // block was removed on another device"), the page reads the note again,
+    // and what was typed is gone. The design says a refusal takes "a fault,
+    // not a second writer"; here a second writer reaches it.
+    #[test]
+    #[should_panic(expected = "the person's text is kept")]
+    fn blocks_the_box_joins_two_blocks_while_the_person_types_in_the_second() {
+        let mut pair = Pair::of("Hello\n\nWorld");
+        let ids = pair.ids();
+        pair.remote(&[
+            json!({ "op": "insert_text", "block": ids[0], "offset": 5, "text": "World" }),
+            json!({ "op": "delete_block", "block": ids[1] }),
+        ]);
+        pair.apply(&[json!({ "op": "insert_text", "block": ids[1], "offset": 5, "text": "!" })], 0)
+            .expect("the person's text is kept");
+    }
+
+    // Expected to fail (larger than this card). Blocks Alpha, Bravo,
+    // Charlie. The person adds a block after Charlie while the box moves
+    // Charlie to the start. The note puts the new block after Charlie where
+    // it now is; the page had it at the end and only moves Charlie.
+    // `shifted` has no rule for a block move against a new block, and the
+    // page is not told where the note put its block.
+    #[test]
+    #[should_panic(expected = "one order")]
+    fn blocks_the_box_moves_a_block_while_the_person_adds_one_after_it() {
+        let mut pair = Pair::of("Alpha\n\nBravo\n\nCharlie");
+        let mut sheet = Sheet::new(&pair);
+        let ids = pair.ids();
+        sheet.typed(vec![
+            json!({ "op": "insert_block", "at": { "after": ids[2] }, "id": "p-1", "kind": "paragraph", "level": 0, "checked": false, "text": "Mine" }),
+        ]);
+        sheet.box_writes(&mut pair, &[json!({ "op": "move_block", "block": ids[2], "at": "start" })]);
+        sheet.settle(&mut pair);
+        assert_eq!(sheet.shown(), pair.shown(), "one order");
+    }
+
+    /// The page on every block: notes.js (`show`, the edits on their way)
+    /// and the binding (where a new block goes, where the caret is).
+    struct Sheet {
+        blocks: Vec<(String, Vec<u16>)>,
+        seen: u64,
+        calls: u64,
+        /// (call number, edits as made, as they stand now, seen when made, given to the host)
+        mine: Vec<(u64, Vec<Value>, Vec<Value>, u64, bool)>,
+        coming: Vec<Value>,
+        /// Blocks the person removed, and the block before each.
+        gone: HashMap<String, Option<String>>,
+        caret: Option<(String, usize)>,
+        made: u64,
+        refused: u64,
+    }
+
+    impl Sheet {
+        fn new(pair: &Pair) -> Self {
+            let mut sheet = Sheet {
+                blocks: Vec::new(),
+                seen: 0,
+                calls: 0,
+                mine: Vec::new(),
+                coming: Vec::new(),
+                gone: HashMap::new(),
+                caret: None,
+                made: 0,
+                refused: 0,
+            };
+            sheet.read(pair);
+            sheet
+        }
+
+        /// The note is read from the host, as after `open`.
+        fn read(&mut self, pair: &Pair) {
+            let opened = pair.state.open(&pair.note);
+            self.blocks = pair.shown().into_iter().map(|(id, text)| (id, text.encode_utf16().collect())).collect();
+            self.seen = opened["counter"].as_u64().unwrap();
+            self.calls = opened["applied"].as_u64().unwrap();
+            self.mine.clear();
+            self.gone.clear();
+            let seen = self.seen;
+            self.coming.retain(|batch| batch["counter"].as_u64().unwrap() > seen);
+            // The caret stays in its block if the block is still there, inside its text.
+            self.caret = self.caret.take().and_then(|(block, offset)| {
+                let len = self.blocks.iter().find(|b| b.0 == block)?.1.len();
+                Some((block, offset.min(len)))
+            });
+        }
+
+        fn shown(&self) -> Vec<(String, String)> {
+            self.blocks.iter().map(|(id, units)| (id.clone(), String::from_utf16(units).unwrap())).collect()
+        }
+
+        fn index(&self, at: &Value) -> usize {
+            if at == "start" {
+                return 0;
+            }
+            if let Some(id) = at["after"].as_str() {
+                let mut id = Some(id.to_string());
+                while let Some(before) = id.as_ref().and_then(|now| self.gone.get(now)) {
+                    id = before.clone();
+                }
+                let Some(id) = id else { return 0 };
+                return self.blocks.iter().position(|b| b.0 == id).map_or(self.blocks.len(), |i| i + 1);
+            }
+            let id = at["before"].as_str().unwrap_or("");
+            self.blocks.iter().position(|b| b.0 == id).unwrap_or(self.blocks.len())
+        }
+
+        fn put(&mut self, change: &Value, mine: bool) {
+            let block = change["block"].as_str().unwrap_or("").to_string();
+            let at = self.blocks.iter().position(|b| b.0 == block);
+            let offset = change["offset"].as_u64().unwrap_or(0) as usize;
+            match (change["op"].as_str(), at) {
+                (Some("insert_text"), Some(i)) => {
+                    let text: Vec<u16> = change["text"].as_str().unwrap().encode_utf16().collect();
+                    match &mut self.caret {
+                        Some((b, c)) if !mine && *b == block && offset < *c => *c += text.len(),
+                        _ => {}
+                    }
+                    if mine {
+                        self.caret = Some((block, offset + text.len()));
+                    }
+                    self.blocks[i].1.splice(offset..offset, text);
+                }
+                (Some("delete_text"), Some(i)) => {
+                    let len = change["len"].as_u64().unwrap() as usize;
+                    match &mut self.caret {
+                        Some((b, c)) if !mine && *b == block && offset < *c => *c -= len.min(*c - offset),
+                        _ => {}
+                    }
+                    if mine {
+                        self.caret = Some((block, offset));
+                    }
+                    self.blocks[i].1.drain(offset..offset + len);
+                }
+                (Some("insert_block"), _) => {
+                    let i = self.index(&change["at"]);
+                    let id = change["id"].as_str().unwrap().to_string();
+                    self.blocks.insert(i, (id, change["text"].as_str().unwrap_or("").encode_utf16().collect()));
+                }
+                (Some("delete_block"), Some(i)) => {
+                    if mine {
+                        self.gone.insert(block.clone(), i.checked_sub(1).map(|before| self.blocks[before].0.clone()));
+                    }
+                    self.blocks.remove(i);
+                    if self.caret.as_ref().is_some_and(|(b, _)| *b == block) {
+                        self.caret = None;
+                    }
+                }
+                (Some("move_block"), Some(i)) => {
+                    let moved = self.blocks.remove(i);
+                    let to = self.index(&change["at"]);
+                    self.blocks.insert(to, moved);
+                }
+                _ => {}
+            }
+        }
+
+        /// The person's edits: on the page at once, to the host later, as one call.
+        fn typed(&mut self, edits: Vec<Value>) {
+            for edit in &edits {
+                self.put(edit, true);
+            }
+            self.calls += 1;
+            self.mine.push((self.calls, edits.clone(), edits, self.seen, false));
+        }
+
+        /// Enter at a place: the tail goes into a new block the page names.
+        fn split(&mut self, i: usize, at: usize) {
+            let (id, units) = self.blocks[i].clone();
+            self.made += 1;
+            let mut edits = Vec::new();
+            if at < units.len() {
+                edits.push(json!({ "op": "delete_text", "block": id, "offset": at, "len": units.len() - at }));
+            }
+            edits.push(json!({ "op": "insert_block", "at": { "after": id }, "id": format!("p-{}", self.made),
+                "kind": "paragraph", "level": 0, "checked": false, "text": String::from_utf16(&units[at..]).unwrap() }));
+            self.typed(edits);
+        }
+
+        /// Backspace at the start of a block: its text goes to the end of the one before.
+        fn join(&mut self, i: usize) {
+            let (id, units) = self.blocks[i].clone();
+            let (before, len) = (self.blocks[i - 1].0.clone(), self.blocks[i - 1].1.len());
+            let mut edits = Vec::new();
+            if !units.is_empty() {
+                edits.push(json!({ "op": "insert_text", "block": before, "offset": len, "text": String::from_utf16(&units).unwrap() }));
+            }
+            edits.push(json!({ "op": "delete_block", "block": id }));
+            self.typed(edits);
+        }
+
+        fn box_writes(&mut self, pair: &mut Pair, edits: &[Value]) {
+            pair.remote(edits);
+            self.coming.extend(pair.last.clone());
+        }
+
+        /// The oldest call not given to the host is given to it. A refusal: the page reads the note again.
+        fn send(&mut self, pair: &mut Pair) -> bool {
+            let Some(next) = self.mine.iter_mut().find(|each| !each.4) else {
+                return false;
+            };
+            next.4 = true;
+            if pair.apply(&next.1, next.3).is_err() {
+                self.refused += 1;
+                self.read(pair);
+            }
+            true
+        }
+
+        fn show(&mut self) -> bool {
+            if self.coming.is_empty() {
+                return false;
+            }
+            let batch = self.coming.remove(0);
+            let applied = batch["applied"].as_u64().unwrap();
+            self.mine.retain(|each| each.0 > applied);
+            let mut changes = batch["changes"].as_array().unwrap().clone();
+            for each in &mut self.mine {
+                let (past, now) = crossed(changes, std::mem::take(&mut each.2), true);
+                changes = past;
+                each.2 = now;
+            }
+            self.seen = batch["counter"].as_u64().unwrap();
+            for change in &changes {
+                if !(change["op"] == "delete_text" && change["len"] == 0) {
+                    self.put(change, false);
+                }
+            }
+            true
+        }
+
+        fn settle(&mut self, pair: &mut Pair) {
+            while self.send(pair) || self.show() {}
+        }
+
+        fn caret_is_valid(&self) -> bool {
+            self.caret
+                .as_ref()
+                .is_none_or(|(block, offset)| self.blocks.iter().any(|b| b.0 == *block && *offset <= b.1.len()))
+        }
+    }
+
+    /// One round of the random test. Both write text; blocks are put in,
+    /// taken out, split, joined and moved by the box when `by_box`, and
+    /// split and joined by the person otherwise.
+    fn together_round(seed: u64, by_box: bool) -> u64 {
+        let mut state = seed | 1;
+        let mut next = move |below: usize| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state % below.max(1) as u64) as usize
+        };
+        let mut pair = Pair::of("First paragraph.\n\nSecond one.\n\nThird.");
+        let mut sheet = Sheet::new(&pair);
+        for step in 0..20 {
+            match next(10) {
+                0..=2 if !sheet.blocks.is_empty() => {
+                    let i = next(sheet.blocks.len());
+                    let (id, len) = (sheet.blocks[i].0.clone(), sheet.blocks[i].1.len());
+                    if len > 2 && next(3) == 0 {
+                        let at = next(len - 1);
+                        let len = 1 + next((len - at).min(3));
+                        sheet.typed(vec![json!({ "op": "delete_text", "block": id, "offset": at, "len": len })]);
+                    } else {
+                        let (at, text) = (next(len + 1), ["p", "qq", "rrr"][next(3)]);
+                        sheet.typed(vec![json!({ "op": "insert_text", "block": id, "offset": at, "text": text })]);
+                    }
+                }
+                3 if !by_box && !sheet.blocks.is_empty() => {
+                    let i = next(sheet.blocks.len());
+                    if i > 0 && next(2) == 0 {
+                        sheet.join(i);
+                    } else {
+                        let at = next(sheet.blocks[i].1.len() + 1);
+                        sheet.split(i, at);
+                    }
+                }
+                4 if sheet.coming.len() < 6 => {
+                    let blocks = pair.other.blocks();
+                    let b = &blocks[next(blocks.len())];
+                    let len = b.text.len();
+                    let kind = next(4);
+                    let edits = if len > 3 && kind == 0 {
+                        let at = next(len - 1);
+                        vec![json!({ "op": "delete_text", "block": b.id, "offset": at, "len": 1 + next((len - at).min(4)) })]
+                    } else if len > 3 && kind == 1 {
+                        let at = next(len - 2);
+                        vec![
+                            json!({ "op": "delete_text", "block": b.id, "offset": at, "len": 2 }),
+                            json!({ "op": "insert_text", "block": b.id, "offset": at, "text": "EE" }),
+                        ]
+                    } else {
+                        let (at, text) = (next(len + 1), ["B", "CC", "DDD"][next(3)]);
+                        vec![json!({ "op": "insert_text", "block": b.id, "offset": at, "text": text })]
+                    };
+                    sheet.box_writes(&mut pair, &edits);
+                }
+                5 if by_box && sheet.coming.len() < 6 => {
+                    let blocks = pair.other.blocks();
+                    let i = next(blocks.len());
+                    let b = &blocks[i];
+                    let edits = match next(5) {
+                        0 => vec![json!({ "op": "insert_block", "at": { "after": b.id }, "kind": "paragraph", "text": "Box block" })],
+                        1 if blocks.len() > 1 => vec![json!({ "op": "delete_block", "block": b.id })],
+                        2 if b.text.len() > 1 => {
+                            let at = next(b.text.len());
+                            vec![
+                                json!({ "op": "delete_text", "block": b.id, "offset": at, "len": b.text.len() - at }),
+                                json!({ "op": "insert_block", "at": { "after": b.id }, "kind": "paragraph", "text": b.text[at..] }),
+                            ]
+                        }
+                        3 if i > 0 && !b.text.is_empty() => vec![
+                            json!({ "op": "insert_text", "block": blocks[i - 1].id, "offset": blocks[i - 1].text.len(), "text": b.text }),
+                            json!({ "op": "delete_block", "block": b.id }),
+                        ],
+                        _ if blocks.len() > 1 => vec![json!({ "op": "move_block", "block": b.id, "at": if i == 0 { "end" } else { "start" } })],
+                        _ => vec![],
+                    };
+                    if !edits.is_empty() {
+                        sheet.box_writes(&mut pair, &edits);
+                    }
+                }
+                6 | 7 => {
+                    sheet.show();
+                }
+                _ => {
+                    sheet.send(&mut pair);
+                }
+            }
+            assert!(sheet.caret_is_valid(), "the caret after step {step}: {:?} in {:?}", sheet.caret, sheet.shown());
+        }
+        sheet.settle(&mut pair);
+        assert_eq!(sheet.shown(), pair.shown(), "the page and the note");
+        assert!(sheet.caret_is_valid(), "the caret at rest: {:?} in {:?}", sheet.caret, sheet.shown());
+        sheet.refused
+    }
+
+    #[test]
+    fn any_order_1000_rounds_of_typing_and_block_moves_end_on_one_text_and_a_valid_caret() {
+        // NOTES_SEED=<number> runs that one round again.
+        let only: Option<u64> = std::env::var("NOTES_SEED").ok().and_then(|s| s.parse().ok());
+        let first = 0x2545_f491_4f6c_dd1du64;
+        let mut refused = 0;
+        for round in 0..1000u64 {
+            let seed = only.unwrap_or(first.wrapping_add(round.wrapping_mul(0x9e37_79b9_7f4a_7c15)));
+            let by_box = only.map_or(round % 2 == 0, |_| std::env::var("NOTES_BY_BOX").is_ok());
+            match std::panic::catch_unwind(|| together_round(seed, by_box)) {
+                Ok(count) => refused += count,
+                Err(why) => {
+                    eprintln!(
+                        "typing together, from the host: failed with seed {seed}{} (NOTES_SEED={seed}{} runs it again)",
+                        if by_box {
+                            ", blocks moved by the box"
+                        } else {
+                            ", blocks moved by the person"
+                        },
+                        if by_box { " NOTES_BY_BOX=1" } else { "" }
+                    );
+                    std::panic::resume_unwind(why);
+                }
+            }
+            if only.is_some() {
+                break;
+            }
+        }
+        // The refusal and the reading again are part of what is tested.
+        assert!(only.is_some() || refused > 0, "no round had a refused edit");
     }
 }

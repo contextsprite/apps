@@ -377,6 +377,29 @@ describe("typing together, from the page (notes.js)", () => {
     same();
   });
 
+  it("composition: a batch that arrives while text is being composed waits, and the composed text and the batch end on one text", async () => {
+    await open("Hello World", "Other");
+    const text = page.root.querySelector('[data-block-id="b1"] [contenteditable]') as HTMLElement;
+    page.note.setCaret("b1", 5);
+    text.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+    page.boxWrites([ins("b1", 0, "[box] "), del("b1", 12, 5), ins("b2", 0, "An")]);
+    await page.show();
+    expect(page.texts()).toEqual(["Hello World", "Other"]);
+    // The input method writes into the page; the editor reads it from there.
+    const walker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT);
+    (walker.nextNode() as Text).insertData(5, "é");
+    await flush();
+    expect(page.texts()).toEqual(["Helloé World", "Other"]);
+    // The host is given the composed text as it stands after the batch it counts as shown.
+    await page.send();
+    expect(host.blocks.map((b) => b.text)).toEqual(["[box] Helloé ", "AnOther"]);
+    text.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));
+    await new Promise((done) => setTimeout(done, 0));
+    await page.settle();
+    expect(page.texts()).toEqual(["[box] Helloé ", "AnOther"]);
+    same();
+  });
+
   // ── Block moves ──────────────────────────────────────────────────
 
   it("blocks: the box inserts a block while the person types in the one before it and the one after it", async () => {
