@@ -82,8 +82,8 @@ kbd { display: inline-flex; align-items: center; justify-content: center; font: 
 .section:not(#s-notes) > h2:first-child,
 #workflows-root > h2:first-child,
 #settings-box > h2:first-child,
-#s-sources > div > h2:first-child,
-#s-memory > div > h2:first-child { margin-top: 0; }
+#s-sources .s-body > h2:first-child,
+#s-memory .m-body > h2:first-child { margin-top: 0; }
 
 #claim { min-height: 100%; display: grid; place-items: center; padding: 24px; }
 #claim form { width: min(440px, 100%); display: grid; gap: 12px; }
@@ -133,12 +133,18 @@ label.check { display: flex; align-items: center; gap: 8px; margin: 12px 0 4px; 
   flex: none; height: 36px; display: flex; align-items: center; gap: 8px;
   padding: 0 24px; box-shadow: inset 0 -1px 0 var(--hair);
 }
-.strip h1, .strip strong { font-size: 13px; font-weight: 600; line-height: 20px; margin: 0; }
-.strip .muted { line-height: 20px; }
+.strip h1, .strip strong {
+  font-size: 13px; font-weight: 600; line-height: 20px; margin: 0;
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.strip .muted { line-height: 20px; flex: none; white-space: nowrap; }
 .strip .state {
   margin-left: auto; font-size: 12px; line-height: 20px; color: var(--sprite-muted);
   display: inline-flex; align-items: center; gap: 6px; padding-top: 1px;
+  flex: none; white-space: nowrap;
 }
+.strip .state.bad { color: var(--sprite-danger); }
+.strip button { flex: none; }
 .strip.side { padding: 0 8px 0 16px; box-shadow: none; }
 .strip.side button { margin-left: auto; width: 26px; padding: 0; }
 
@@ -151,7 +157,6 @@ label.check { display: flex; align-items: center; gap: 8px; margin: 12px 0 4px; 
   height: 36px; min-height: 36px; padding: 0 24px; gap: 8px;
   box-shadow: inset 0 -1px 0 var(--hair);
 }
-#chat-pane { grid-template-rows: auto auto 1fr auto; }
 #threads button, .notes-list button { height: auto; line-height: 1.45; white-space: normal; }
 
 /* Ask overlay (Ctrl K). */

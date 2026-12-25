@@ -14,8 +14,6 @@ const el = (tag, cls, text) => {
 
 const STRIPS = {
   dashboard: () => ['Today', new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })],
-  memory: () => ['Memory', ''],
-  sources: () => ['Sources', ''],
   workflows: () => ['Workflows', ''],
   settings: () => ['Settings', ''],
 };
@@ -31,6 +29,7 @@ const sprite = {
 
   go(name) {
     if (!this.order.includes(name)) return;
+    dismissAsk(false);
     const from = this.sections[this.current];
     if (this.current !== name && from && from.hide) from.hide();
     this.current = name;
@@ -162,6 +161,7 @@ for (const button of $('sections').children) button.onclick = () => sprite.go(bu
 
 // Ctrl+N: a new note in Notes, a new thread anywhere else.
 function fresh() {
+  dismissAsk(false);
   const here = sprite.sections[sprite.current];
   if (here && here.fresh) return here.fresh();
   sprite.go('chat');
@@ -188,19 +188,51 @@ async function setZoom(next) {
 
 // ---- Ask overlay (Ctrl K) ----
 
+let askReturnFocus = null;
+
 function openAsk() {
+  if (!$('ask-overlay').hidden) return;
+  askReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  $('sidebar').inert = true;
+  $('content').inert = true;
   $('ask-overlay').hidden = false;
   $('ask').focus();
   $('ask').select();
 }
 
-function closeAsk() {
+function dismissAsk(restore = true) {
   if ($('ask-overlay').hidden) return;
   $('ask-overlay').hidden = true;
-  if (sprite.current) $('s-' + sprite.current).focus();
+  $('sidebar').inert = false;
+  $('content').inert = false;
+  const target = askReturnFocus;
+  askReturnFocus = null;
+  if (!restore) return;
+  if (target && target.isConnected && !target.closest('[hidden]')) target.focus();
+  else if (sprite.current) $('s-' + sprite.current).focus();
 }
 
+const closeAsk = () => dismissAsk(true);
+
+document.addEventListener('focusin', event => {
+  if (!$('ask-overlay').hidden && !$('ask-overlay').contains(event.target)) {
+    $('ask').focus();
+  }
+});
+
 addEventListener('keydown', event => {
+  if (!$('ask-overlay').hidden) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      return void closeAsk();
+    }
+    if (event.key === 'Tab') {
+      event.preventDefault();
+      $('ask').focus();
+      return;
+    }
+  }
   if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
   const key = event.key.toLowerCase();
   if (key === '=' || key === '+') { event.preventDefault(); return void setZoom(zoomLevel + 0.1); }
@@ -220,11 +252,10 @@ $('ask-form').onsubmit = async event => {
   const text = $('ask').value.trim();
   if (!text || !sprite.ready) return;
   $('ask').value = '';
-  closeAsk();
+  dismissAsk(false);
   sprite.go('chat');
   sprite.sections.chat.ask(text);
 };
-$('ask').onkeydown = event => { if (event.key === 'Escape') { event.preventDefault(); closeAsk(); } };
 $('ask-overlay').onclick = event => { if (event.target === $('ask-overlay')) closeAsk(); };
 
 // ---- joining a Sprite the person already has ----
@@ -277,12 +308,6 @@ $('claim-form').onsubmit = async event => {
 
 // The sections' files come after this one: start once they are all in.
 addEventListener('DOMContentLoaded', () => {
-  const notesSideHead = document.querySelector('#notes-root .notes-side > header');
-  if (notesSideHead) notesSideHead.classList.add('strip', 'side');
-  const notesPaneHead = document.querySelector('#notes-root .notes-pane > header');
-  if (notesPaneHead) notesPaneHead.classList.add('strip');
-  const notesMark = document.querySelector('#notes-root .notes-mark');
-  if (notesMark) notesMark.classList.add('state');
   initZoom();
   begin();
 });
