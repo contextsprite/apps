@@ -7,6 +7,11 @@
   let round = 0;          // which load is the latest, so an older answer is dropped
   let waiting = false;
 
+  // The two panes say what they are, so the grid's keylines (--key-* in
+  // chat.css) are worked out for each: the threads and the open conversation.
+  $('thread-col').dataset.pane = 'list';
+  $('chat-pane').dataset.pane = 'main';
+
   function updateTitle() {
     const t = threads.find(x => x.id === thread);
     $('chat-title').textContent = thread ? ((t && t.title) || 'New thread') : 'Sprite';
@@ -19,10 +24,13 @@
     const nav = $('threads');
     nav.replaceChildren();
     const add = (id, title, last, unread) => {
-      const button = el('button', (id === thread ? 'on ' : '') + (unread ? 'unread' : ''));
-      button.append(el('span', 'title', title), el('span', 'last', last || ''));
-      button.onclick = () => open(id);
-      nav.append(button);
+      // A row is a link, not a button: it takes none of the app's control sizes.
+      const row = el('a', (id === thread ? 'on ' : '') + (unread ? 'unread' : ''));
+      row.href = '#';
+      row.append(el('span', 'title', title));
+      if (last) row.append(el('span', 'last', last));
+      row.onclick = event => { event.preventDefault(); open(id); };
+      nav.append(row);
     };
     add('', 'Sprite', '', false);
     for (const t of all) add(t.id, t.title || 'New thread', t.last, t.unread && t.id !== thread);

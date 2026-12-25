@@ -1,21 +1,53 @@
-#s-chat { display: grid; grid-template-columns: 240px 1fr; }
-#thread-col { border-right: 1px solid var(--sprite-border); display: flex; flex-direction: column; min-height: 0; }
-#thread-col header { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; }
-#threads { overflow-y: auto; padding: 0 8px 8px; }
-#threads button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 8px 10px; }
-#threads button.on { background: var(--sprite-accent-soft); }
-#threads .title { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Chat: the threads in a slim second list, the conversation and its composer in one column.
+   Sizes follow docs/design/desktop-ux/after/after.css. The --key-* names are the
+   horizontal grid's keylines (review.md, "The grid guide"), measured from each pane's own edge. */
+#s-chat {
+  --key-list: 232px;       /* the second list's width */
+  --key-list-inset: 16px;  /* the list's inset, both sides */
+  --key-inset: 24px;       /* the conversation's left inset */
+  --key-end: 24px;         /* the conversation's right inset */
+  --key-text: 24px;
+  --key-hang: 8px;         /* how far the selected row's fill hangs outside its text */
+  --key-read: 620px;       /* the reading column, centred */
+  --chat-side: max(var(--key-inset), calc(50% - var(--key-read) / 2)); /* from the pane's edge to the column */
+  display: grid; grid-template-columns: var(--key-list) minmax(0, 1fr);
+}
+
+/* The threads. The hairline is drawn inside the list's width, so the conversation starts on the list keyline. */
+#thread-col { display: flex; flex-direction: column; min-width: 0; min-height: 0; line-height: 19px; box-shadow: inset -1px 0 0 var(--hair); }
+#s-chat #thread-col > header.strip.side { padding: 0 var(--key-list-inset); }
+/* "+" is 27 px (odd, as rule 1 asks), 1 px down in the 36 px strip, its glyph lifted onto its own middle. */
+#s-chat #thread-col > header.strip.side > button { width: 27px; height: 27px; margin-top: 1px; padding: 0 0 2px; }
+#threads { overflow-y: auto; padding: 0 var(--key-hang) 8px; }
+#threads a { display: block; padding: 4px var(--key-hang); border-radius: var(--sprite-radius); color: inherit; text-decoration: none; cursor: default; }
+#threads a:hover { background: var(--sprite-surface); }
+#threads a.on { background: var(--sprite-accent-soft); }
+#threads a:focus-visible { outline: 2px solid var(--sprite-accent); outline-offset: -2px; }
+#threads .title, #threads .last { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #threads .unread .title { font-weight: 600; }
-#threads .last { display: block; color: var(--sprite-muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#threads .last { color: var(--sprite-muted); font-size: 12px; line-height: 16px; }
+
+/* The conversation: one column, the composer under it on the same two lines. */
 #chat-pane { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
-#messages { flex: 1; min-height: 0; overflow-y: auto; padding: 20px max(16px, calc(50% - 380px)); display: flex; flex-direction: column; gap: 12px; }
-.msg { max-width: 85%; white-space: pre-wrap; overflow-wrap: anywhere; }
-.msg.mine { align-self: flex-end; background: var(--sprite-accent-soft); padding: 8px 12px; border-radius: var(--sprite-radius); }
+#chat-pane > header.strip { padding: 0 var(--key-end) 0 var(--key-inset); line-height: 19px; }
+#chat-pane > .banner { padding: 8px var(--key-end) 8px var(--key-inset); }
+#messages { flex: 1; min-height: 0; overflow-y: auto; padding: 16px var(--chat-side) 16px; display: flex; flex-direction: column; gap: 12px; line-height: 20px; }
+.msg { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* What the person said is in semibold, with no box: every message starts on the column's line. */
+.msg.mine { font-weight: 600; }
 .msg.failed { color: var(--sprite-danger); }
-.msg .doing { color: var(--sprite-muted); font-size: 13px; }
+.msg .doing { color: var(--sprite-muted); }
 .msg .doing.live::after { content: " …"; }
-.msg .card { margin-top: 8px; border: 1px solid var(--sprite-border); border-radius: var(--sprite-radius); padding: 8px 12px; background: var(--sprite-surface); }
-.msg .card b { display: block; font-size: 13px; color: var(--sprite-muted); font-weight: 500; }
-.files { color: var(--sprite-muted); font-size: 13px; }
-#composer { flex: none; display: flex; gap: 8px; align-items: flex-end; padding: 12px max(16px, calc(50% - 380px)) 16px; }
-#text { resize: none; max-height: 180px; }
+/* A result in an answer: under a hairline, not in a box. */
+.msg .card { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--hair); }
+.msg .card b { display: block; font-size: 12px; line-height: 16px; color: var(--sprite-muted); font-weight: 600; }
+.files { color: var(--sprite-muted); font-size: 12px; line-height: 16px; }
+#composer { flex: none; display: flex; gap: 8px; align-items: flex-end; padding: 8px var(--chat-side) 16px; }
+/* One line of the field is as tall as the buttons beside it: 27 px. */
+#text { flex: 1; min-width: 0; resize: none; min-height: 27px; max-height: 180px; padding: 3px 8px; line-height: 19px; }
+#composer button { flex: none; height: 27px; }
+
+/* A small window: the list gives way, and the column runs from the inset to the right inset. */
+@media (max-width: 1000px) {
+  #s-chat { --key-list: 200px; --key-inset: 16px; --key-end: 16px; --key-read: initial; --chat-side: var(--key-inset); }
+}
