@@ -3,7 +3,7 @@ import { Editor } from "@/editor";
 import { AttributedString } from "@/attributed-string";
 import type { Block } from "@/types";
 
-describe("Keyboard Movement (Feature #21)", () => {
+describe("Keyboard Movement", () => {
   let root: HTMLElement;
   let editor: Editor;
 

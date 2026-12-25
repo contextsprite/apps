@@ -37,7 +37,7 @@ describe("renderAttributedString — link rendering", () => {
 
   it("renders mixed link and non-link text", () => {
     const content = AttributedString.fromPlain("before link after")
-      .applyAttributes(7, 11, { href: "https://test.com" });
+      .applyAttributes(7, 11, { href: "https://site.example" });
 
     renderAttributedString(container, content);
 
@@ -47,19 +47,19 @@ describe("renderAttributedString — link rendering", () => {
     // Should have spans for "before " and " after", and <a> for "link"
     expect(links).toHaveLength(1);
     expect(links[0].textContent).toBe("link");
-    expect(links[0].href).toBe("https://test.com/");
+    expect(links[0].href).toBe("https://site.example/");
   });
 
   it("renders bold + link text correctly", () => {
     const content = AttributedString.fromPlain("bold link")
-      .applyAttributes(0, 9, { bold: true, href: "https://test.com" });
+      .applyAttributes(0, 9, { bold: true, href: "https://site.example" });
 
     renderAttributedString(container, content);
 
     const link = container.querySelector("a");
     expect(link).not.toBeNull();
     expect(link!.style.fontWeight).toBe("bold");
-    expect(link!.href).toBe("https://test.com/");
+    expect(link!.href).toBe("https://site.example/");
   });
 
   it("prevents click on links without Cmd/Ctrl", () => {
@@ -115,12 +115,12 @@ describe("renderAttributedString — URL resolution", () => {
 
   it("prepends https:// to URLs without a protocol", () => {
     const content = AttributedString.fromPlain("link")
-      .applyAttributes(0, 4, { href: "google.com" });
+      .applyAttributes(0, 4, { href: "example.org" });
 
     renderAttributedString(container, content);
 
     const link = container.querySelector("a")!;
-    expect(link.href).toBe("https://google.com/");
+    expect(link.href).toBe("https://example.org/");
   });
 
   it("leaves https:// URLs unchanged", () => {
@@ -216,13 +216,13 @@ describe("detectInlineShortcut — link [text](url)", () => {
   });
 
   it("detects link with text before it", () => {
-    const result = detectInlineShortcut("prefix [link text](https://url.com", 34, ")");
+    const result = detectInlineShortcut("prefix [link text](https://ex.test", 34, ")");
     expect(result).not.toBeNull();
     expect(result!.kind).toBe("link");
     expect(result!.openMarkerStart).toBe(7);
     expect(result!.contentStart).toBe(8);
     expect(result!.contentEnd).toBe(17);
-    expect(result!.attribute).toEqual({ href: "https://url.com" });
+    expect(result!.attribute).toEqual({ href: "https://ex.test" });
   });
 
   it("does not trigger on non-) characters", () => {

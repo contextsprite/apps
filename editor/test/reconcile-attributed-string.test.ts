@@ -405,7 +405,7 @@ describe("reconcileAttributedString", () => {
 
     it("changes href (different link)", () => {
       const before = str("Link", { href: "https://example.com" });
-      const after = str("Link", { href: "https://other.com" });
+      const after = str("Link", { href: "https://other.example" });
       renderAttributedString(testEl, before);
       renderAttributedString(refEl, after);
       reconcileAttributedString(testEl, after);
@@ -893,9 +893,9 @@ describe("reconcileAttributedString", () => {
     it("simulates link being typed out and href changed", () => {
       runSequence([
         str("link"),
-        spans(["link", { href: "https://a.com" }]),
-        spans(["link text", { href: "https://a.com" }]),
-        spans(["link text", { href: "https://b.com" }]),
+        spans(["link", { href: "https://a.example" }]),
+        spans(["link text", { href: "https://a.example" }]),
+        spans(["link text", { href: "https://b.example" }]),
         str("link text"),
       ]);
     });
@@ -972,7 +972,7 @@ describe("reconcileAttributedString", () => {
     const ATTR_KEYS_BOOLEAN = ["bold", "italic", "underline", "strikethrough", "code"] as const;
     const NAMED_HIGHLIGHTS = ["yellow", "green", "blue", "pink", "orange", "purple"];
     const TEST_COLORS = ["red", "blue", "#ff0000", "rgb(0,128,0)"];
-    const TEST_HREFS = ["https://a.com", "https://b.org", "https://c.io"];
+    const TEST_HREFS = ["https://a.example", "https://b.example", "https://c.example"];
 
     function randomText(rng: Rng, maxLen = 15): string {
       const len = 1 + rng.int(maxLen);
