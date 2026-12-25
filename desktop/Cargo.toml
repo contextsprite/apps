@@ -15,3 +15,10 @@ serde_json.workspace = true
 tauri = { version = "2", features = [] }
 # Secrets go to the desktop's keyring over D-Bus (GNOME Keyring, KWallet, KeePassXC).
 keyring = { version = "3", default-features = false, features = ["async-secret-service", "async-io", "crypto-rust"] }
+tauri-plugin-global-shortcut = "2"
+
+[dev-dependencies]
+sprited.workspace = true
+sprite-testkit.workspace = true
+tokio = { version = "1", features = ["rt-multi-thread"] }
+tempfile = "3"
