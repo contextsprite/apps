@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sprite</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<main id="claim" hidden>
+  <form id="claim-form" autocomplete="off">
+    <h1>Join your Sprite</h1>
+    <p id="unkept" class="note" hidden>No keyring is running on this desktop, so nothing is kept: this pairing lasts until the window closes.</p>
+    <p class="note">For now this app can only claim a new box. A box that already has a phone cannot take a second device yet.</p>
+    <label>Your name<input id="person" required></label>
+    <label>Box address<input id="addr" placeholder="host:port" spellcheck="false"></label>
+    <label>Claim code<input id="code" spellcheck="false"></label>
+    <label>Or the claim link from the box's log<input id="link" spellcheck="false"></label>
+    <p id="box-key" class="key" hidden></p>
+    <p id="claim-error" class="error" hidden></p>
+    <div class="row">
+      <button type="button" id="look">Check the box</button>
+      <button type="submit" id="do-claim" disabled>Claim</button>
+    </div>
+  </form>
+</main>
+
+<main id="app" hidden>
+  <aside>
+    <header><strong>Sprite</strong><button id="new-thread" title="New thread">+</button></header>
+    <nav id="threads"></nav>
+    <footer><span id="who"></span><button id="forget" class="quiet">Unpair</button></footer>
+  </aside>
+  <section>
+    <p id="banner" class="banner" hidden></p>
+    <div id="messages"></div>
+    <form id="composer">
+      <textarea id="text" rows="1" placeholder="Message" autofocus></textarea>
+      <button type="submit" id="send">Send</button>
+      <button type="button" id="stop" hidden>Stop</button>
+    </form>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

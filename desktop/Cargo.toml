@@ -1,0 +1,17 @@
+[package]
+name = "sprite-desktop"
+description = "Sprite on a desktop: chat with your box in a window, on the same core as the phone apps."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+sprite-core.workspace = true
+serde_json.workspace = true
+tauri = { version = "2", features = [] }
+# Secrets go to the desktop's keyring over D-Bus (GNOME Keyring, KWallet, KeePassXC).
+keyring = { version = "3", default-features = false, features = ["async-secret-service", "async-io", "crypto-rust"] }

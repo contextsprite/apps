@@ -1,0 +1,254 @@
+//! Sprite on a desktop: one window to claim a box and talk with it.
+//!
+//! Everything that talks to the box goes through `sprite-core`, the same
+//! core the phone apps use. This file only holds the secrets, hands the
+//! core's calls to the window, and turns its rows into JSON.
+
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+
+use serde_json::{Value, json};
+use sprite_core::{ChatRow, LockState, SecretStore, Sprite, SpriteError, ThreadRow};
+
+const SERVICE: &str = "sprite-desktop";
+const DEVICE: &str = "Sprite desktop";
+
+/// Secrets in the desktop's keyring (the Secret Service: GNOME Keyring,
+/// KWallet, KeePassXC), one entry each.
+struct Keyring;
+
+impl Keyring {
+    /// Whether a keyring answers: one entry written, read back and removed.
+    fn works() -> bool {
+        let Ok(entry) = keyring::Entry::new(SERVICE, "check") else { return false };
+        let ok = entry.set_secret(b"1").is_ok() && entry.get_secret().is_ok_and(|v| v == b"1");
+        let _ = entry.delete_credential();
+        ok
+    }
+}
+
+impl SecretStore for Keyring {
+    fn get(&self, name: String) -> Option<Vec<u8>> {
+        keyring::Entry::new(SERVICE, &name).ok()?.get_secret().ok()
+    }
+    fn set(&self, name: String, value: Vec<u8>) {
+        if let Err(e) = keyring::Entry::new(SERVICE, &name).and_then(|entry| entry.set_secret(&value)) {
+            eprintln!("sprite-desktop: the keyring did not keep `{name}`: {e}");
+        }
+    }
+    fn remove(&self, name: String) {
+        if let Ok(entry) = keyring::Entry::new(SERVICE, &name) {
+            let _ = entry.delete_credential();
+        }
+    }
+}
+
+/// With no keyring running nothing is kept: the keys live as long as the
+/// app is open and are never written to a file.
+#[derive(Default)]
+struct Forgetful(Mutex<BTreeMap<String, Vec<u8>>>);
+
+impl SecretStore for Forgetful {
+    fn get(&self, name: String) -> Option<Vec<u8>> {
+        self.0.lock().unwrap().get(&name).cloned()
+    }
+    fn set(&self, name: String, value: Vec<u8>) {
+        self.0.lock().unwrap().insert(name, value);
+    }
+    fn remove(&self, name: String) {
+        self.0.lock().unwrap().remove(&name);
+    }
+}
+
+struct App {
+    sprite: Arc<Sprite>,
+    /// The keys are in the keyring and outlive the app.
+    kept: bool,
+}
+
+/// Where the app's own state is: `$SPRITE_DESKTOP_DIR`, else the usual
+/// data folder. Without a keyring, a folder that goes when the app closes.
+fn state_dir(kept: bool) -> PathBuf {
+    if !kept {
+        return std::env::temp_dir().join(format!("sprite-desktop-{}", std::process::id()));
+    }
+    if let Some(dir) = std::env::var_os("SPRITE_DESKTOP_DIR") {
+        return PathBuf::from(dir);
+    }
+    let data = std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_else(|| ".".into())).join(".local/share"));
+    data.join("sprite-desktop")
+}
+
+fn make_private(dir: &std::path::Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
+    }
+    Ok(())
+}
+
+fn said(e: SpriteError) -> String {
+    e.to_string()
+}
+
+/// Run one of the core's calls off the window's thread: they wait on the network.
+async fn off<T: Send + 'static>(app: &tauri::State<'_, App>, call: impl FnOnce(Arc<Sprite>) -> Result<T, SpriteError> + Send + 'static) -> Result<T, String> {
+    let sprite = app.sprite.clone();
+    tauri::async_runtime::spawn_blocking(move || call(sprite).map_err(said))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn row(m: ChatRow) -> Value {
+    json!({
+        "seq": m.seq, "at": m.at, "mine": m.mine, "text": m.text,
+        "thinking": m.thinking, "failed": m.failed, "stopped": m.stopped, "doing": m.doing,
+        "waits": m.waits.len(),
+        "files": m.files.iter().map(|f| json!({ "name": f.name, "kind": f.kind })).collect::<Vec<_>>(),
+        // Cards as plain text for now: a title, a main line, what is under it.
+        "cards": m.cards.iter().map(|c| json!({ "title": c.title, "headline": c.headline, "text": c.text })).collect::<Vec<_>>(),
+    })
+}
+
+fn thread_row(t: ThreadRow) -> Value {
+    json!({ "id": t.id, "title": t.title, "by_sprite": t.by_sprite, "at": t.at, "last": t.last, "unread": t.unread })
+}
+
+/// Where the app stands: paired or not, and when paired what the box says.
+#[tauri::command]
+async fn start(app: tauri::State<'_, App>) -> Result<Value, String> {
+    let kept = app.kept;
+    off(&app, move |sprite| {
+        if !sprite.is_paired() {
+            return Ok(json!({ "paired": false, "kept": kept }));
+        }
+        Ok(match sprite.status() {
+            Ok(s) => json!({
+                "paired": true, "kept": kept, "locked": s.state == LockState::Locked,
+                "person": s.person_name, "role": s.role, "version": s.version,
+            }),
+            Err(e) => json!({ "paired": true, "kept": kept, "error": e.to_string() }),
+        })
+    })
+    .await
+}
+
+/// The start of the key of the box at an address, to compare with its log
+/// before claiming. A claim link is read without contacting anything.
+#[tauri::command]
+async fn look(app: tauri::State<'_, App>, addr: String, link: String) -> Result<Value, String> {
+    off(&app, move |sprite| {
+        if link.trim().is_empty() {
+            return Ok(json!({ "box_key": sprite.box_key_at(addr.trim().to_string())? }));
+        }
+        let seen = sprite.read_claim_link(link.trim().to_string())?;
+        Ok(json!({ "box_key": seen.box_key, "addr": seen.addr }))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn claim(app: tauri::State<'_, App>, addr: String, code: String, link: String, person: String) -> Result<(), String> {
+    off(&app, move |sprite| {
+        let addr = addr.trim().to_string();
+        if link.trim().is_empty() {
+            sprite.claim_with_code(addr, code.trim().to_string(), person.trim().to_string(), DEVICE.into())
+        } else {
+            sprite.claim_with_link(
+                link.trim().to_string(),
+                (!addr.is_empty()).then_some(addr),
+                person.trim().to_string(),
+                DEVICE.into(),
+            )
+        }
+    })
+    .await
+}
+
+#[tauri::command]
+async fn unlock(app: tauri::State<'_, App>) -> Result<(), String> {
+    off(&app, |sprite| sprite.unlock()).await
+}
+
+#[tauri::command]
+async fn forget(app: tauri::State<'_, App>) -> Result<(), String> {
+    off(&app, |sprite| sprite.forget()).await
+}
+
+#[tauri::command]
+async fn threads(app: tauri::State<'_, App>) -> Result<Vec<Value>, String> {
+    off(&app, |sprite| Ok(sprite.threads()?.into_iter().map(thread_row).collect())).await
+}
+
+#[tauri::command]
+async fn new_thread(app: tauri::State<'_, App>) -> Result<Value, String> {
+    off(&app, |sprite| Ok(thread_row(sprite.new_thread()?))).await
+}
+
+#[tauri::command]
+async fn chat(app: tauri::State<'_, App>, thread: String, before: u64) -> Result<Value, String> {
+    off(&app, move |sprite| {
+        let page = sprite.chat(thread, before)?;
+        Ok(json!({ "messages": page.messages.into_iter().map(row).collect::<Vec<_>>(), "has_model": page.has_model, "seq": page.seq }))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn say(app: tauri::State<'_, App>, thread: String, text: String) -> Result<Vec<Value>, String> {
+    off(&app, move |sprite| Ok(sprite.say(thread, text, vec![])?.into_iter().map(row).collect())).await
+}
+
+#[tauri::command]
+async fn stop(app: tauri::State<'_, App>, thread: String) -> Result<(), String> {
+    off(&app, move |sprite| sprite.chat_stop(thread)).await
+}
+
+/// Wait for something to change in the conversations; the window asks again each time.
+#[tauri::command]
+async fn wait(app: tauri::State<'_, App>, since: u64) -> Result<Value, String> {
+    off(&app, move |sprite| {
+        let news = sprite.chat_wait(since, 50)?;
+        Ok(json!({ "seq": news.seq, "changed": news.changed }))
+    })
+    .await
+}
+
+fn main() {
+    // `SPRITE_DESKTOP_NO_KEYRING=1` keeps nothing on purpose: for trying a test box
+    // without leaving its keys in the keyring.
+    let kept = std::env::var_os("SPRITE_DESKTOP_NO_KEYRING").is_none() && Keyring::works();
+    let dir = state_dir(kept);
+    let secrets: Arc<dyn SecretStore> = if kept { Arc::new(Keyring) } else { Arc::new(Forgetful::default()) };
+    let sprite = make_private(&dir)
+        .map_err(|e| e.to_string())
+        .and_then(|()| Sprite::open(dir.to_string_lossy().into_owned(), secrets).map_err(said));
+    let sprite = match sprite {
+        Ok(sprite) => sprite,
+        Err(e) => {
+            eprintln!("sprite-desktop: could not open {}: {e}", dir.display());
+            std::process::exit(1);
+        }
+    };
+    let leftover = (!kept).then(|| dir.clone());
+
+    tauri::Builder::default()
+        .manage(App { sprite, kept })
+        .invoke_handler(tauri::generate_handler![
+            start, look, claim, unlock, forget, threads, new_thread, chat, say, stop, wait
+        ])
+        .build(tauri::generate_context!())
+        .expect("the window could not be opened")
+        .run(move |_, event| {
+            if let (tauri::RunEvent::Exit, Some(dir)) = (&event, &leftover) {
+                let _ = std::fs::remove_dir_all(dir);
+            }
+        });
+}
