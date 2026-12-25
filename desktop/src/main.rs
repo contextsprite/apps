@@ -14,9 +14,12 @@ use std::time::{Duration, Instant};
 
 use sprite_core::{LeaseOutcome, SecretStore, Sprite, SpriteError, answer_lease_unwoken};
 
+mod capture;
 mod chat;
 mod dashboard;
 mod notes;
+mod machine;
+mod memory;
 mod pairing;
 mod settings;
 mod sources;
@@ -207,6 +210,8 @@ async fn off<T: Send + 'static>(app: &tauri::State<'_, App>, call: impl FnOnce(A
 }
 
 fn main() {
+    // A start while the app runs hands its request to the app and ends here.
+    let started = capture::begin();
     // `SPRITE_DESKTOP_NO_KEYRING=1` keeps nothing on purpose: for trying a test box
     // without leaving its keys in the keyring.
     let kept = std::env::var_os("SPRITE_DESKTOP_NO_KEYRING").is_none() && Keyring::works();
@@ -223,8 +228,11 @@ fn main() {
         }
     };
     let leftover = (!kept).then(|| dir.clone());
+    let machine = machine::Engine::new(machine::config_dir(), dir.clone(), Box::new(sprite.clone()));
+    machine.watch();
 
     tauri::Builder::default()
+        .plugin(capture::plugin())
         .manage(App {
             sprite,
             kept,
@@ -236,6 +244,7 @@ fn main() {
         })
         .manage(notes::Open::default())
         .on_window_event(notes::on_window_event)
+        .manage(machine)
         .invoke_handler(tauri::generate_handler![
             pairing::start,
             pairing::look,
@@ -258,6 +267,10 @@ fn main() {
             notes::notes_apply,
             notes::notes_sync,
             notes::notes_close,
+            memory::memory_types,
+            memory::memory_list,
+            memory::memory_record,
+            memory::memory_change,
             sources::sources,
             sources::source,
             sources::pause_source,
@@ -272,10 +285,17 @@ fn main() {
             settings::remove_device,
             settings::answer_device,
             settings::set_unlock_alone,
-            theme::theme
+            theme::theme,
+            machine::machine_workflows,
+            machine::machine_run,
+            machine::machine_answer,
+            machine::machine_enable,
+            capture::capture_save,
+            capture::capture_close
         ])
-        .setup(|app| {
+        .setup(move |app| {
             theme::watch(app.handle().clone());
+            capture::setup(app.handle(), started);
             Ok(())
         })
         .build(tauri::generate_context!())
