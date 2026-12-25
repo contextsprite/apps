@@ -4,6 +4,25 @@
   const { call } = sprite;
   const root = $('s-memory');
   const typesCol = el('div', 'm-types'), listCol = el('div', 'm-list'), oneCol = el('div', 'm-one');
+  const typesHead = el('header', 'strip side');
+  typesHead.append(el('h1', '', 'Memory'));
+  const typesBody = el('div', 'm-body');
+  typesCol.append(typesHead, typesBody);
+
+  const listHead = el('header', 'strip side');
+  const listTitle = el('h1', '', 'Records');
+  const listState = el('span', 'state');
+  listHead.append(listTitle, listState);
+  const listBody = el('div', 'm-body');
+  listCol.append(listHead, listBody);
+
+  const oneHead = el('header', 'strip');
+  const oneTitle = el('h1');
+  const oneState = el('span', 'state');
+  oneHead.append(oneTitle, oneState);
+  const oneBody = el('div', 'm-body');
+  oneCol.append(oneHead, oneBody);
+
   root.append(typesCol, listCol, oneCol);
 
   let types = [];
@@ -60,7 +79,10 @@
 
   function drawTypes() {
     const rows = types.map(t => row(label(t.type), '', String(t.count), t.type === kind, () => choose(t.type)));
-    typesCol.replaceChildren(el('h1', '', 'Memory'), sprite.list(rows, 'Nothing here yet.'));
+    typesBody.replaceChildren(sprite.list(rows, 'Nothing here yet.'));
+    const t = theType();
+    listTitle.textContent = t ? label(t.type) : 'Records';
+    listState.textContent = t ? String(t.count) : '';
   }
 
   function choose(type) {
@@ -72,7 +94,9 @@
 
   async function loadList(focus) {
     const t = theType();
-    if (!t) { listCol.replaceChildren(); return drawOne(); }
+    listTitle.textContent = t ? label(t.type) : 'Records';
+    listState.textContent = t ? String(t.count) : '';
+    if (!t) { listBody.replaceChildren(); return drawOne(); }
     const mine = ++turn;
     let d;
     try { d = await call('memory_list', { kind, own: t.own, query, page }); }
@@ -90,7 +114,7 @@
     on.onclick = () => { page += 1; loadList(true); };
     pager.replaceChildren(back, el('span', 'note', 'Page ' + (page + 1)), on);
     pager.hidden = page === 0 && !d.more;
-    if (!search.isConnected) listCol.replaceChildren(search, rowsBox, pager);
+    if (!search.isConnected) listBody.replaceChildren(search, rowsBox, pager);
     if (focus || had) rest();
   }
 
@@ -129,43 +153,58 @@
 
   function drawOne() {
     const r = record;
-    if (!r) return oneCol.replaceChildren(...(note ? [el('p', 'error', note)] : []));
+    if (!r) {
+      oneTitle.textContent = '';
+      oneState.textContent = '';
+      oneHead.replaceChildren(oneTitle, oneState);
+      return oneBody.replaceChildren(...(note ? [el('p', 'error', note)] : []));
+    }
     const parts = [];
     if (note) parts.push(el('p', 'm-note', note));
-    parts.push(el('h1', '', r.title || 'Untitled'));
+    oneTitle.textContent = r.title || 'Untitled';
+    const headButtons = [];
     if (r.own) {
       parts.push(facts([['Type', label(r.type)], ['Created', when(r.created_at)], ['Last changed', when(r.updated_at)],
         ['Written by', [...new Set((r.writers || []).map(writer))].join(', ')]]));
-      const bar = el('div', 'row start');
       if (editing) {
+        oneState.textContent = 'Editing';
         const save = el('button', 'main', 'Save'), cancel = el('button', '', 'Cancel');
+        save.title = 'Save (Ctrl S)';
         save.onclick = saveEdit;
         cancel.onclick = () => { editing = false; drawOne(); rest(); };
-        bar.append(save, cancel, el('kbd', '', 'Ctrl S'));
+        headButtons.push(cancel, save);
       } else if (asking) {
+        oneState.textContent = 'Delete this?';
         const yes = el('button', 'm-danger', 'Delete'), no = el('button', '', 'Keep');
         yes.onclick = remove;
         no.onclick = () => { asking = false; drawOne(); rest(); };
-        bar.append(el('span', '', 'Delete this?'), yes, no);
+        headButtons.push(yes, no);
       } else {
-        const edit = el('button', '', 'Edit'), del = el('button', 'quiet', 'Delete');
+        oneState.textContent = label(r.type);
+        const edit = el('button', '', 'Edit');
+        edit.title = 'Edit (E)';
         edit.onclick = startEdit;
-        del.onclick = () => { asking = true; drawOne(); oneCol.querySelector('button.m-danger').focus(); };
-        bar.append(edit, el('kbd', '', 'E'), del);
+        headButtons.push(edit);
+        const del = el('button', 'quiet', 'Delete');
+        del.onclick = () => { asking = true; drawOne(); oneHead.querySelector('button.m-danger').focus(); };
+        const bar = el('div', 'row start');
+        bar.append(del);
+        parts.push(bar);
       }
-      parts.push(bar);
       parts.push(field('Title', r.title || '', editing, 'title'));
       for (const [key, value] of Object.entries(r.fields || {})) parts.push(field(label(key), show(value), editing, 'field:' + key));
       const blocks = r.blocks || [];
       if (editing) blocks.forEach((b, i) => parts.push(field(i ? '' : 'Text', b.text || '', true, 'block:' + b.id)));
       else if (r.markdown) parts.push(field('Text', r.markdown, false));
     } else {
+      oneState.textContent = r.from ? 'From ' + r.from : 'Read-only';
       parts.push(facts([['Type', label(r.type)], ['Dated', when(r.at)], ['From', r.from]]));
       parts.push(el('p', 'note m-readonly', 'This comes from ' + (r.from || 'a source') + ' and can\'t be changed here.'));
       const skip = ['id', 'type', 'title', 'at', 'source', 'from', 'own'];
       for (const [key, value] of Object.entries(r)) if (!skip.includes(key)) parts.push(field(label(key), show(value), false));
     }
-    oneCol.replaceChildren(...parts);
+    oneHead.replaceChildren(oneTitle, oneState, ...headButtons);
+    oneBody.replaceChildren(...parts);
   }
 
   function startEdit() {

@@ -30,7 +30,7 @@
       return sprite.pick(row, w.id === picked, () => { picked = picked === w.id ? '' : w.id; load(); });
     });
     const detail = el('div', 'flow');
-    root.replaceChildren(el('h1', '', 'Workflows'), list(rows, 'No workflows yet.'), detail);
+    root.replaceChildren(list(rows, 'No workflows yet.'), detail);
     if (picked && all.some(w => w.id === picked)) show(detail, picked);
   }
 

@@ -3,6 +3,20 @@
   const { call, item, list, ago } = sprite;
   const root = $('s-sources');
   const left = el('div'), right = el('div');
+  const leftHead = el('header', 'strip side');
+  const leftTitle = el('h1', '', 'Sources');
+  const leftState = el('span', 'state');
+  leftHead.append(leftTitle, leftState);
+  const leftBody = el('div', 's-body');
+  left.append(leftHead, leftBody);
+
+  const rightHead = el('header', 'strip');
+  const rightTitle = el('h1');
+  const rightState = el('span', 'state');
+  rightHead.append(rightTitle, rightState);
+  const rightBody = el('div', 's-body');
+  right.append(rightHead, rightBody);
+
   root.append(left, right);
   let picked = '';
   let kinds = {};
@@ -18,9 +32,10 @@
       const row = item(s.name, (kinds[s.connector] || {}).name || s.connector, state);
       return sprite.pick(row, s.id === picked, () => { picked = s.id; load(); });
     });
-    left.replaceChildren(el('h1', '', 'Sources'), el('h2', '', 'Yours'), list(rows, 'No sources yet.'));
+    leftState.textContent = d.sources.length ? String(d.sources.length) : '';
+    leftBody.replaceChildren(el('h2', '', 'Yours'), list(rows, 'No sources yet.'));
     if (d.kinds.length) {
-      left.append(el('h2', '', 'On your box'), list(d.kinds.map(k => item(k.name, k.about, 'Version ' + k.version)), ''));
+      leftBody.append(el('h2', '', 'On your box'), list(d.kinds.map(k => item(k.name, k.about, 'Version ' + k.version)), ''));
     }
     if (picked && !d.sources.some(s => s.id === picked)) picked = '';
     if (!picked && d.sources.length) { picked = d.sources[0].id; return load(); }
@@ -28,9 +43,22 @@
   }
 
   async function detail() {
-    if (!picked) return right.replaceChildren();
+    if (!picked) {
+      rightTitle.textContent = '';
+      rightState.textContent = '';
+      rightState.className = 'state';
+      rightHead.replaceChildren(rightTitle, rightState);
+      return rightBody.replaceChildren();
+    }
     let s;
-    try { s = await call('source', { id: picked }); } catch (e) { return right.replaceChildren(el('p', 'error', String(e))); }
+    try { s = await call('source', { id: picked }); }
+    catch (e) {
+      rightTitle.textContent = '';
+      rightState.textContent = '';
+      rightState.className = 'state';
+      rightHead.replaceChildren(rightTitle, rightState);
+      return rightBody.replaceChildren(el('p', 'error', String(e)));
+    }
     if (s.id !== picked) return;
     const on = el('input');
     on.type = 'checkbox';
@@ -54,10 +82,12 @@
     if (s.error) fact('Problem', s.error, 'bad');
     fact('Last worked', ago(s.last_ok) || 'Never');
     fact('Items', String(s.items));
-    const actions = el('div', 'row start');
-    actions.append(look);
     const log = el('pre', 'log', s.log.join('\n'));
-    right.replaceChildren(el('h1', '', s.name), toggle, facts, actions,
+    rightTitle.textContent = s.name;
+    rightState.textContent = words[s.state] || s.state;
+    rightState.className = 'state' + (s.state === 'trouble' ? ' bad' : '');
+    rightHead.replaceChildren(rightTitle, rightState, look);
+    rightBody.replaceChildren(toggle, facts,
       el('h2', '', 'What it has been doing'), s.log.length ? log : el('p', 'empty', 'Nothing yet.'));
   }
 

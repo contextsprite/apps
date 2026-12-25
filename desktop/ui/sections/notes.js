@@ -16,17 +16,18 @@
   const FETCH_EVERY = 2000;
 
   const side = el('div', 'notes-side');
-  const head = el('header');
+  const head = el('header', 'strip side');
   const add = el('button', '', '+');
   add.title = 'New note (Ctrl N)';
-  head.append(el('strong', '', 'Notes'), add);
+  head.append(el('h1', '', 'Notes'), add);
   const rows = el('nav', 'notes-list');
   side.append(head, rows);
   const pane = el('div', 'notes-pane');
-  const bar = el('header');
-  const mark = el('span', 'notes-mark');
+  const bar = el('header', 'strip');
+  const title = el('h1', 'notes-title');
+  const mark = el('span', 'notes-mark state');
   const said = el('span', 'notes-said');
-  bar.append(said, mark);
+  bar.append(title, said, mark);
   const holder = el('div', 'notes-editor');
   const none = el('p', 'empty', 'No note is open. Ctrl N makes one.');
   pane.append(bar, holder, none);
@@ -214,13 +215,20 @@
   }
 
   // ---- the list ----
-  function retitle(id, title, unsent) {
+  function updateHeader() {
+    if (!open) { title.textContent = ''; return; }
+    const note = notes.find(n => n.id === open.id);
+    title.textContent = (note && note.title) || 'New note';
+  }
+
+  function retitle(id, newTitle, unsent) {
     const note = notes.find(n => n.id === id);
-    if (!note || (note.title === title && note.unsent === unsent)) return;
-    note.title = title;
+    if (!note || (note.title === newTitle && note.unsent === unsent)) return;
+    note.title = newTitle;
     note.unsent = unsent;
     note.at = Math.floor(Date.now() / 1000);
     draw();
+    updateHeader();
   }
 
   function draw() {
@@ -239,6 +247,7 @@
       const answer = await call('notes_list', { fetch });
       notes = answer.notes;
       draw();
+      updateHeader();
       return answer;
     } catch (e) { sprite.banner(String(e)); }
   }
@@ -248,6 +257,7 @@
     if (!open) return;
     const was = open;
     open = null;
+    updateHeader();
     clearTimeout(sendTimer);
     watch(false);
     was.editor.destroy();
@@ -279,6 +289,7 @@
     open = { id, editor, host };
     localStorage.setItem('note', id);
     draw();
+    updateHeader();
     editor.onFailure(failure => {
       // Said until the person types again.
       if (failure) why = String((failure.error && failure.error.message) || failure.error || '');
@@ -288,6 +299,7 @@
     });
     try { await editor.ready; } catch (e) {
       open = null;
+      updateHeader();
       none.hidden = false;
       host.close();
       throw e;

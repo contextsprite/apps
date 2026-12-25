@@ -12,6 +12,12 @@ const el = (tag, cls, text) => {
   return node;
 };
 
+const STRIPS = {
+  dashboard: () => ['Today', new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })],
+  workflows: () => ['Workflows', ''],
+  settings: () => ['Settings', ''],
+};
+
 const sprite = {
   call: window.__TAURI__.core.invoke,
   order: ['dashboard', 'chat', 'notes', 'memory', 'sources', 'workflows', 'settings'],
@@ -23,12 +29,28 @@ const sprite = {
 
   go(name) {
     if (!this.order.includes(name)) return;
+    dismissAsk(false);
     const from = this.sections[this.current];
     if (this.current !== name && from && from.hide) from.hide();
     this.current = name;
     localStorage.setItem('section', name);
     for (const each of this.order) $('s-' + each).hidden = each !== name;
-    for (const button of $('sections').children) button.classList.toggle('on', button.dataset.section === name);
+    for (const button of $('sections').children) {
+      const on = button.dataset.section === name;
+      button.classList.toggle('on', on);
+      if (on) button.setAttribute('aria-current', 'page');
+      else button.removeAttribute('aria-current');
+    }
+    const strip = $('pane-strip');
+    const info = STRIPS[name];
+    strip.hidden = !info;
+    if (info) {
+      const [title, sub] = info();
+      $('pane-title').textContent = title;
+      $('pane-sub').textContent = sub;
+      $('pane-sub').hidden = !sub;
+      $('pane-state').textContent = '';
+    }
     const to = this.sections[name];
     // The keyboard is in the section now: Tab reaches its first row, and
     // Page Down and End scroll it.
@@ -80,7 +102,7 @@ const sprite = {
 
   // One row: a title, a smaller line under it, and what stands at the end.
   item(title, under, ...end) {
-    const item = el('li');
+    const item = el('li', under ? 'two' : '');
     const text = el('div', '', title);
     if (under) text.append(el('small', '', under));
     item.append(text);
@@ -88,6 +110,7 @@ const sprite = {
     return item;
   },
 };
+window.sprite = sprite;
 
 let again = 0;          // the timer that looks at a locked or unreachable box again
 
@@ -101,7 +124,6 @@ async function begin() {
   $('app').hidden = !state.paired;
   $('unkept').hidden = state.kept !== false;
   if (!state.paired) return $('join-addr').focus();
-  $('who').textContent = state.person || '';
   if (!sprite.current) {
     const saved = localStorage.getItem('section');
     sprite.go(sprite.order.includes(saved) ? saved : 'dashboard');
@@ -139,18 +161,87 @@ for (const button of $('sections').children) button.onclick = () => sprite.go(bu
 
 // Ctrl+N: a new note in Notes, a new thread anywhere else.
 function fresh() {
+  dismissAsk(false);
   const here = sprite.sections[sprite.current];
   if (here && here.fresh) return here.fresh();
   sprite.go('chat');
   sprite.sections.chat.fresh();
 }
 
+// ---- UI zoom (Ctrl +, Ctrl -, Ctrl 0), remembered across restarts ----
+
+let zoomLevel = Number(localStorage.getItem('zoom')) || 1;
+
+async function initZoom() {
+  try {
+    const saved = await sprite.call('zoom_get');
+    if (typeof saved === 'number' && saved > 0) zoomLevel = saved;
+  } catch {}
+}
+
+async function setZoom(next) {
+  const clamped = Math.round(Math.min(2.5, Math.max(0.5, next)) * 100) / 100;
+  zoomLevel = clamped;
+  localStorage.setItem('zoom', String(clamped));
+  try { zoomLevel = await sprite.call('zoom_set', { level: clamped }); } catch {}
+}
+
+// ---- Ask overlay (Ctrl K) ----
+
+let askReturnFocus = null;
+
+function openAsk() {
+  if (!$('ask-overlay').hidden) return;
+  askReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  $('sidebar').inert = true;
+  $('content').inert = true;
+  $('ask-overlay').hidden = false;
+  $('ask').focus();
+  $('ask').select();
+}
+
+function dismissAsk(restore = true) {
+  if ($('ask-overlay').hidden) return;
+  $('ask-overlay').hidden = true;
+  $('sidebar').inert = false;
+  $('content').inert = false;
+  const target = askReturnFocus;
+  askReturnFocus = null;
+  if (!restore) return;
+  if (target && target.isConnected && !target.closest('[hidden]')) target.focus();
+  else if (sprite.current) $('s-' + sprite.current).focus();
+}
+
+const closeAsk = () => dismissAsk(true);
+
+document.addEventListener('focusin', event => {
+  if (!$('ask-overlay').hidden && !$('ask-overlay').contains(event.target)) {
+    $('ask').focus();
+  }
+});
+
 addEventListener('keydown', event => {
-  if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || $('app').hidden) return;
+  if (!$('ask-overlay').hidden) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      return void closeAsk();
+    }
+    if (event.key === 'Tab') {
+      event.preventDefault();
+      $('ask').focus();
+      return;
+    }
+  }
+  if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
   const key = event.key.toLowerCase();
+  if (key === '=' || key === '+') { event.preventDefault(); return void setZoom(zoomLevel + 0.1); }
+  if (key === '-' || key === '_') { event.preventDefault(); return void setZoom(zoomLevel - 0.1); }
+  if (key === '0') { event.preventDefault(); return void setZoom(1.0); }
+  if (event.shiftKey || $('app').hidden) return;
   if (key >= '1' && key <= String(sprite.order.length)) sprite.go(sprite.order[key - 1]);
   else if (key === 'n') fresh();
-  else if (key === 'k') { $('ask').focus(); $('ask').select(); }
+  else if (key === 'k') { if ($('ask-overlay').hidden) openAsk(); else closeAsk(); }
   else return;
   event.preventDefault();
 });
@@ -161,11 +252,11 @@ $('ask-form').onsubmit = async event => {
   const text = $('ask').value.trim();
   if (!text || !sprite.ready) return;
   $('ask').value = '';
-  $('ask').blur();
+  dismissAsk(false);
   sprite.go('chat');
   sprite.sections.chat.ask(text);
 };
-$('ask').onkeydown = event => { if (event.key === 'Escape') $('ask').blur(); };
+$('ask-overlay').onclick = event => { if (event.target === $('ask-overlay')) closeAsk(); };
 
 // ---- joining a Sprite the person already has ----
 
@@ -216,4 +307,7 @@ $('claim-form').onsubmit = async event => {
 };
 
 // The sections' files come after this one: start once they are all in.
-addEventListener('DOMContentLoaded', begin);
+addEventListener('DOMContentLoaded', () => {
+  initZoom();
+  begin();
+});

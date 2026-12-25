@@ -2,13 +2,20 @@
 (() => {
   const { call } = sprite;
   let thread = '';        // '' is the main conversation
+  let threads = [];       // latest thread list, for the pane header title
   let seq = 0;            // where to wait from
   let round = 0;          // which load is the latest, so an older answer is dropped
   let waiting = false;
 
+  function updateTitle() {
+    const t = threads.find(x => x.id === thread);
+    $('chat-title').textContent = thread ? ((t && t.title) || 'New thread') : 'Sprite';
+  }
+
   async function loadThreads() {
     let all;
     try { all = await call('threads'); } catch (e) { return sprite.banner(String(e)); }
+    threads = all;
     const nav = $('threads');
     nav.replaceChildren();
     const add = (id, title, last, unread) => {
@@ -19,10 +26,12 @@
     };
     add('', 'Sprite', '', false);
     for (const t of all) add(t.id, t.title || 'New thread', t.last, t.unread && t.id !== thread);
+    updateTitle();
   }
 
   function open(id) {
     thread = id;
+    updateTitle();
     loadThreads();
     loadChat();
     $('text').focus();
@@ -132,6 +141,7 @@
     // The quick question from the sidebar: said in the main conversation.
     async ask(text) {
       thread = '';
+      updateTitle();
       loadThreads();
       try { await say('', text); } catch (e) { sprite.banner(String(e)); }
     },

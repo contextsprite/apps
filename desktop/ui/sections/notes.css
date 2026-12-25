@@ -9,9 +9,9 @@
 .notes-list .last { display: block; color: var(--sprite-muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .notes-list .empty, .notes-pane > .empty { color: var(--sprite-muted); padding: 8px 10px; }
 .notes-pane { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
-.notes-pane > header { display: flex; justify-content: flex-end; align-items: center; gap: 12px; padding: 8px 16px; min-height: 20px; font-size: 12px; color: var(--sprite-muted); }
-.notes-said { flex: 1; min-width: 0; }
-.notes-mark::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; background: var(--sprite-muted); }
+.notes-pane > header { display: flex; align-items: center; gap: 8px; }
+.notes-said { flex: 1; min-width: 0; font-size: 12px; color: var(--sprite-danger); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.notes-mark::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; flex: none; background: var(--sprite-muted); }
 .notes-mark:empty::before { display: none; }
 .notes-mark[data-state="saved"]::before { background: var(--sprite-accent); }
 .notes-mark[data-state="offline"] { color: var(--sprite-danger); }
