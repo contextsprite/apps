@@ -530,7 +530,12 @@ mod tests {
 
         /// Who the editor is told changed each block last, by block id.
         fn by(&self) -> Vec<Value> {
-            self.state.open(&self.note)["blocks"].as_array().unwrap().iter().map(|b| b["by"].clone()).collect()
+            self.state.open(&self.note)["blocks"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|b| b["by"].clone())
+                .collect()
         }
 
         fn texts(&self) -> Vec<String> {
@@ -717,10 +722,12 @@ mod tests {
     fn a_the_box_edits_another_block_while_the_person_types_in_one() {
         let mut pair = Pair::new();
         let ids = pair.ids();
-        pair.apply(&[json!({ "op": "insert_text", "block": ids[0], "offset": 16, "text": " Typ" })], 0).unwrap();
+        pair.apply(&[json!({ "op": "insert_text", "block": ids[0], "offset": 16, "text": " Typ" })], 0)
+            .unwrap();
         let changes = pair.remote(&[json!({ "op": "replace_text", "block": ids[1], "find": "Second", "replace": "2nd" })]);
         // Typed before the change was shown.
-        pair.apply(&[json!({ "op": "insert_text", "block": ids[0], "offset": 20, "text": "ed." })], 0).unwrap();
+        pair.apply(&[json!({ "op": "insert_text", "block": ids[0], "offset": 20, "text": "ed." })], 0)
+            .unwrap();
         assert_eq!(pair.texts(), ["First paragraph. Typed.", "2nd paragraph."]);
         // Only the box's block is touched, so the caret's block is not redrawn.
         assert!(changes.iter().all(|c| c["block"] == ids[1].as_str()), "{changes:?}");
@@ -732,7 +739,8 @@ mod tests {
     fn b_the_box_edits_the_same_block_before_the_caret() {
         let mut pair = Pair::new();
         let ids = pair.ids();
-        pair.apply(&[json!({ "op": "insert_text", "block": ids[0], "offset": 16, "text": " Typ" })], 0).unwrap();
+        pair.apply(&[json!({ "op": "insert_text", "block": ids[0], "offset": 16, "text": " Typ" })], 0)
+            .unwrap();
         let anchor = pair.note.anchor(&ids[0], 20).unwrap();
         let changes = pair.remote(&[json!({ "op": "replace_text", "block": ids[0], "find": "First", "replace": "The first" })]);
         assert_eq!(pair.texts()[0], "The first paragraph. Typ");
@@ -742,7 +750,8 @@ mod tests {
         assert_eq!(pair.note.resolve(&anchor).map(|(_, offset)| offset), Some(caret));
         assert_eq!(pair.by()[0], "agent:test");
         // Keys pressed before the change was shown (seen 0) land after "Typ".
-        pair.apply(&[json!({ "op": "insert_text", "block": ids[0], "offset": 20, "text": "ed." })], 0).unwrap();
+        pair.apply(&[json!({ "op": "insert_text", "block": ids[0], "offset": 20, "text": "ed." })], 0)
+            .unwrap();
         assert_eq!(pair.texts()[0], "The first paragraph. Typed.");
         // The person edited the block: the mark is off.
         assert_eq!(pair.by(), [Value::Null, Value::Null]);
@@ -752,7 +761,8 @@ mod tests {
     fn c_the_box_appends_a_block() {
         let mut pair = Pair::new();
         let ids = pair.ids();
-        pair.apply(&[json!({ "op": "insert_text", "block": ids[1], "offset": 17, "text": " Mine." })], 0).unwrap();
+        pair.apply(&[json!({ "op": "insert_text", "block": ids[1], "offset": 17, "text": " Mine." })], 0)
+            .unwrap();
         let changes = pair.remote(&[json!({ "op": "insert_block", "at": "end", "kind": "task", "text": "From the box" })]);
         assert_eq!(pair.texts(), ["First paragraph.", "Second paragraph. Mine.", "From the box"]);
         assert_eq!(changes.len(), 1);
@@ -774,7 +784,8 @@ mod tests {
         let version = pair.other.version();
         pair.box_writes(&version, &[json!({ "op": "insert_block", "at": "end", "text": "Added while away" })]);
         // Meanwhile the person types here, with nothing sent.
-        pair.apply(&[json!({ "op": "insert_text", "block": ids[0], "offset": 16, "text": " Offline words." })], 0).unwrap();
+        pair.apply(&[json!({ "op": "insert_text", "block": ids[0], "offset": 16, "text": " Offline words." })], 0)
+            .unwrap();
         let sent = pair.exchange().unwrap();
         assert_eq!(pair.texts(), ["[1] First paragraph. Offline words.", "Second paragraph.", "Added while away"]);
         assert_eq!(sent["changes"].as_array().unwrap().len(), 2);
@@ -824,7 +835,20 @@ mod tests {
         assert_eq!(pair.by()[0], "agent:test");
         // The phone: a device author, with a peer of its own.
         let phone = Note::open(&pair.note.snapshot().unwrap(), 3, "device:phone").unwrap();
-        phone.apply(&[Edit::InsertText { block: ids[0].clone(), offset: 0, text: "Phone. ".into() }, Edit::InsertText { block: ids[1].clone(), offset: 0, text: "Phone. ".into() }]).unwrap();
+        phone
+            .apply(&[
+                Edit::InsertText {
+                    block: ids[0].clone(),
+                    offset: 0,
+                    text: "Phone. ".into(),
+                },
+                Edit::InsertText {
+                    block: ids[1].clone(),
+                    offset: 0,
+                    text: "Phone. ".into(),
+                },
+            ])
+            .unwrap();
         let before = pair.note.blocks();
         let writers = pair.note.authors();
         pair.note.merge(&phone.updates_since(&pair.note.version_vector()).unwrap()).unwrap();
