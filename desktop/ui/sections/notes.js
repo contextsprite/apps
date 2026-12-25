@@ -43,6 +43,12 @@
   // that `by` put text inside comes back as two, the later piece first, so
   // what was typed inside what the box deletes is kept.
   function shift(edit, by, tie) {
+    // Two new blocks at one place: the person's comes first, so the other
+    // writer's is put on the far side of it.
+    if (tie && edit.op === 'insert_block' && by.op === 'insert_block' && typeof by.id === 'string'
+        && JSON.stringify(edit.at) === JSON.stringify(by.at)) {
+      return [{ ...edit, at: (edit.at === 'end' || edit.at.before !== undefined) ? { before: by.id } : { after: by.id } }];
+    }
     if (typeof edit.block !== 'string' || edit.block !== by.block) return [edit];
     const at = by.offset;
     const put = (x, onTie) => {

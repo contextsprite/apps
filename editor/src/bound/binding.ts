@@ -124,6 +124,12 @@ export function blockFromNote(b: NoteBlock): Block {
 export class NoteBinding {
   private kept = new Map<string, Kept>();
   private order: string[] = [];
+  /**
+   * Blocks the person removed, with the block that was before each (null:
+   * it was first). A change made without seeing the removal can still say
+   * "after that block": it goes where that block was.
+   */
+  private gone = new Map<string, string | null>();
   private applying = false;
   private off: Array<() => void> = [];
   readonly timings: BindingTimings = { sent: [], received: [] };
@@ -260,6 +266,7 @@ export class NoteBinding {
       this.applying = false;
     }
     this.order = blocks.map((b) => b.id);
+    this.gone.clear();
     this.kept.clear();
     for (const b of blocks) {
       this.kept.set(b.id, { kind: b.kind, level: b.level, checked: b.checked, text: b.text, marks: tidy(b.marks ?? []) });
@@ -416,6 +423,9 @@ export class NoteBinding {
 
   private localRemoved(id: string): void {
     if (!this.kept.delete(id)) return;
+    const was = this.order.indexOf(id);
+    this.gone.set(id, was > 0 ? this.order[was - 1] : null);
+    if (this.gone.size > 256) this.gone.delete(this.gone.keys().next().value as string);
     this.order = this.order.filter((other) => other !== id);
     this.send({ op: "delete_block", block: id });
   }
@@ -434,7 +444,10 @@ export class NoteBinding {
     if (place === "start") return 0;
     if (place === "end") return this.order.length;
     if ("after" in place) {
-      const i = this.order.indexOf(place.after);
+      let after: string | null = place.after;
+      while (after !== null && this.gone.has(after)) after = this.gone.get(after) ?? null;
+      if (after === null) return 0;
+      const i = this.order.indexOf(after);
       return i < 0 ? this.order.length : i + 1;
     }
     const i = this.order.indexOf(place.before);

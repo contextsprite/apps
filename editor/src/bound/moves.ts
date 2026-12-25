@@ -2,7 +2,7 @@
  * Moving a text edit past one made on the same text without seeing it. The
  * same rule as `shifted` and `crossed` in core/src/note_host.rs and `shift`
  * and `cross` in desktop/ui/sections/notes.js; the shared cases in
- * desktop/ui/sections/notes-moves.json hold the three to each other.
+ * editor/test/notes-moves.json hold the three to each other.
  *
  * The binding needs it for one thing: changes held back while the person is
  * composing text. The host believes they were shown, so what the person
@@ -17,6 +17,12 @@ const isText = (edit: Edit): edit is TextEdit => edit.op === "insert_text" || ed
 
 /** `edit` as it stands after `by`. Text put exactly where `edit` inserts goes after it, unless `tie`. */
 export function shift(edit: Edit, by: Edit, tie: boolean): Edit[] {
+  // Two new blocks at one place: the person's comes first, so the other
+  // writer's is put on the far side of it.
+  if (tie && edit.op === "insert_block" && by.op === "insert_block" && JSON.stringify(edit.at) === JSON.stringify(by.at)) {
+    const far = edit.at === "end" || (typeof edit.at === "object" && "before" in edit.at);
+    return [{ ...edit, at: far ? { before: by.id } : { after: by.id } }];
+  }
   if (!isText(edit) || !isText(by) || edit.block !== by.block) return [edit];
   const at = by.offset;
   const put = (x: number, onTie: boolean): number => {

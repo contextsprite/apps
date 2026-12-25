@@ -1,0 +1,422 @@
+{
+ "about": "Move rules over text, one block. 'page' and 'box' were each made on 'text' without seeing the other; whichever order they are taken in, both ends must show 'want'. Read by core/src/note_host.rs (the host) and editor/test/notes-page.test.ts (the page, desktop/ui/sections/notes.js). Invented text.",
+ "text": "0123456789",
+ "cases": [
+  {
+   "name": "insert against insert at the same offset: the person's text goes first",
+   "page": [
+    {
+     "op": "insert_text",
+     "block": "b",
+     "offset": 3,
+     "text": "P"
+    }
+   ],
+   "box": [
+    {
+     "op": "insert_text",
+     "block": "b",
+     "offset": 3,
+     "text": "B"
+    }
+   ],
+   "want": "012PB3456789"
+  },
+  {
+   "name": "insert against insert, the box one place after",
+   "page": [
+    {
+     "op": "insert_text",
+     "block": "b",
+     "offset": 3,
+     "text": "P"
+    }
+   ],
+   "box": [
+    {
+     "op": "insert_text",
+     "block": "b",
+     "offset": 4,
+     "text": "B"
+    }
+   ],
+   "want": "012P3B456789"
+  },
+  {
+   "name": "insert against insert, the box one place before",
+   "page": [
+    {
+     "op": "insert_text",
+     "block": "b",
+     "offset": 4,
+     "text": "P"
+    }
+   ],
+   "box": [
+    {
+     "op": "insert_text",
+     "block": "b",
+     "offset": 3,
+     "text": "B"
+    }
+   ],
+   "want": "012B3P456789"
+  },
+  {
+   "name": "the person inserts inside what the box deletes",
+   "page": [
+    {
+     "op": "insert_text",
+     "block": "b",
+     "offset": 5,
+     "text": "P"
+    }
+   ],
+   "box": [
+    {
+     "op": "delete_text",
+     "block": "b",
+     "offset": 3,
+     "len": 4
+    }
+   ],
+   "want": "012P789"
+  },
+  {
+   "name": "the person inserts at the start of what the box deletes",
+   "page": [
+    {
+     "op": "insert_text",
+     "block": "b",
+     "offset": 3,
+     "text": "P"
+    }
+   ],
+   "box": [
+    {
+     "op": "delete_text",
+     "block": "b",
+     "offset": 3,
+     "len": 4
+    }
+   ],
+   "want": "012P789"
+  },
+  {
+   "name": "the person inserts at the end of what the box deletes",
+   "page": [
+    {
+     "op": "insert_text",
+     "block": "b",
+     "offset": 7,
+     "text": "P"
+    }
+   ],
+   "box": [
+    {
+     "op": "delete_text",
+     "block": "b",
+     "offset": 3,
+     "len": 4
+    }
+   ],
+   "want": "012P789"
+  },
+  {
+   "name": "the box inserts inside what the person deletes",
+   "page": [
+    {
+     "op": "delete_text",
+     "block": "b",
+     "offset": 3,
+     "len": 4
+    }
+   ],
+   "box": [
+    {
+     "op": "insert_text",
+     "block": "b",
+     "offset": 5,
+     "text": "B"
+    }
+   ],
+   "want": "012B789"
+  },
+  {
+   "name": "the box inserts at the start of what the person deletes",
+   "page": [
+    {
+     "op": "delete_text",
+     "block": "b",
+     "offset": 3,
+     "len": 4
+    }
+   ],
+   "box": [
+    {
+     "op": "insert_text",
+     "block": "b",
+     "offset": 3,
+     "text": "B"
+    }
+   ],
+   "want": "012B789"
+  },
+  {
+   "name": "the box inserts at the end of what the person deletes",
+   "page": [
+    {
+     "op": "delete_text",
+     "block": "b",
+     "offset": 3,
+     "len": 4
+    }
+   ],
+   "box": [
+    {
+     "op": "insert_text",
+     "block": "b",
+     "offset": 7,
+     "text": "B"
+    }
+   ],
+   "want": "012B789"
+  },
+  {
+   "name": "overlapping deletes, the person's first",
+   "page": [
+    {
+     "op": "delete_text",
+     "block": "b",
+     "offset": 2,
+     "len": 4
+    }
+   ],
+   "box": [
+    {
+     "op": "delete_text",
+     "block": "b",
+     "offset": 4,
+     "len": 4
+    }
+   ],
+   "want": "0189"
+  },
+  {
+   "name": "overlapping deletes, the box's first",
+   "page": [
+    {
+     "op": "delete_text",
+     "block": "b",
+     "offset": 4,
+     "len": 4
+    }
+   ],
+   "box": [
+    {
+     "op": "delete_text",
+     "block": "b",
+     "offset": 2,
+     "len": 4
+    }
+   ],
+   "want": "0189"
+  },
+  {
+   "name": "the same delete by both",
+   "page": [
+    {
+     "op": "delete_text",
+     "block": "b",
+     "offset": 3,
+     "len": 3
+    }
+   ],
+   "box": [
+    {
+     "op": "delete_text",
+     "block": "b",
+     "offset": 3,
+     "len": 3
+    }
+   ],
+   "want": "0126789"
+  },
+  {
+   "name": "the box's delete inside the person's",
+   "page": [
+    {
+     "op": "delete_text",
+     "block": "b",
+     "offset": 2,
+     "len": 6
+    }
+   ],
+   "box": [
+    {
+     "op": "delete_text",
+     "block": "b",
+     "offset": 4,
+     "len": 2
+    }
+   ],
+   "want": "0189"
+  },
+  {
+   "name": "the person's delete inside the box's",
+   "page": [
+    {
+     "op": "delete_text",
+     "block": "b",
+     "offset": 4,
+     "len": 2
+    }
+   ],
+   "box": [
+    {
+     "op": "delete_text",
+     "block": "b",
+     "offset": 2,
+     "len": 6
+    }
+   ],
+   "want": "0189"
+  },
+  {
+   "name": "the box replaces a span the person inserts inside",
+   "page": [
+    {
+     "op": "insert_text",
+     "block": "b",
+     "offset": 5,
+     "text": "P"
+    }
+   ],
+   "box": [
+    {
+     "op": "delete_text",
+     "block": "b",
+     "offset": 3,
+     "len": 4
+    },
+    {
+     "op": "insert_text",
+     "block": "b",
+     "offset": 3,
+     "text": "BBBB"
+    }
+   ],
+   "want": "012PBBBB789"
+  },
+  {
+   "name": "the person replaces a span the box inserts inside",
+   "page": [
+    {
+     "op": "delete_text",
+     "block": "b",
+     "offset": 3,
+     "len": 4
+    },
+    {
+     "op": "insert_text",
+     "block": "b",
+     "offset": 3,
+     "text": "PPPP"
+    }
+   ],
+   "box": [
+    {
+     "op": "insert_text",
+     "block": "b",
+     "offset": 5,
+     "text": "B"
+    }
+   ],
+   "want": "012PPPPB789"
+  },
+  {
+   "name": "the box replaces a span the person inserts at the start of",
+   "page": [
+    {
+     "op": "insert_text",
+     "block": "b",
+     "offset": 3,
+     "text": "P"
+    }
+   ],
+   "box": [
+    {
+     "op": "delete_text",
+     "block": "b",
+     "offset": 3,
+     "len": 4
+    },
+    {
+     "op": "insert_text",
+     "block": "b",
+     "offset": 3,
+     "text": "BBBB"
+    }
+   ],
+   "want": "012PBBBB789"
+  },
+  {
+   "name": "the box replaces a span the person deletes part of",
+   "page": [
+    {
+     "op": "delete_text",
+     "block": "b",
+     "offset": 5,
+     "len": 4
+    }
+   ],
+   "box": [
+    {
+     "op": "delete_text",
+     "block": "b",
+     "offset": 3,
+     "len": 4
+    },
+    {
+     "op": "insert_text",
+     "block": "b",
+     "offset": 3,
+     "text": "BB"
+    }
+   ],
+   "want": "012BB9"
+  },
+  {
+   "name": "two keys by the person against two writes by the box",
+   "page": [
+    {
+     "op": "insert_text",
+     "block": "b",
+     "offset": 2,
+     "text": "P"
+    },
+    {
+     "op": "insert_text",
+     "block": "b",
+     "offset": 3,
+     "text": "Q"
+    }
+   ],
+   "box": [
+    {
+     "op": "insert_text",
+     "block": "b",
+     "offset": 0,
+     "text": "BB"
+    },
+    {
+     "op": "delete_text",
+     "block": "b",
+     "offset": 4,
+     "len": 3
+    }
+   ],
+   "want": "BB01PQ56789"
+  }
+ ]
+}

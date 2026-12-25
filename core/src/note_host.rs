@@ -328,12 +328,20 @@ impl HostState {
 
 /// A text edit moved past another one that was made on the same text without
 /// seeing it. Text put exactly where `edit` inserts goes after it, unless
-/// `tie`: then it goes before. A delete that `by` put text inside is cut in
+/// `tie`: then it goes before. A new block put exactly where `by` put one
+/// goes on the far side of it when `tie`. A delete that `by` put text inside is cut in
 /// two around that text, the later piece first, so the pieces can be applied
 /// in order and the text put there is kept. The page has the same rule with
 /// `tie` the other way round (desktop/ui/sections/notes.js), so both end on
 /// one text.
 pub fn shifted(mut edit: Value, by: &Value, tie: bool) -> Vec<Value> {
+    // Two new blocks at one place: the person's comes first, so the other
+    // writer's (the one moved with `tie`) is put on the far side of it.
+    if tie && edit["op"] == "insert_block" && by["op"] == "insert_block" && by["id"].is_string() && edit["at"] == by["at"] {
+        let side = if edit["at"] == "end" || edit["at"].get("before").is_some() { "before" } else { "after" };
+        edit["at"] = json!({ side: by["id"] });
+        return vec![edit];
+    }
     if edit["block"] != by["block"] || !edit["block"].is_string() {
         return vec![edit];
     }
