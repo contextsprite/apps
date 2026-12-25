@@ -3,71 +3,6 @@ import { Editor } from "../../lib/editor";
 import { AttributedString } from "../../lib/attributed-string";
 import type { Block } from "../../lib/types";
 
-describe("Editor — YouTube block integration", () => {
-  let root: HTMLElement;
-  let editor: Editor;
-
-  beforeEach(() => {
-    root = document.createElement("div");
-    document.body.appendChild(root);
-  });
-
-  afterEach(() => {
-    editor?.destroy();
-    root.remove();
-  });
-
-  it("renders YouTube block with empty state", () => {
-    const block: Block = {
-      id: "yt-1",
-      type: "youtube",
-      content: AttributedString.empty(),
-      metadata: { videoId: "" },
-    };
-    editor = new Editor(root, { initialBlocks: [block] });
-
-    const placeholder = root.querySelector(".blx-youtube-placeholder");
-    expect(placeholder).not.toBeNull();
-
-    const input = root.querySelector(".blx-youtube-input");
-    expect(input).not.toBeNull();
-  });
-
-  it("renders YouTube block with video", () => {
-    const block: Block = {
-      id: "yt-2",
-      type: "youtube",
-      content: AttributedString.empty(),
-      metadata: { videoId: "dQw4w9WgXcQ" },
-    };
-    editor = new Editor(root, { initialBlocks: [block] });
-
-    const iframe = root.querySelector("iframe") as HTMLIFrameElement;
-    expect(iframe).not.toBeNull();
-    expect(iframe.src).toContain("dQw4w9WgXcQ");
-  });
-
-  it("persists YouTube block through toJSON/fromJSON", () => {
-    const block: Block = {
-      id: "yt-3",
-      type: "youtube",
-      content: AttributedString.empty(),
-      metadata: { videoId: "dQw4w9WgXcQ", startTime: 42 },
-    };
-    editor = new Editor(root, { initialBlocks: [block] });
-
-    const json = editor.toJSON();
-    editor.destroy();
-    root.innerHTML = "";
-    editor = Editor.fromJSON(root, json);
-
-    const iframe = root.querySelector("iframe") as HTMLIFrameElement;
-    expect(iframe).not.toBeNull();
-    expect(iframe.src).toContain("dQw4w9WgXcQ");
-    expect(iframe.src).toContain("start=42");
-  });
-});
-
 describe("Editor — Image block integration", () => {
   let root: HTMLElement;
   let editor: Editor;
@@ -241,36 +176,5 @@ describe("Editor — Image block integration", () => {
     const dropZone = root.querySelector(".blx-image-drop-zone");
     expect(dropZone).not.toBeNull();
     expect(dropZone!.textContent).toContain("Drop link here");
-  });
-
-  it("creates YouTube block when dropping a YouTube URL", () => {
-    const block: Block = {
-      id: "p-1",
-      type: "paragraph",
-      content: AttributedString.fromPlain("Hello"),
-      metadata: {},
-    };
-    editor = new Editor(root, { initialBlocks: [block] });
-
-    // jsdom doesn't implement scrollIntoView
-    Element.prototype.scrollIntoView = () => {};
-
-    const dropEvent = new Event("drop", { bubbles: true }) as any;
-    dropEvent.dataTransfer = {
-      files: [],
-      getData: (type: string) =>
-        type === "text/uri-list"
-          ? "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
-          : "",
-    };
-    dropEvent.clientY = 0;
-    dropEvent.preventDefault = () => {};
-    root.dispatchEvent(dropEvent);
-
-    const blocks = editor.toJSON().blocks;
-    expect(blocks).toHaveLength(2);
-    const ytBlock = blocks.find((b: any) => b.type === "youtube");
-    expect(ytBlock).toBeDefined();
-    expect(ytBlock!.metadata.videoId).toBe("dQw4w9WgXcQ");
   });
 });

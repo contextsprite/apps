@@ -32,8 +32,6 @@ import type { KeybindingMap } from "./keybindings";
 import { SearchEngine } from "./search/search-engine";
 import { SearchUI } from "./search/search-ui";
 import type { SearchMatch, SearchOptions } from "./search/search-engine";
-import { parseYouTubeUrl } from "./plugins/youtube";
-import { openExcalidrawModal } from "./plugins/excalidraw";
 import { storeFileAsBlob } from "./blob-store";
 import { UndoManager } from "./undo/undo-manager";
 import { JumpList } from "./undo/jump-list";
@@ -43,8 +41,6 @@ import type { BlockViewportOptions } from "./viewport";
 import { CrdtLog } from "./crdt/crdt-log";
 import { ReplayUI } from "./crdt/replay-ui";
 import { renderRemoteCursors, clearRemoteCursors, clearRemoteCursorsFromContainer, renderBlockSelectionBorder } from "./crdt/remote-cursor-renderer";
-import { AutomergeSync } from "./crdt/automerge-sync";
-import type { AutomergeSyncOptions } from "./crdt/automerge-sync";
 import type { CrdtPeer, RemoteCursor, CrdtOperation } from "./crdt/types";
 import { PEER_COLORS } from "./crdt/types";
 import { TableOfContents } from "./table-of-contents";
@@ -314,7 +310,7 @@ export class Editor {
   /** Full-editor overlay shown when dragging unsupported files */
   private dropRejectOverlay: HTMLElement | null = null;
 
-  /** Focused non-text block (image, youtube, etc.) */
+  /** Focused non-text block (image, etc.) */
   private focusedNonTextBlockId: string | null = null;
   private nonTextKeyHandler: ((e: KeyboardEvent) => void) | null = null;
 
@@ -369,8 +365,6 @@ export class Editor {
   private _cursorScrollCleanup: (() => void) | null = null;
   private _cursorIdleTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
-  /** Automerge CRDT sync adapter (null until enabled) */
-  private _automergeSync: AutomergeSync | null = null;
 
   /** Heading fold manager */
   private foldManager = new FoldManager();
@@ -2287,69 +2281,6 @@ export class Editor {
     return result;
   }
 
-  // ── Automerge CRDT ──────────────────────────────────────────────
-
-  /**
-   * Enable Automerge CRDT sync. Returns the AutomergeSync instance
-   * which provides the sync protocol API (generateSyncMessage,
-   * receiveSyncMessage, merge, save/load, etc.).
-   *
-   * Calling this multiple times returns the same instance.
-   */
-  enableAutomerge(options?: AutomergeSyncOptions): AutomergeSync {
-    if (this._automergeSync) return this._automergeSync;
-
-    this._automergeSync = new AutomergeSync(
-      {
-        getBlocks: () => this.getBlocks(),
-        getBlock: (id) => this.getBlock(id),
-        addBlock: (block, index) => {
-          this._suppressHistory = true;
-          try {
-            return this.addBlock(block, index);
-          } finally {
-            this._suppressHistory = false;
-          }
-        },
-        removeBlock: (id) => {
-          this._suppressHistory = true;
-          try {
-            return this.removeBlock(id);
-          } finally {
-            this._suppressHistory = false;
-          }
-        },
-        moveBlock: (id, toIndex) => {
-          this._suppressHistory = true;
-          try {
-            return this.moveBlock(id, toIndex);
-          } finally {
-            this._suppressHistory = false;
-          }
-        },
-        updateBlockContent: (blockId, content, metadata, blockType) => {
-          this.updateBlockContent(blockId, content, metadata, blockType);
-        },
-        replaceAllBlocks: (blocks) => {
-          this.replaceAllBlocks(blocks);
-        },
-        bus: this.bus,
-      },
-      options,
-    );
-
-    this._automergeSync.onRemoteApplied = () => {
-      this.customCaret?.recalculate();
-    };
-
-    return this._automergeSync;
-  }
-
-  /** Get the AutomergeSync instance, or null if not enabled */
-  getAutomergeSync(): AutomergeSync | null {
-    return this._automergeSync;
-  }
-
   /**
    * Update a block's content, metadata, and optionally type.
    * Suppresses undo history and re-renders with cursor preservation.
@@ -2877,10 +2808,6 @@ export class Editor {
     this.crdtLog = null;
     this._replayActive = false;
     this._replaySavedState = null;
-    if (this._automergeSync) {
-      this._automergeSync.destroy();
-      this._automergeSync = null;
-    }
     this._localPeer = null;
     this._peers.clear();
     this._remoteCursors.clear();
@@ -3254,7 +3181,7 @@ export class Editor {
       document.addEventListener("mousemove", this.handleMouseDrag);
       document.addEventListener("mouseup", this.handleMouseDragEnd);
 
-      // Check if clicked block is a non-text block (image, youtube, hr)
+      // Check if clicked block is a non-text block (image, hr)
       const clickedBlockId = blockEl.dataset.blockId;
       const clickedCtrl = this.controllerMap.get(clickedBlockId);
       if (clickedCtrl) {
@@ -5104,14 +5031,6 @@ export class Editor {
           const input = ctrl.container.querySelector("input:not([type=file])") as HTMLElement | null;
           input?.focus();
         }
-      }
-      // Auto-open excalidraw modal for newly created blocks
-      if (item.type === "excalidraw" && ctrl) {
-        requestAnimationFrame(() => {
-          ctrl.container.dispatchEvent(
-            new CustomEvent("blx-excalidraw-open", { bubbles: true }),
-          );
-        });
       }
     } else {
       this.focusBlock(blockId, 0);
@@ -7644,7 +7563,7 @@ export class Editor {
     }
   }
 
-  // ── Non-text block focus (Image, YouTube, HR) ──────────────────
+  // ── Non-text block focus (Image, HR) ──────────────────
 
   private focusNonTextBlock(blockId: string): void {
     // Clear any existing non-text focus
@@ -7765,27 +7684,11 @@ export class Editor {
           }
           return;
         }
-        // Excalidraw blocks: Enter opens the editor modal
-        if (blockCtrl2 && blockCtrl2.getBlock().type === "excalidraw") {
-          this.blurNonTextBlock();
-          blockCtrl2.container.dispatchEvent(
-            new CustomEvent("blx-excalidraw-open", { bubbles: true }),
-          );
-          return;
-        }
         this.blurNonTextBlock();
         const newBlock = this.addBlock("paragraph", idx + 1);
         this.focusBlock(newBlock.id, 0);
       } else if (e.key === " ") {
         e.preventDefault();
-        // Excalidraw blocks: Space opens the editor modal
-        const blockCtrl3 = this.controllerMap.get(id);
-        if (blockCtrl3 && blockCtrl3.getBlock().type === "excalidraw") {
-          this.blurNonTextBlock();
-          blockCtrl3.container.dispatchEvent(
-            new CustomEvent("blx-excalidraw-open", { bubbles: true }),
-          );
-        }
       } else if (e.key === "Escape") {
         e.preventDefault();
         this.blurNonTextBlock();
@@ -7820,7 +7723,7 @@ export class Editor {
     return -1;
   }
 
-  // ── Media block handlers (YouTube, Image) ──────────────────────
+  // ── Media block handlers (Image) ──────────────────────
 
   private removeImageDropZone(): void {
     if (this.imageDropZone?.parentNode) {
@@ -7848,23 +7751,6 @@ export class Editor {
   }
 
   private setupMediaBlockHandlers(): void {
-    // YouTube: listen for blx-youtube-commit custom events bubbling up
-    this.root.addEventListener("blx-youtube-commit", ((e: CustomEvent) => {
-      const detail = e.detail as { videoId: string; startTime?: number };
-      const container = (e.target as HTMLElement).closest("[data-block-id]");
-      if (!container) return;
-      const blockId = container.getAttribute("data-block-id");
-      if (!blockId) return;
-      const ctrl = this.controllerMap.get(blockId);
-      if (!ctrl) return;
-      const tx = new Transaction(blockId)
-        .setMetadata("videoId", detail.videoId);
-      if (detail.startTime !== undefined) {
-        tx.setMetadata("startTime", detail.startTime);
-      }
-      ctrl.applyTransaction(tx);
-    }) as EventListener);
-
     // Image: listen for blx-image-commit custom events
     this.root.addEventListener("blx-image-commit", ((e: CustomEvent) => {
       const detail = e.detail as { src: string };
@@ -8573,49 +8459,12 @@ export class Editor {
       this.bus.emit("table:selectionChanged", { blockId, ...detail });
     }) as EventListener);
 
-    // ── Excalidraw events ────────────────────────────────────────
-
-    // Excalidraw: open modal editor
-    this.root.addEventListener("blx-excalidraw-open", ((e: CustomEvent) => {
-      const container = (e.target as HTMLElement).closest("[data-block-id]");
-      if (!container) return;
-      const blockId = container.getAttribute("data-block-id");
-      if (!blockId) return;
-      const ctrl = this.controllerMap.get(blockId);
-      if (!ctrl) return;
-      const block = ctrl.getBlock();
-      const sceneData = (block.metadata.sceneData as string) || null;
-
-      // Resolve effective theme for Excalidraw
-      let exTheme: "light" | "dark" = "light";
-      if (this.themeMode === "dark") {
-        exTheme = "dark";
-      } else if (this.themeMode === "system") {
-        exTheme = window.matchMedia("(prefers-color-scheme: dark)").matches
-          ? "dark" : "light";
-      }
-
-      openExcalidrawModal(
-        sceneData,
-        (newSceneData: string, previewSvg: string) => {
-          const tx = new Transaction(blockId)
-            .setMetadata("sceneData", newSceneData)
-            .setMetadata("previewSvg", previewSvg);
-          ctrl.applyTransaction(tx);
-        },
-        () => {
-          this.focusNonTextBlock(blockId);
-        },
-        { theme: exTheme },
-      );
-    }) as EventListener);
-
     // BLX blocks: intercept paste with BLX block data (from copy/cut within editor)
     this.root.addEventListener("paste", (e: ClipboardEvent) => {
-      // Let code/mermaid blocks handle paste inline (plain text insert)
+      // Let code blocks handle paste inline (plain text insert)
       const _fbId = this.getFocusedBlockId();
       const _fbType = _fbId ? this.getBlocks().find((b: Block) => b.id === _fbId)?.type : null;
-      if (_fbType === "code" || _fbType === "mermaid") return;
+      if (_fbType === "code") return;
 
       const html = e.clipboardData?.getData("text/html");
       if (!html) return;
@@ -8635,10 +8484,10 @@ export class Editor {
     // Transform pasted text hook: let host app convert plain text (e.g. URLs → blockRefs)
     this.root.addEventListener("paste", (e: ClipboardEvent) => {
       if (e.defaultPrevented) return;
-      // Let code/mermaid blocks handle paste inline (plain text insert)
+      // Let code blocks handle paste inline (plain text insert)
       const _tfId = this.getFocusedBlockId();
       const _tfType = _tfId ? this.getBlocks().find((b: Block) => b.id === _tfId)?.type : null;
-      if (_tfType === "code" || _tfType === "mermaid") return;
+      if (_tfType === "code") return;
 
       const hook = this.options?.transformPastedText;
       if (!hook) return;
@@ -8669,10 +8518,10 @@ export class Editor {
     this.root.addEventListener("paste", (e: ClipboardEvent) => {
       // Skip if already handled by BLX blocks handler above
       if (e.defaultPrevented) return;
-      // Let code/mermaid blocks handle paste inline (plain text insert)
+      // Let code blocks handle paste inline (plain text insert)
       const _epId = this.getFocusedBlockId();
       const _epType = _epId ? this.getBlocks().find((b: Block) => b.id === _epId)?.type : null;
-      if (_epType === "code" || _epType === "mermaid") return;
+      if (_epType === "code") return;
 
       // Try HTML first — richer structure (headings, lists, formatting)
       const html = e.clipboardData?.getData("text/html");
@@ -8737,7 +8586,7 @@ export class Editor {
       }
     });
 
-    // External drag-drop: image files and YouTube URLs
+    // External drag-drop: image files
     this.root.addEventListener("dragover", (e: DragEvent) => {
       const dt = e.dataTransfer;
       if (!dt?.types) return;
@@ -8842,52 +8691,6 @@ export class Editor {
         }
       }
 
-      // Handle YouTube URL drops
-      const text =
-        e.dataTransfer?.getData("text/uri-list") ||
-        e.dataTransfer?.getData("text/plain");
-      if (text) {
-        const parsed = parseYouTubeUrl(text.split("\n")[0].trim());
-        if (parsed) {
-          const newBlock = this.addBlock(
-            {
-              id: generateId(),
-              type: "youtube",
-              content: AttributedString.empty(),
-              metadata: {
-                videoId: parsed.videoId,
-                ...(parsed.startTime !== undefined
-                  ? { startTime: parsed.startTime }
-                  : {}),
-              },
-            },
-            insertIndex,
-          );
-          this.focusNonTextBlock(newBlock.id);
-        }
-      }
-    });
-
-    // YouTube: handle paste of YouTube URLs to auto-create embed
-    this.root.addEventListener("paste", (e: ClipboardEvent) => {
-      const text = e.clipboardData?.getData("text/plain");
-      if (!text) return;
-      const parsed = parseYouTubeUrl(text);
-      if (!parsed) return;
-
-      // Only auto-embed if the focused block is empty
-      const focusedId = this.getFocusedBlockId();
-      if (!focusedId) return;
-      const block = this.getBlock(focusedId);
-      if (!block || block.content.length > 0) return;
-
-      e.preventDefault();
-      this.changeBlockType(focusedId, "youtube", {
-        videoId: parsed.videoId,
-        startTime: parsed.startTime,
-      });
-      const newBlock = this.addBlock("paragraph", this.getBlockIndex(focusedId) + 1);
-      this.focusBlock(newBlock.id, 0);
     });
   }
 

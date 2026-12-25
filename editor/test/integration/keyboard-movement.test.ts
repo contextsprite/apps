@@ -403,7 +403,7 @@ describe("Keyboard Movement (Feature #21)", () => {
     });
   });
 
-  // ── Non-text block reordering (Alt+Arrow on image, hr, youtube) ──
+  // ── Non-text block reordering (Alt+Arrow on image, hr) ──
 
   describe("Non-text block reordering with Alt+Arrow", () => {
     function makeImageBlock(): Block {

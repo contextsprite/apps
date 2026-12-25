@@ -210,7 +210,7 @@ export class CustomCaret {
       const paddingLeft = parseFloat(style.paddingLeft) || 0;
       const paddingTop = parseFloat(style.paddingTop) || 0;
 
-      // For pre-formatted elements (code/mermaid), getBoundingClientRect()
+      // For pre-formatted elements (code), getBoundingClientRect()
       // returns all zeros at \n boundaries. Compute position from the text:
       // count \n chars before cursor to get line number, then use line-height.
       const ws = style.whiteSpace;

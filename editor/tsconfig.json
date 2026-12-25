@@ -9,7 +9,7 @@
     "forceConsistentCasingInFileNames": true,
     "noEmit": true,
     "baseUrl": ".",
-    "paths": { "@/*": ["lib/*"], "mermaid": ["src/stubs/not-bundled.ts"] },
+    "paths": { "@/*": ["lib/*"] },
     "lib": ["ES2022", "DOM", "DOM.Iterable"]
   },
   "include": ["lib/**/*.ts", "src/**/*.ts"],

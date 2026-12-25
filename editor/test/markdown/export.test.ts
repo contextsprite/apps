@@ -159,15 +159,6 @@ describe("blocksToMarkdown", () => {
     );
   });
 
-  it("converts youtube embeds", () => {
-    const md = blocksToMarkdown([
-      block("youtube", "", { videoId: "dQw4w9WgXcQ" }),
-    ]);
-    expect(md).toBe(
-      "[YouTube](https://youtube.com/watch?v=dQw4w9WgXcQ)\n",
-    );
-  });
-
   it("handles bold formatting", () => {
     const md = blocksToMarkdown([
       block("paragraph", "", {}, [

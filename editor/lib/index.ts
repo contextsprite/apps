@@ -31,16 +31,9 @@ export {
   listPlugin,
   codeBlockPlugin,
   horizontalRulePlugin,
-  youtubePlugin,
   imagePlugin,
   tablePlugin,
   blockquotePlugin,
-  mermaidPlugin,
-  renderMermaidSvg,
-  excalidrawPlugin,
-  openExcalidrawModal,
-  renderExcalidrawSvg,
-  parseYouTubeUrl,
   CODE_LANGUAGES,
   registerDefaultPlugins,
   renderAttributedString,
@@ -48,7 +41,7 @@ export {
   setBlockRefRenderCallback,
   resolveUrl,
 } from "./plugins";
-export type { ParagraphMetadata, HeadingMetadata, ListMetadata, CodeBlockMetadata, HorizontalRuleMetadata, YouTubeMetadata, ImageMetadata, TableMetadata, BlockquoteMetadata, MermaidMetadata, ExcalidrawMetadata } from "./plugins";
+export type { ParagraphMetadata, HeadingMetadata, ListMetadata, CodeBlockMetadata, HorizontalRuleMetadata, ImageMetadata, TableMetadata, BlockquoteMetadata } from "./plugins";
 export type { TableSelection } from "./plugins/table";
 
 // Selection
@@ -112,8 +105,6 @@ export type { JumpEntry, JumpListOptions, UndoAction, UndoEntry, CursorState, Bl
 // CRDT / Replay / Multiplayer
 export { CrdtLog } from "./crdt";
 export { PEER_COLORS, renderRemoteCursors, clearRemoteCursors } from "./crdt";
-export { AutomergeSync, diffText } from "./crdt";
-export type { AutomergeDocSchema, AutomergeBlockData, AutomergeSyncOptions } from "./crdt";
 export type { CrdtOperation, CrdtLogSnapshot, CrdtPeer, RemoteCursor } from "./crdt";
 
 // Blob store (content-addressed image storage)

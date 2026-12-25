@@ -109,13 +109,6 @@ export function blocksToMarkdown(blocks: BlockJSON[]): string {
         break;
       }
 
-      case "youtube": {
-        const videoId = (block.metadata.videoId as string) || "";
-        lines.push(`[YouTube](https://youtube.com/watch?v=${videoId})`);
-        lines.push("");
-        break;
-      }
-
       case "table": {
         exportTable(block.metadata, lines);
         break;

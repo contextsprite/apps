@@ -20,42 +20,19 @@ The build writes:
 
 | File | What it is |
 |---|---|
-| `editor.js` | One script. Defines the global `SpriteEditor`. |
+| `editor-bound.js` | One script. Defines the global `SpriteEditor` with `mountBound`. No WebAssembly. |
 | `editor.css` | One stylesheet: font faces, then the editor's styles. |
-| `automerge.wasm` | Automerge's WebAssembly, fetched from next to `editor.js`. No network. |
 | `fonts/` | Inter and JetBrains Mono (woff2) with their licence texts. |
 
-`desktop/ui/editor/demo.html` is written by hand, not by the build. It mounts two
-editors wired to each other in memory. It needs to be served (the WebAssembly is
-fetched), for example `python3 -m http.server -d desktop/ui/editor`; opening it
-as a `file://` page does not work in Chromium.
+`vite.bound.config.ts` is the only build config and `src/bound/index.ts` the
+only entry. `desktop/ui/editor/demo-bound.html` is written by hand, not by the
+build; see BINDING.md.
 
 ## Using it
 
-```html
-<link rel="stylesheet" href="editor/editor.css">
-<script src="editor/editor.js"></script>
-<script>
-  const note = SpriteEditor.mount(element, {
-    onSyncMessage(bytes) { /* send these bytes to the other device */ },
-    theme: "system",            // or "light" / "dark"
-    document: savedBytes,       // optional: what save() returned earlier
-  });
-  note.receiveSyncMessage(bytes);  // bytes that arrived from the other device
-  note.focus();
-  note.save();                     // the whole note as bytes (null until ready)
-  note.destroy();
-</script>
-```
-
-`mount` returns at once; the editor appears when the WebAssembly has loaded
-(`note.ready` resolves then). Messages received before that are kept and applied
-in order. Sync is Automerge's sync protocol between two peers: bytes out through
-`onSyncMessage`, bytes in through `receiveSyncMessage`. One mounted editor talks
-to one peer.
-
-A new note always starts from the same first change (fixed author, fixed time,
-one empty paragraph), so two devices that both start empty share a root.
+The editor is mounted on a host that owns the note:
+`SpriteEditor.mountBound(element, host, { theme })`. BINDING.md describes the
+host, the edits and the rules.
 
 ## Colours
 
@@ -83,28 +60,18 @@ back to system fonts.
 - `lib/` — the editor source. Class names and variables keep the `blx-` prefix
   inside; nothing a person reads carries it.
 - `test/` — its unit tests.
-- `src/index.ts` — the `SpriteEditor.mount` entry.
+- `src/bound/` — the `SpriteEditor.mountBound` entry and the binding to a host.
 - `src/fonts.css`, `fonts/` — font faces and files.
 - `style.css` — the editor's stylesheet.
 - `scripts/copy-assets.mjs` — second half of the build.
 
-## Known defects (not fixed here)
-
-- **Undo across peers.** Undo is local history. It can undo or overwrite what
-  the other device typed in the same block, and an undo is sent as a new edit.
-- **Mark rewriting.** When formatting changes in a block, all of that block's
-  marks (bold, links, highlights…) are removed and written again. Two devices
-  formatting the same block at once can lose one side's formatting.
-- **Block move.** Moving a block is a remove and an insert in the block order.
-  Two devices moving the same block at once can duplicate it or lose the move.
-
 ## Shortcuts taken in this prototype
 
-- Diagram (mermaid) and drawing (excalidraw) blocks are not bundled: their
-  libraries are large. The block types are still offered; a diagram block
-  shows a message that its library is missing. The drawing block was not
-  tried in this build.
-- `mount` covers one peer per editor. No presence or remote cursors are wired.
+- Taken out on 2026-12-25: the Automerge entry (`SpriteEditor.mount`,
+  `editor.js`, `automerge.wasm`), the Automerge binding and library, and the
+  diagram, sketch and embedded-video blocks.
+- Still in the folder and not used by the bound entry: the operation log with
+  its replay bar and the drawing of other writers' carets (`lib/crdt/`).
 - The type check (`npx tsc --noEmit`) covers `lib/` and `src/` only; the tests
   carry type errors from before and are run, not type-checked.
 - The dark and light fallbacks were re-derived from six colours, so shades

@@ -1,5 +1,4 @@
-// Writes the stylesheet, the fonts and Automerge's WebAssembly next to the
-// script that vite has just built.
+// Writes the stylesheet and the fonts next to the script that vite has just built.
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,9 +17,4 @@ for (const name of readdirSync(join(root, "fonts"))) {
   copyFileSync(join(root, "fonts", name), join(out, "fonts", name));
 }
 
-copyFileSync(
-  join(root, "node_modules", "@automerge", "automerge", "dist", "automerge.wasm"),
-  join(out, "automerge.wasm"),
-);
-
-console.log(`wrote editor.css, fonts and automerge.wasm to ${out}`);
+console.log(`wrote editor.css and fonts to ${out}`);

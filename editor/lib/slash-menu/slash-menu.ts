@@ -20,10 +20,7 @@ export const SLASH_MENU_ITEMS: SlashMenuItem[] = [
   { type: "code", label: "Code Block", description: "Syntax-highlighted code", metadata: { language: "plain" } },
   { type: "horizontal-rule", label: "Horizontal Rule", description: "Visual divider", metadata: {} },
   { type: "image", label: "Image", description: "Upload or embed an image", metadata: { src: "" } },
-  { type: "youtube", label: "YouTube", description: "Embed a YouTube video", metadata: { videoId: "" } },
   { type: "table", label: "Table", description: "Insert a table" },
-  { type: "mermaid", label: "Mermaid Diagram", description: "Create a diagram with Mermaid syntax", metadata: {} },
-  { type: "excalidraw", label: "Excalidraw", description: "Draw with Excalidraw", metadata: {} },
 ];
 
 export class SlashMenu {

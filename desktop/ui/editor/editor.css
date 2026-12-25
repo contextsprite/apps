@@ -474,8 +474,6 @@
   color: var(--blx-text-muted);
 }
 
-
-
 /* ── Lists ───────────────────────────────────────────────────── */
 
 .blx-list {
@@ -1951,7 +1949,6 @@
 
 /* ── Highlight Picker ────────────────────────────────────────── */
 
-
 .blx-highlight-picker-row {
   display: flex;
   align-items: center;
@@ -2064,7 +2061,6 @@
 }
 
 /* ── Block Action Menu ───────────────────────────────────── */
-
 
 /* ── Mobile: larger tap targets and visible positioning ──── */
 @media (pointer: coarse) {
@@ -2232,7 +2228,6 @@
 }
 
 /* ── Slash command menu ──────────────────────────────────────── */
-
 
 /* ── Emoji picker ────────────────────────────────────────────── */
 
@@ -2470,7 +2465,6 @@
 
 /* ── Link Popover ────────────────────────────────────────────── */
 
-
 .blx-link-popover-row {
   display: flex;
   align-items: center;
@@ -2578,8 +2572,6 @@
   color: var(--blx-on-accent);
 }
 
-
-
 /* Overlay */
 .kb-panel-overlay {
   position: fixed;
@@ -2595,8 +2587,6 @@
   opacity: 1;
   pointer-events: auto;
 }
-
-
 
 /* Panel */
 .kb-panel {
@@ -2622,8 +2612,6 @@
   transform: translateX(0);
 }
 
-
-
 .kb-panel-header {
   display: flex;
   align-items: center;
@@ -2632,8 +2620,6 @@
   border-bottom: 1px solid var(--blx-border);
   flex-shrink: 0;
 }
-
-
 
 .kb-panel-title {
   font-size: 1rem;
@@ -2660,8 +2646,6 @@
   background: var(--blx-hover-bg);
 }
 
-
-
 .kb-panel-body {
   flex: 1;
   overflow-y: auto;
@@ -2677,8 +2661,6 @@
   margin: 20px 0 8px;
 }
 
-
-
 .kb-table {
   width: 100%;
   border-collapse: collapse;
@@ -2687,8 +2669,6 @@
 .kb-table tr {
   border-bottom: 1px solid var(--blx-border);
 }
-
-
 
 .kb-table tr:last-child {
   border-bottom: none;
@@ -2706,8 +2686,6 @@
   color: var(--blx-text-muted);
 }
 
-
-
 .kb-panel kbd {
   display: inline-block;
   font-family: var(--blx-font-mono);
@@ -2722,9 +2700,6 @@
   text-align: center;
 }
 
-
-
-
 /* Mobile: full-width panel */
 @media (max-width: 480px) {
   .kb-panel {
@@ -2733,80 +2708,10 @@
   }
 }
 
-/* ── YouTube Block ─────────────────────────────────────────────── */
-
-.blx-youtube {
-  margin: 8px 0;
-  border-radius: 10px;
-  overflow: hidden;
-}
-
-.blx-youtube-placeholder {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 16px 20px;
-  border: 1.5px dashed var(--blx-border-input);
-  border-radius: 10px;
-  background: var(--blx-selected-bg);
-  transition: border-color 0.15s ease;
-}
-
-.blx-youtube-placeholder:hover {
-  border-color: var(--blx-accent);
-}
-
-.blx-youtube-icon {
-  font-size: 1.4rem;
-  color: var(--blx-text-faint);
-  flex-shrink: 0;
-}
-
-.blx-youtube-input {
-  flex: 1;
-  min-width: 0;
-  border: 1px solid var(--blx-border-input);
-  border-radius: 6px;
-  padding: 6px 10px;
-  font-size: 0.85rem;
-  font-family: var(--blx-font-sans);
-  color: var(--blx-text);
-  background: var(--blx-surface);
-  outline: none;
-  transition: border-color 0.15s ease;
-}
-
-.blx-youtube-input:focus {
-  border-color: var(--blx-accent);
-}
-
-.blx-youtube-input-error {
-  border-color: var(--blx-danger) !important;
-  animation: blx-shake 0.3s ease;
-}
-
 @keyframes blx-shake {
   0%, 100% { transform: translateX(0); }
   25% { transform: translateX(-4px); }
   75% { transform: translateX(4px); }
-}
-
-.blx-youtube-aspect {
-  position: relative;
-  width: 100%;
-  padding-bottom: 56.25%; /* 16:9 */
-  background: #000;
-  border-radius: 10px;
-  overflow: hidden;
-}
-
-.blx-youtube-aspect iframe {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  border: none;
 }
 
 /* ── Image Block ───────────────────────────────────────────────── */
@@ -3002,7 +2907,6 @@
   to   { opacity: 1; backdrop-filter: blur(6px); }
 }
 
-
 /* Message text */
 .blx-drop-reject-msg {
   font-family: var(--blx-font-sans);
@@ -3012,7 +2916,6 @@
   color: var(--blx-text);
   white-space: nowrap;
 }
-
 
 /* Animated chevron nudging leftward */
 .blx-drop-reject-nudge {
@@ -4090,7 +3993,6 @@ mark.blx-search-highlight {
   50%       { opacity: 0; }
 }
 
-
 .blx-caret {
   position: fixed;
   width: 2px;
@@ -4115,382 +4017,11 @@ mark.blx-search-highlight {
   animation: none !important;
 }
 
-/* ── Mermaid Diagram Block ─────────────────────────────────────── */
-
-.blx-mermaid {
-  border-radius: 10px;
-  margin: 10px;
-}
-
 /* Code area — hidden when not editing */
-.blx-mermaid:not(.blx-mermaid--editing) .blx-mermaid-code {
-  display: none;
-}
-
-.blx-mermaid-code {
-  background: var(--blx-code-bg);
-  border-radius: 10px 10px 0 0;
-  position: relative;
-}
-
-.blx-mermaid-label {
-  position: absolute;
-  top: 4px;
-  right: 8px;
-  z-index: 2;
-  color: rgba(255, 255, 255, 0.25);
-  font-size: 0.75rem;
-  font-family: var(--blx-font-sans);
-  font-weight: 500;
-  padding: 3px 8px;
-  user-select: none;
-}
-
-.blx-mermaid-pre {
-  margin: 0;
-  padding: 0;
-}
-
-.blx-mermaid-content {
-  display: block;
-  font-family: var(--blx-font-mono);
-  font-size: 0.8rem;
-  line-height: 1.6;
-  color: var(--blx-code-text);
-  white-space: pre;
-  padding: 16px 18px;
-  overflow-x: auto;
-  min-height: 1.6em;
-  tab-size: 2;
-}
-
-.blx-mermaid [contenteditable="true"] {
-  padding: 16px 18px;
-  border-radius: 0;
-  transition: none;
-}
-
-.blx-mermaid [contenteditable="true"]:focus,
-.blx-mermaid-content:focus {
-  background-color: transparent;
-  box-shadow: none;
-  outline: none;
-}
-
-/* Empty mermaid placeholder */
-.blx-mermaid-content:empty::before {
-  content: "Type mermaid diagram syntax…";
-  color: #585b70;
-  pointer-events: none;
-}
 
 /* Preview area */
-.blx-mermaid-preview {
-  min-height: 60px;
-  padding: 1rem;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  border: 1.5px solid var(--blx-border-input);
-  border-radius: 10px;
-  background: var(--blx-surface);
-  transition: border-color 0.15s ease;
-}
-
-.blx-mermaid--editing .blx-mermaid-preview {
-  border-top-left-radius: 0;
-  border-top-right-radius: 0;
-  border-top: none;
-}
-
-.blx-mermaid:not(.blx-mermaid--editing) .blx-mermaid-preview {
-  cursor: pointer;
-}
-
-.blx-mermaid:not(.blx-mermaid--editing) .blx-mermaid-preview:hover {
-  border-color: var(--blx-accent);
-}
-
-.blx-mermaid-diagram {
-  width: 100%;
-  max-height: 600px;
-  overflow: auto;
-}
-
-.blx-mermaid-preview svg,
-.blx-mermaid-diagram svg {
-  max-width: 100%;
-  height: auto;
-  display: block;
-}
-
-.blx-mermaid-preview.blx-mermaid-empty {
-  padding: 2rem;
-  color: var(--blx-placeholder-color);
-  font-size: 0.85rem;
-}
-
-.blx-mermaid-preview.blx-mermaid-empty::before {
-  content: "Mermaid diagram preview";
-}
-
-.blx-mermaid-error {
-  color: var(--blx-danger);
-  font-size: 0.8rem;
-  font-family: var(--blx-font-mono);
-  max-height: 3em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.blx-mermaid-error:empty {
-  display: none;
-}
-
-.blx-mermaid-diagram:empty + .blx-mermaid-error:empty {
-  display: none;
-}
-
-/* ── Excalidraw Block ──────────────────────────────────────────── */
-
-.blx-excalidraw {
-  margin: 10px;
-}
-
-.blx-excalidraw-placeholder {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  padding: 32px 24px;
-  border: 1.5px dashed var(--blx-border-input);
-  border-radius: 10px;
-  background: var(--blx-selected-bg);
-  transition: border-color 0.15s ease, background-color 0.15s ease;
-  cursor: pointer;
-}
-
-.blx-excalidraw-placeholder:hover {
-  border-color: var(--blx-accent);
-  background: var(--blx-accent-bg);
-}
-
-.blx-excalidraw-icon {
-  color: var(--blx-text-faint);
-  line-height: 0;
-}
-
-.blx-excalidraw-placeholder:hover .blx-excalidraw-icon {
-  color: var(--blx-accent);
-}
-
-.blx-excalidraw-placeholder-label {
-  font-size: 0.8rem;
-  font-family: var(--blx-font-sans);
-  color: var(--blx-text-muted);
-  letter-spacing: -0.01em;
-}
-
-.blx-excalidraw-create-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  padding: 6px 16px;
-  border: none;
-  border-radius: 8px;
-  background: var(--blx-accent);
-  color: var(--blx-on-accent);
-  font-size: 0.8rem;
-  font-family: var(--blx-font-sans);
-  font-weight: 500;
-  line-height: 1.4;
-  cursor: pointer;
-  transition: opacity 0.12s ease;
-}
-
-.blx-excalidraw-create-btn:hover {
-  opacity: 0.9;
-}
-
-/* Excalidraw figure with preview */
-.blx-excalidraw-figure {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-
-.blx-excalidraw-preview {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 1.5px solid var(--blx-border-input);
-  border-radius: 10px;
-  overflow: hidden;
-  background: var(--blx-surface);
-  min-height: 100px;
-}
-
-.blx-excalidraw-preview svg {
-  max-width: 100%;
-  height: auto;
-}
-
-.blx-excalidraw-no-preview {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 2rem;
-  color: var(--blx-placeholder-color);
-  font-size: 0.85rem;
-}
 
 /* Edit overlay on hover */
-.blx-excalidraw-edit-overlay {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  opacity: 0;
-  transition: opacity 0.2s ease;
-  background: var(--blx-hover-bg);
-  border-radius: 10px;
-  cursor: pointer;
-}
-
-.blx-excalidraw-figure:hover .blx-excalidraw-edit-overlay {
-  opacity: 1;
-}
-
-.blx-excalidraw-edit-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 6px 14px;
-  border: none;
-  border-radius: 6px;
-  background: var(--blx-accent);
-  color: var(--blx-on-accent);
-  font-size: 0.8rem;
-  font-family: var(--blx-font-sans);
-  cursor: pointer;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
-}
-
-.blx-excalidraw-edit-btn:hover {
-  background: var(--blx-accent-hover);
-}
-
-/* ── Excalidraw Modal ──────────────────────────────────────────── */
-
-.blx-excalidraw-modal {
-  position: fixed;
-  inset: 0;
-  z-index: 10000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.blx-excalidraw-modal-backdrop {
-  position: absolute;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.18);
-  -webkit-backdrop-filter: blur(4px);
-  backdrop-filter: blur(4px);
-  animation: blx-modal-backdrop-in 0.15s ease-out;
-}
-
-.blx-excalidraw-modal-content {
-  position: relative;
-  width: min(90vw, 1400px);
-  height: min(85vh, 900px);
-  background: var(--blx-surface);
-  border: 1px solid var(--blx-border);
-  border-radius: 12px;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  box-shadow:
-    0 0 0 1px rgba(0, 0, 0, 0.02),
-    0 8px 24px rgba(0, 0, 0, 0.06),
-    0 24px 64px rgba(0, 0, 0, 0.1);
-  animation: blx-excalidraw-modal-in 0.2s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-@keyframes blx-excalidraw-modal-in {
-  from { opacity: 0; transform: translateY(-6px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-.blx-excalidraw-modal-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 13px 16px 13px 20px;
-  border-bottom: 1px solid var(--blx-border);
-  flex-shrink: 0;
-}
-
-.blx-excalidraw-modal-title {
-  font-size: 0.9375rem;
-  font-weight: 500;
-  font-family: var(--ws-font-display, var(--blx-font-sans));
-  letter-spacing: -0.01em;
-  line-height: 1;
-  color: var(--blx-text-heading);
-  margin: 0;
-}
-
-.blx-excalidraw-modal-close {
-  width: 28px;
-  height: 28px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--blx-text-faint);
-  cursor: pointer;
-  transition: background 0.12s ease, color 0.12s ease;
-  margin-right: -4px;
-}
-
-.blx-excalidraw-modal-close:hover {
-  background: var(--blx-hover-bg);
-  color: var(--blx-text-muted);
-}
-
-.blx-excalidraw-modal-close:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 2px var(--blx-surface), 0 0 0 4px var(--blx-accent);
-}
-
-.blx-excalidraw-modal-close svg {
-  width: 14px;
-  height: 14px;
-}
-
-.blx-excalidraw-modal-body {
-  flex: 1;
-  overflow: hidden;
-}
 
 /* Hide library sidebar trigger — no official prop yet */
-.blx-excalidraw-modal-body .excalidraw .sidebar-trigger {
-  display: none !important;
-}
-
-/* Excalidraw renders dialogs (help, etc.) as portals on document.body —
-   they need a higher z-index than our modal (10000) */
-.excalidraw-modal-container {
-  z-index: 10001 !important;
-}
-
 

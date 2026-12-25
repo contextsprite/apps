@@ -5,12 +5,11 @@
   "description": "Block note editor, built into one script and one stylesheet for the desktop app",
   "type": "module",
   "scripts": {
-    "build": "vite build && node scripts/copy-assets.mjs",
+    "build": "vite build -c vite.bound.config.ts && node scripts/copy-assets.mjs",
     "test": "vitest run"
   },
   "license": "MIT",
   "dependencies": {
-    "@automerge/automerge": "3.2.3",
     "lucide": "^0.575.0",
     "prismjs": "^1.30.0"
   },

@@ -10,7 +10,7 @@ import { iconHtml, GripVertical } from "../util/icons";
 
 /**
  * Return the vertical center of a block's first line for gutter widget alignment.
- * Non-text blocks (image, youtube, hr) have contenteditable="false" on their
+ * Non-text blocks (image, hr) have contenteditable="false" on their
  * direct child — for those we use the editor's computed line-height so the
  * widgets sit near the top, matching paragraph positioning.
  */

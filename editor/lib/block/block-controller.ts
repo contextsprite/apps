@@ -264,17 +264,8 @@ export class BlockController implements BlockView {
     this.renderContent();
   }
 
-  /** Ensure the contenteditable is visible (e.g. mermaid blocks hide their editor). */
-  private ensureEditable(): void {
-    if (this.block.type === "mermaid" && this._contentEditable) {
-      const wrapper = this._contentEditable.closest(".blx-mermaid");
-      if (wrapper) wrapper.classList.add("blx-mermaid--editing");
-    }
-  }
-
   focus(offset?: number): void {
     if (!this._contentEditable) return;
-    this.ensureEditable();
     this._contentEditable.focus();
 
     if (offset !== undefined) {
@@ -314,10 +305,10 @@ export class BlockController implements BlockView {
     const sel = window.getSelection();
     if (!sel || sel.rangeCount === 0) return true;
 
-    // For pre-formatted blocks (code, mermaid), lines are \n-delimited —
+    // For pre-formatted blocks (code), lines are \n-delimited —
     // use character offsets which are reliable even on empty lines where
     // getBoundingClientRect returns zero-height rects.
-    if (this.block.type === "code" || this.block.type === "mermaid") {
+    if (this.block.type === "code") {
       const offset = this.getCursorOffset() ?? 0;
       const textBefore = this.block.content.text.slice(0, offset);
       return !textBefore.includes("\n");
@@ -355,10 +346,10 @@ export class BlockController implements BlockView {
     const sel = window.getSelection();
     if (!sel || sel.rangeCount === 0) return true;
 
-    // For pre-formatted blocks (code, mermaid), lines are \n-delimited —
+    // For pre-formatted blocks (code), lines are \n-delimited —
     // use character offsets which are reliable even on empty lines where
     // getBoundingClientRect returns zero-height rects.
-    if (this.block.type === "code" || this.block.type === "mermaid") {
+    if (this.block.type === "code") {
       const offset = this.getCursorOffset() ?? 0;
       const textAfter = this.block.content.text.slice(offset);
       return !textAfter.includes("\n");
@@ -396,7 +387,6 @@ export class BlockController implements BlockView {
   /** Focus this block and position cursor at horizontal X on the first or last line. */
   focusAtX(x: number, line: "first" | "last"): void {
     if (!this._contentEditable) return;
-    this.ensureEditable();
     this._contentEditable.focus();
 
     // Try caretRangeFromPoint if available
@@ -431,7 +421,6 @@ export class BlockController implements BlockView {
    */
   focusAtPoint(x: number, y: number): void {
     if (!this._contentEditable) return;
-    this.ensureEditable();
     this._contentEditable.focus();
 
     if (typeof document.caretRangeFromPoint === "function") {
@@ -654,7 +643,7 @@ export class BlockController implements BlockView {
     // Skip DOM rendering if content is not mounted (model is still updated)
     if (!this._contentRendered) return;
 
-    // Non-text blocks (image, youtube, hr): re-render from the plugin,
+    // Non-text blocks (image, hr): re-render from the plugin,
     // but skip if focus is inside the container (e.g. image caption editing)
     // since the DOM already reflects the user's input.
     if (!this.plugin.hasTextContent) {
@@ -1334,7 +1323,7 @@ export class BlockController implements BlockView {
         }
       }
 
-      if (this.block.type === "code" || this.block.type === "mermaid") {
+      if (this.block.type === "code") {
         // Normal Enter: insert newline with auto-indent
         const beforeCursor = text.slice(0, offset);
         const lastNewline = beforeCursor.lastIndexOf("\n");
@@ -1393,10 +1382,10 @@ export class BlockController implements BlockView {
     }
   };
 
-  // For code/mermaid blocks, handle paste directly and stop propagation so
+  // For code blocks, handle paste directly and stop propagation so
   // editor-level and app-level paste handlers don't convert it into blocks.
   private handlePaste = (e: ClipboardEvent): void => {
-    if (this.block.type !== "code" && this.block.type !== "mermaid") return;
+    if (this.block.type !== "code") return;
 
     const text = e.clipboardData?.getData("text/plain");
     if (!text) return;
@@ -1417,8 +1406,8 @@ export class BlockController implements BlockView {
   private handleKeyDown = (e: KeyboardEvent): void => {
     if (e.isComposing) return;
 
-    // Shift+Enter: exit code/mermaid block → split to new paragraph below
-    if (e.key === "Enter" && e.shiftKey && (this.block.type === "code" || this.block.type === "mermaid")) {
+    // Shift+Enter: exit code block → split to new paragraph below
+    if (e.key === "Enter" && e.shiftKey && (this.block.type === "code")) {
       e.preventDefault();
       const offset = this.getCursorOffset() ?? this.block.content.length;
       this.bus.emit("block:split", { blockId: this.blockId, offset });
@@ -1568,7 +1557,7 @@ export class BlockController implements BlockView {
     } else if (e.key === "Tab") {
       e.preventDefault();
       if (this.plugin.indentable === false) {
-        // Some non-indentable blocks (e.g. code, mermaid) want Tab to insert spaces
+        // Some non-indentable blocks (e.g. code) want Tab to insert spaces
         if (this.plugin.tabInsertsSpaces) {
           const tabOffset = this.getCursorOffset() ?? this.block.content.length;
           const tx = new Transaction(this.blockId).insertText(tabOffset, "  ");

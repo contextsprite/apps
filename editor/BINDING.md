@@ -15,8 +15,8 @@ Automerge and no WebAssembly.
 </script>
 ```
 
-The types are in `src/bound/types.ts`. The Automerge entry (`src/index.ts`,
-`editor.js`, `SpriteEditor.mount`) is untouched.
+The types are in `src/bound/types.ts`. This is the only entry: the Automerge
+entry (`src/index.ts`, `editor.js`, `SpriteEditor.mount`) was taken out.
 
 ## The host
 
@@ -91,7 +91,7 @@ Rules:
 | `src/bound/binding.ts` | The binding: editor events to edits, host changes to redraws. |
 | `src/bound/marks.ts` | Mark and text arithmetic, no editor types. |
 | `src/bound/index.ts` | `mountBound`. |
-| `vite.bound.config.ts` | Builds `desktop/ui/editor/editor-bound.js`: `npx vite build -c vite.bound.config.ts`. |
+| `vite.bound.config.ts` | Builds `desktop/ui/editor/editor-bound.js`: `npm run build`. |
 | `test/bound-binding.test.ts` | Unit tests. |
 | `../desktop/ui/editor/memory-host.js` | Stand-in host, plain JavaScript: one note in memory, `remote(edits)` plays a second writer. It does not merge. |
 | `../desktop/ui/editor/demo-bound.html` | Demo page on the stand-in. Serve the folder: `python3 -m http.server -d desktop/ui/editor`. |
@@ -117,5 +117,4 @@ Rules:
   collapses to a caret. Composing text (Korean, Japanese) during a remote
   change was not tried.
 - `mountBound` reads the focused block and caret offset from two private
-  fields of the Editor class, and the bound build swaps the Automerge binding
-  for an empty file by alias; `lib/editor.ts` still imports it.
+  fields of the Editor class.
