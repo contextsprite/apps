@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="sections/dashboard.css">
 <link rel="stylesheet" href="sections/chat.css">
 <link rel="stylesheet" href="sections/notes.css">
+<link rel="stylesheet" href="sections/memory.css">
 <link rel="stylesheet" href="sections/sources.css">
 <link rel="stylesheet" href="sections/workflows.css">
 <link rel="stylesheet" href="sections/machine.css">
@@ -51,9 +52,10 @@
       <button data-section="dashboard"><span>Dashboard</span><kbd>1</kbd></button>
       <button data-section="chat"><span>Chat</span><kbd>2</kbd></button>
       <button data-section="notes"><span>Notes</span><kbd>3</kbd></button>
-      <button data-section="sources"><span>Sources</span><kbd>4</kbd></button>
-      <button data-section="workflows"><span>Workflows</span><kbd>5</kbd></button>
-      <button data-section="settings"><span>Settings</span><kbd>6</kbd></button>
+      <button data-section="memory"><span>Memory</span><kbd>4</kbd></button>
+      <button data-section="sources"><span>Sources</span><kbd>5</kbd></button>
+      <button data-section="workflows"><span>Workflows</span><kbd>6</kbd></button>
+      <button data-section="settings"><span>Settings</span><kbd>7</kbd></button>
     </nav>
     <footer><span id="who"></span></footer>
   </aside>
@@ -76,6 +78,7 @@
       </div>
     </section>
     <section id="s-notes" class="section" hidden><div id="notes-root"></div></section>
+    <section id="s-memory" class="section" hidden></section>
     <section id="s-sources" class="section split" hidden></section>
     <section id="s-workflows" class="section page" hidden>
       <div id="workflows-root"></div>
@@ -102,6 +105,7 @@
 <script src="sections/dashboard.js"></script>
 <script src="sections/chat.js"></script>
 <script src="sections/notes.js"></script>
+<script src="sections/memory.js"></script>
 <script src="sections/sources.js"></script>
 <script src="sections/workflows.js"></script>
 <script src="sections/machine.js"></script>

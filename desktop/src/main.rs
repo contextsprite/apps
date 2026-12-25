@@ -18,6 +18,7 @@ mod capture;
 mod chat;
 mod dashboard;
 mod machine;
+mod memory;
 mod pairing;
 mod settings;
 mod sources;
@@ -257,6 +258,10 @@ fn main() {
             dashboard::dashboard,
             dashboard::todo_done,
             dashboard::reply_run,
+            memory::memory_types,
+            memory::memory_list,
+            memory::memory_record,
+            memory::memory_change,
             sources::sources,
             sources::source,
             sources::pause_source,

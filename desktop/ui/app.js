@@ -14,7 +14,7 @@ const el = (tag, cls, text) => {
 
 const sprite = {
   call: window.__TAURI__.core.invoke,
-  order: ['dashboard', 'chat', 'notes', 'sources', 'workflows', 'settings'],
+  order: ['dashboard', 'chat', 'notes', 'memory', 'sources', 'workflows', 'settings'],
   sections: {},
   current: '',
   ready: false,    // paired, and the box is open and in reach
@@ -148,7 +148,7 @@ function fresh() {
 addEventListener('keydown', event => {
   if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || $('app').hidden) return;
   const key = event.key.toLowerCase();
-  if (key >= '1' && key <= '6') sprite.go(sprite.order[key - 1]);
+  if (key >= '1' && key <= String(sprite.order.length)) sprite.go(sprite.order[key - 1]);
   else if (key === 'n') fresh();
   else if (key === 'k') { $('ask').focus(); $('ask').select(); }
   else return;
