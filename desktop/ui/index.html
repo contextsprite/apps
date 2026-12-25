@@ -18,6 +18,7 @@
 /* The join and claim forms on the new control sizes (build card 12), until the
    window's own stylesheet sets them for every screen. */
 #claim button, #claim input:not([type=checkbox]) { height: 27px; }
+#claim .row .quiet:first-child { padding-left: 6px; }
 </style>
 </head>
 <body>
@@ -88,7 +89,7 @@
     <section id="s-workflows" class="section" hidden>
       <div id="workflows-root"></div>
     </section>
-    <section id="s-settings" class="section page" hidden>
+    <section id="s-settings" class="section page" data-pane="main" hidden>
       <div id="settings-root"></div>
     </section>
   </div>

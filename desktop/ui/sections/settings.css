@@ -38,5 +38,8 @@
 #s-settings button { height: 27px; }
 
 @media (max-width: 1000px) {
+  /* One column, full width, so every hairline in the pane ends on the same
+     keyline (the pane's end) as the plain groups' does. */
   #settings-root { max-width: none; }
+  #settings-root .group:has(dl.facts) { grid-template-columns: minmax(0, 1fr); }
 }
