@@ -101,7 +101,21 @@ and font are otherwise as they are.
 
 ## Alignment rules
 
-Hold every mock and build card to these eight rules (enforced by `docs/design/desktop-ux/align-check.mjs`):
+Hold every mock and build card to these rules (enforced by `docs/design/desktop-ux/align-check.mjs`).
+The first one comes first in the script too, and is reported on its own:
+
+0. **Rule 1 of alignment, the owner's priority: text is centred on its widget.** Wherever text sits
+   beside or inside a widget (switch, checkbox, button, badge or pill, icon, status dot, progress
+   bar, count, field, key hint), the text's optical centre (the middle of its capitals as drawn,
+   never of the line box) is on the widget's vertical centre within 0.5 px; text inside a button,
+   badge, pill or key hint is centred both ways within 0.5 px. Beside a two-line block the widget
+   sits on the middle of the block (first capital top to last baseline). To get there: line heights
+   are whole pixels; 13 and 12 px text draws 9-pixel capitals, so a widget beside it has an odd
+   height (checkbox and switch 15, dot 7, bar 5) and lands at 0.00; a 26 px button cannot do better
+   than 0.50 with 13 px text, and that half pixel always goes below the text. The script draws an
+   "H" in the text's font at the text's baseline and reads its pixels (`--pairs` lists every pair,
+   `--metrics-only` uses font metrics alone). The eight rules below follow it.
+
 
 1. **One left edge per pane.** A pane's title-strip heading, group headings, row text (or leading
    checkbox), and hairlines start at the same x coordinate (within < 1 px).

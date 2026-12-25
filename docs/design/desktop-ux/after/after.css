@@ -13,7 +13,7 @@
   /* One hairline, lighter than the control border. */
   --hair: color-mix(in srgb, var(--sprite-text) 9%, var(--sprite-background));
   --r: 6px;
-  font: 13px/1.45 "Inter Variable", "Inter", system-ui, sans-serif;
+  font: 13px/19px "Inter Variable", "Inter", system-ui, sans-serif;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { --sprite-background: #171614; --sprite-text: #ece9e2; --sprite-accent: #8fb2ee; --sprite-danger: #f2b8b5; } }
 :root[data-theme=dark] { color-scheme: dark; --sprite-background: #171614; --sprite-text: #ece9e2; --sprite-accent: #8fb2ee; --sprite-danger: #f2b8b5; }
@@ -35,7 +35,9 @@ button.main { background: var(--sprite-accent); border-color: var(--sprite-accen
 button.quiet { border-color: transparent; background: none; color: var(--sprite-muted); padding: 0 6px; }
 button.quiet:hover { background: var(--sprite-surface); color: var(--sprite-text); }
 input[type=text] { height: 26px; width: 100%; padding: 0 8px; border: 1px solid var(--sprite-border); background: var(--sprite-background); border-radius: var(--r); }
-input[type=checkbox] { accent-color: var(--sprite-accent); margin: 0; width: 14px; height: 14px; flex: none; }
+/* Text-to-widget centring: line heights are whole pixels, and a widget beside 13 or 12 px text
+   (9-pixel capitals) has an odd height, so both centres land on the same half pixel. */
+input[type=checkbox] { accent-color: var(--sprite-accent); margin: 0; width: 15px; height: 15px; flex: none; }
 kbd { display: inline-flex; align-items: center; justify-content: center; font: 11px/1 "Inter Variable", sans-serif; color: var(--sprite-muted); }
 .muted { color: var(--sprite-muted); }
 .small { font-size: 12px; color: var(--sprite-muted); }
@@ -90,11 +92,11 @@ kbd { display: inline-flex; align-items: center; justify-content: center; font: 
 .strip .muted { line-height: 20px; }
 .strip .state {
   margin-left: auto; font-size: 12px; line-height: 20px; color: var(--sprite-muted);
-  display: inline-flex; align-items: center; gap: 6px; padding-top: 1px;
+  display: inline-flex; align-items: center; gap: 6px; position: relative; top: 1px; /* 12 px text on the 13 px title baseline */
 }
 .strip .state.saved::before {
-  content: ""; width: 6px; height: 6px; border-radius: 50%;
-  background: var(--sprite-accent); flex: none;
+  content: ""; width: 7px; height: 7px; border-radius: 50%;
+  background: var(--sprite-accent); flex: none; align-self: flex-start; margin-top: 6px;
 }
 .strip.side { padding: 0 8px 0 16px; box-shadow: none; }
 .strip.side button { margin-left: auto; width: 26px; padding: 0; }
@@ -117,8 +119,9 @@ kbd { display: inline-flex; align-items: center; justify-content: center; font: 
 .rows > li.check > input[type=checkbox] { align-self: center; }
 .rows > li > .text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rows > li > .text small { font-size: 12px; color: var(--sprite-muted); margin-left: 8px; }
-.rows > li.two { align-items: center; min-height: 42px; line-height: 1.45; }
-.rows > li.two > .text small { display: block; margin: 0; overflow: hidden; text-overflow: ellipsis; }
+.rows > li.two { align-items: center; min-height: 42px; line-height: 18px; }
+.rows > li.two > .end input[type=checkbox] { margin-top: 1px; } /* on the middle of the two-line block */
+.rows > li.two > .text small { display: block; margin: 0; line-height: 16px; overflow: hidden; text-overflow: ellipsis; }
 .rows > li > .end {
   flex: none; display: inline-flex; gap: 8px; align-items: center;
   font-size: 12px; color: var(--sprite-muted);
@@ -138,11 +141,11 @@ kbd { display: inline-flex; align-items: center; justify-content: center; font: 
 .dash { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 0 40px; max-width: 1040px; }
 .dash > aside .group:first-child { margin-top: 0; }
 .today { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px 32px; padding-top: 12px; }
-.today article > small { font-size: 12px; color: var(--sprite-muted); display: block; }
-.today article > strong { display: block; font-size: 14px; font-weight: 600; margin: 2px 0 4px; }
+.today article > small { font-size: 12px; line-height: 16px; color: var(--sprite-muted); display: block; }
+.today article > strong { display: block; font-size: 14px; line-height: 20px; font-weight: 600; margin: 2px 0 4px; }
 .today article.urgent > small { display: inline-flex; align-items: center; gap: 6px; }
 .today article.urgent > small::before {
-  content: ""; width: 6px; height: 6px; border-radius: 50%;
+  content: ""; width: 7px; height: 7px; border-radius: 50%;
   background: var(--sprite-accent); flex: none;
 }
 .today .line { display: grid; grid-template-columns: 40px 1fr auto; gap: 8px; line-height: 20px; align-items: baseline; }
@@ -150,7 +153,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; font: 
 .today .answers { display: flex; gap: 8px; margin-top: 8px; }
 .today p { max-width: 44ch; }
 .today article > p.muted { margin-top: 4px; }
-.goal { width: 56px; height: 4px; border-radius: 2px; background: var(--sprite-surface); overflow: hidden; }
+.goal { width: 56px; height: 5px; border-radius: 2.5px; background: var(--sprite-surface); overflow: hidden; }
 .goal i { display: block; height: 100%; background: var(--sprite-accent); }
 .goal.over i { background: var(--sprite-danger); }
 
@@ -167,12 +170,13 @@ kbd { display: inline-flex; align-items: center; justify-content: center; font: 
 .list h2 { font-size: 12px; font-weight: 600; color: var(--sprite-muted); padding: 12px 8px 4px; }
 
 /* The note: the editor's own type scale, text on the background, 66 characters wide. */
-.note { flex: 1; overflow-y: auto; padding: 24px 24px 32px; font-size: 14px; line-height: 1.55; }
+.note { flex: 1; overflow-y: auto; padding: 24px 24px 32px; font-size: 14px; line-height: 22px; }
 .note > * { max-width: 620px; margin-left: auto; margin-right: auto; }
-.note h1 { font-size: 22px; line-height: 1.25; margin-bottom: 8px; }
+.note h1 { font-size: 22px; line-height: 28px; margin-bottom: 8px; }
 .note h2 { font-size: 15px; font-weight: 600; margin: 24px auto 4px; }
 .note p { margin-bottom: 8px; }
 .note .task { display: flex; gap: 8px; align-items: center; padding: 2px 0; }
+.note .task input[type=checkbox] { margin-bottom: 1px; } /* 14 px text: its capitals sit half a pixel above the line's middle */
 .note .task.done span { color: var(--sprite-muted); text-decoration: line-through; }
 .note .by-box { box-shadow: -10px 0 0 0 var(--sprite-background), -12px 0 0 0 color-mix(in srgb, var(--sprite-accent) 55%, var(--sprite-background)); }
 
