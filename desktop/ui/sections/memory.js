@@ -3,9 +3,9 @@
 (() => {
   const { call } = sprite;
   const root = $('s-memory');
+  const navCol = el('div', 'm-nav');
   const typesCol = el('div', 'm-types'), listCol = el('div', 'm-list'), oneCol = el('div', 'm-one');
-  typesCol.dataset.pane = 'list';
-  listCol.dataset.pane = 'list';
+  navCol.dataset.pane = 'list';
   oneCol.dataset.pane = 'main';
   const typesHead = el('header', 'strip side');
   typesHead.append(el('h1', '', 'Memory'));
@@ -26,7 +26,8 @@
   const oneBody = el('div', 'm-body');
   oneCol.append(oneHead, oneBody);
 
-  root.append(typesCol, listCol, oneCol);
+  navCol.append(typesCol, listCol);
+  root.append(navCol, oneCol);
 
   let types = [];
   let kind = '';          // the type chosen

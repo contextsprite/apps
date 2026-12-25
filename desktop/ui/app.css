@@ -20,7 +20,31 @@
   /* One hairline, lighter than the control border. */
   --hair: color-mix(in srgb, var(--sprite-text) 9%, var(--sprite-background));
   --sprite-font: "Inter Variable", "Inter", system-ui, -apple-system, sans-serif;
-  font: 13px/1.45 var(--sprite-font);
+  /* Vertical rhythm: one set of variables, never raw vertical px values.
+     Compact (1x) is the baseline density. Line heights stay whole pixels and
+     strip heights stay even so 9-pixel capitals centre on odd-height controls. */
+  --v-line: 19px;
+  --v-line-small: 16px;
+  --v-line-tile: 20px;
+  --v-row: 30px;
+  --v-row-two: 42px;
+  --v-row-two-line: 18px;
+  --v-row-pad: 4px;
+  --v-pick-pad: 4px;
+  --v-group: 24px;
+  --v-head-gap: 8px;
+  --v-tight: 4px;
+  --v-pane-top: 16px;
+  --v-pane-bottom: 32px;
+  --v-strip: 36px;
+  --v-dash-gap: 16px;
+  --v-dash-top: 12px;
+  --v-note-line: 22px;
+  --v-note-h1-line: 28px;
+  --v-note-p: 8px;
+  --v-note-task-pad: 2px;
+  --v-note-check-top: 3px;
+  font: 13px/var(--v-line) var(--sprite-font);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme=light]) { --sprite-background: #171614; --sprite-text: #ece9e2; --sprite-accent: #8fb2ee; --sprite-danger: #f2b8b5; }
@@ -36,10 +60,10 @@ html, body { height: 100%; margin: 0; background: var(--sprite-background); colo
 [hidden] { display: none !important; }
 button, input, textarea { font: inherit; color: inherit; }
 
-/* Controls: 26 px high, optically centred text. */
+/* Controls: 27 px high (odd, so 13 px text with its 9-pixel capitals is centred exactly). */
 button {
   display: inline-flex; align-items: center; justify-content: center;
-  height: 26px; padding: 0 10px; line-height: 1;
+  height: 27px; padding: 0 10px; line-height: 1;
   border: 1px solid var(--sprite-border); background: var(--sprite-background);
   border-radius: var(--sprite-radius); cursor: pointer; white-space: nowrap;
 }
@@ -48,27 +72,27 @@ button[type=submit], button.main { background: var(--sprite-accent); border-colo
 button.quiet { border-color: transparent; background: none; color: var(--sprite-muted); padding: 0 6px; }
 button.quiet:hover { background: var(--sprite-surface); color: var(--sprite-text); }
 input:not([type=checkbox]):not([type=radio]) {
-  height: 26px; width: 100%; padding: 0 8px;
+  height: 27px; width: 100%; padding: 0 8px;
   border: 1px solid var(--sprite-border); background: var(--sprite-background);
   border-radius: var(--sprite-radius);
 }
 textarea {
-  width: 100%; min-height: 26px; padding: 4px 8px;
+  width: 100%; min-height: 27px; padding: 4px 8px;
   border: 1px solid var(--sprite-border); background: var(--sprite-background);
   border-radius: var(--sprite-radius);
 }
-input[type=checkbox] { width: 14px; height: 14px; margin: 0; flex: none; accent-color: var(--sprite-accent); }
+input[type=checkbox] { width: 15px; height: 15px; margin: 0; flex: none; accent-color: var(--sprite-accent); }
 input:focus, textarea:focus, button:focus-visible, .list > li:focus-visible { outline: 2px solid var(--sprite-accent); outline-offset: 1px; }
 kbd { display: inline-flex; align-items: center; justify-content: center; font: 11px/1 var(--sprite-font); color: var(--sprite-muted); }
 .muted { color: var(--sprite-muted); }
 .small { font-size: 12px; color: var(--sprite-muted); }
 .num, .list .end { font-variant-numeric: tabular-nums; }
 
-/* Badges and pills: 20 px high, 8 px horizontal padding, optically centred text. */
+/* Badges and pills: 19 px high (odd), 12 px text with 9-pixel capitals, 8 px side padding. */
 .badge, .pill {
   display: inline-flex; align-items: center; justify-content: center;
-  height: 20px; padding: 0 8px; border-radius: var(--sprite-radius);
-  font-size: 11px; font-weight: 500; line-height: 1;
+  height: 19px; padding: 0 8px; border-radius: var(--sprite-radius);
+  font-size: 12px; font-weight: 500; line-height: 1;
   background: var(--sprite-surface); color: var(--sprite-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -76,8 +100,8 @@ kbd { display: inline-flex; align-items: center; justify-content: center; font: 
 /* Group headings: 12 px semibold, muted, sentence case, scoped so they never reach the note editor. */
 #claim h1 { font-size: 20px; line-height: 1.25; margin: 0; }
 .section:not(#s-notes) h2 {
-  font-size: 12px; font-weight: 600; line-height: 16px; color: var(--sprite-muted);
-  margin: 24px 0 8px;
+  font-size: 12px; font-weight: 600; line-height: var(--v-line-small); color: var(--sprite-muted);
+  margin: var(--v-group) 0 var(--v-head-gap);
 }
 .section:not(#s-notes) > h2:first-child,
 #workflows-root > h2:first-child,
@@ -85,16 +109,16 @@ kbd { display: inline-flex; align-items: center; justify-content: center; font: 
 #s-sources .s-body > h2:first-child,
 #s-memory .m-body > h2:first-child { margin-top: 0; }
 
-#claim { min-height: 100%; display: grid; place-items: center; padding: 24px; }
-#claim form { width: min(440px, 100%); display: grid; gap: 12px; }
-label { display: grid; gap: 4px; color: var(--sprite-muted); font-size: 12px; }
-label.check { display: flex; align-items: center; gap: 8px; margin: 12px 0 4px; color: var(--sprite-text); font-size: inherit; }
+#claim { min-height: 100%; display: grid; place-items: center; padding: var(--v-group); }
+#claim form { width: min(440px, 100%); display: grid; gap: var(--v-head-gap); }
+label { display: grid; gap: var(--v-tight); color: var(--sprite-muted); font-size: 12px; }
+label.check { display: flex; align-items: center; gap: 8px; margin: var(--v-head-gap) 0 var(--v-tight); color: var(--sprite-text); font-size: inherit; }
 .note { margin: 0; color: var(--sprite-muted); font-size: 12px; }
 .key { margin: 0; font-family: ui-monospace, monospace; }
 .error { margin: 0; color: var(--sprite-danger); }
 .row { display: flex; gap: 8px; justify-content: flex-end; align-items: center; }
-.row.start { justify-content: flex-start; margin-top: 12px; }
-#claim .row .quiet:first-child { margin-right: auto; padding-left: 0; }
+.row.start { justify-content: flex-start; margin-top: var(--v-head-gap); }
+#claim .row .quiet:first-child { margin-right: auto; }
 
 /* The window: 44 px icon rail (full 44 px interior; hairline on #content) then the section. */
 #app { height: 100%; display: grid; grid-template-columns: 44px minmax(0, 1fr); }
@@ -125,13 +149,13 @@ label.check { display: flex; align-items: center; gap: 8px; margin: 12px 0 4px; 
 
 #content {
   display: flex; flex-direction: column; min-width: 0; min-height: 0;
-  border-left: 1px solid var(--hair);
+  box-shadow: inset 1px 0 0 var(--hair);
 }
 
-/* The title strip: 36 px tall, full 36 px interior via inset hairline so strips align across panes. */
+/* The title strip: var(--v-strip) tall (even), full interior via inset hairline so strips align across panes. */
 .strip {
-  flex: none; height: 36px; display: flex; align-items: center; gap: 8px;
-  padding: 0 24px; box-shadow: inset 0 -1px 0 var(--hair);
+  flex: none; height: var(--v-strip); display: flex; align-items: center; gap: 8px;
+  padding: 0 var(--key-end) 0 var(--key-inset); box-shadow: inset 0 -1px 0 var(--hair);
 }
 .strip h1, .strip strong {
   font-size: 13px; font-weight: 600; line-height: 20px; margin: 0;
@@ -140,21 +164,22 @@ label.check { display: flex; align-items: center; gap: 8px; margin: 12px 0 4px; 
 .strip .muted { line-height: 20px; flex: none; white-space: nowrap; }
 .strip .state {
   margin-left: auto; font-size: 12px; line-height: 20px; color: var(--sprite-muted);
-  display: inline-flex; align-items: center; gap: 6px; padding-top: 1px;
+  display: inline-flex; align-items: center; gap: 8px; position: relative; top: 1px;
   flex: none; white-space: nowrap;
 }
 .strip .state.bad { color: var(--sprite-danger); }
 .strip button { flex: none; }
-.strip.side { padding: 0 8px 0 16px; box-shadow: none; }
-.strip.side button { margin-left: auto; width: 26px; padding: 0; }
+.strip > button, .strip > .badge, .strip > .pill { margin-top: 1px; }
+.strip.side { padding: 0 var(--key-list-inset); box-shadow: none; }
+.strip.side button { margin-left: auto; width: 27px; padding: 0 0 2px; }
 
-/* Keep Chat and Notes pane headers on the 36 px strip metrics. */
+/* Keep Chat and Notes pane headers on the strip metrics. */
 #thread-col > header.strip.side,
 #notes-root .notes-side > header.strip.side {
-  height: 36px; padding: 0 8px 0 16px; box-shadow: none; justify-content: flex-start;
+  height: var(--v-strip); padding: 0 var(--key-list-inset); box-shadow: none; justify-content: flex-start;
 }
 #notes-root .notes-pane > header.strip {
-  height: 36px; min-height: 36px; padding: 0 24px; gap: 8px;
+  height: var(--v-strip); min-height: var(--v-strip); padding: 0 var(--key-end) 0 var(--key-inset); gap: 8px;
   box-shadow: inset 0 -1px 0 var(--hair);
 }
 #threads button, .notes-list button { height: auto; line-height: 1.45; white-space: normal; }
@@ -176,15 +201,15 @@ label.check { display: flex; align-items: center; gap: 8px; margin: 12px 0 4px; 
 }
 .ask-box input { flex: 1; }
 
-.banner { margin: 0; padding: 8px 24px; background: var(--sprite-surface); border-bottom: 1px solid var(--hair); color: var(--sprite-muted); font-size: 12px; }
+.banner { margin: 0; padding: var(--v-head-gap) var(--key-end) var(--v-head-gap) var(--key-inset); background: var(--sprite-surface); border-bottom: 1px solid var(--hair); color: var(--sprite-muted); font-size: 12px; }
 .banner button { margin-left: 8px; }
 .section { flex: 1; min-height: 0; min-width: 0; outline: none; }
-.section.page { overflow-y: auto; padding: 16px 24px 32px; }
+.section.page { overflow-y: auto; padding: var(--v-pane-top) var(--key-end) var(--v-pane-bottom) var(--key-inset); }
 .section.split { display: grid; grid-template-columns: minmax(260px, 340px) 1fr; }
-.section.split > * { overflow-y: auto; padding: 16px 24px 32px; min-width: 0; }
+.section.split > * { overflow-y: auto; padding: var(--v-pane-top) var(--key-end) var(--v-pane-bottom) var(--key-inset); min-width: 0; }
 .section.split > :first-child { border-right: 1px solid var(--hair); }
 
-/* Rows of things, the same in every section. */
+/* The horizontal grid: named keylines, all on the 4 px unit. */
 :root {
   --key-rail: 44px;
   --key-inset: 24px;
@@ -192,18 +217,25 @@ label.check { display: flex; align-items: center; gap: 8px; margin: 12px 0 4px; 
   --key-list-inset: 16px;
   --key-text: 24px;
   --key-hang: 8px;
+  --key-list: 232px;
+  --key-col: 320px;
+  --key-gutter: 32px;
+  --key-read: 620px;
 }
 .list { list-style: none; margin: 0; padding: 0; }
 .list:empty { display: none; }
 .list > li {
   display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
-  min-height: 30px; line-height: 21px; border-bottom: 1px solid var(--hair);
+  min-height: var(--v-row); padding: var(--v-row-pad) 0;
+  line-height: calc(var(--v-row) - 2 * var(--v-row-pad) - 1px);
+  border-bottom: 1px solid var(--hair);
 }
-.list .text { min-width: 0; overflow-wrap: anywhere; padding: 4px 0; }
-.list > li.two { min-height: 42px; line-height: 18px; }
+.list .text { min-width: 0; overflow-wrap: anywhere; }
+.list > li.two { align-items: center; min-height: var(--v-row-two); line-height: var(--v-row-two-line); }
 .list > li.two:has(input, button) { align-items: center; }
+.list > li.two > .end input[type=checkbox] { margin-top: 1px; }
 .list > li.pick {
-  position: relative; cursor: pointer; margin: 0 calc(-1 * var(--key-hang)); padding: 0 var(--key-hang);
+  position: relative; cursor: pointer; margin: 0 calc(-1 * var(--key-hang)); padding: var(--v-pick-pad) var(--key-hang);
   border-radius: var(--sprite-radius); border-bottom: none;
 }
 .list > li.pick::after {
@@ -211,17 +243,17 @@ label.check { display: flex; align-items: center; gap: 8px; margin: 12px 0 4px; 
   height: 1px; background: var(--hair);
 }
 .list > li.pick:hover, .list > li.on { background: var(--sprite-accent-soft); }
-.list small { display: block; font-size: 12px; line-height: 16px; color: var(--sprite-muted); }
+.list small { display: block; font-size: 12px; line-height: var(--v-line-small); color: var(--sprite-muted); }
 .list .end { flex: none; display: flex; gap: 8px; align-items: center; color: var(--sprite-muted); font-size: 12px; }
-.empty { color: var(--sprite-muted); margin: 0; }
+.empty { color: var(--sprite-muted); margin: 0; padding: var(--v-head-gap) 0; }
 .bad { color: var(--sprite-danger); }
 dl.facts { display: grid; grid-template-columns: fit-content(40%) 1fr; margin: 0; font-variant-numeric: tabular-nums; }
-dl.facts > * { min-height: 30px; padding: 4px 0; line-height: 21px; background: linear-gradient(var(--hair), var(--hair)) bottom / 100% 1px no-repeat; overflow-wrap: anywhere; }
+dl.facts > * { min-height: var(--v-row); padding: var(--v-row-pad) 0; line-height: calc(var(--v-row) - 2 * var(--v-row-pad) - 1px); background: linear-gradient(var(--hair), var(--hair)) bottom / 100% 1px no-repeat; overflow-wrap: anywhere; }
 dl.facts dt { color: var(--sprite-muted); padding-right: 16px; }
 dl.facts dd { margin: 0; text-align: right; }
 
 @media (max-width: 1000px) {
-  :root { --key-inset: 16px; --key-end: 16px; }
-  .strip:not(.side), #notes-root .notes-pane > header.strip, .banner { padding-left: 16px; padding-right: 16px; }
-  .section.page, .section.split > * { padding-left: 16px; padding-right: 16px; }
+  :root { --key-inset: 16px; --key-end: 16px; --key-list: 200px; --key-read: initial; }
+  .strip:not(.side), #notes-root .notes-pane > header.strip, .banner { padding-left: var(--key-inset); padding-right: var(--key-end); }
+  .section.page, .section.split > * { padding-left: var(--key-inset); padding-right: var(--key-end); }
 }

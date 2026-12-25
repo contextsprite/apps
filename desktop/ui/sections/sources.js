@@ -30,14 +30,15 @@
     try { d = await call('sources'); } catch (e) { return sprite.banner(String(e)); }
     kinds = Object.fromEntries(d.kinds.map(k => [k.id, k]));
     const rows = d.sources.map(s => {
-      const state = el('span', s.state === 'trouble' ? 'bad' : '', words[s.state] || s.state);
-      const row = item(s.name, (kinds[s.connector] || {}).name || s.connector, state);
+      const state = words[s.state] || s.state;
+      const row = item(s.name, [(kinds[s.connector] || {}).name || s.connector, state].filter(Boolean).join(' · '));
+      if (s.state === 'trouble') row.querySelector('small').classList.add('bad');
       return sprite.pick(row, s.id === picked, () => { picked = s.id; load(); });
     });
     leftState.textContent = d.sources.length ? String(d.sources.length) : '';
     leftBody.replaceChildren(el('h2', '', 'Yours'), list(rows, 'No sources yet.'));
     if (d.kinds.length) {
-      leftBody.append(el('h2', '', 'On your box'), list(d.kinds.map(k => item(k.name, k.about, 'Version ' + k.version)), ''));
+      leftBody.append(el('h2', '', 'On your box'), list(d.kinds.map(k => item(k.name, [k.about, 'Version ' + k.version].filter(Boolean).join(' · '))), ''));
     }
     if (picked && !d.sources.some(s => s.id === picked)) picked = '';
     if (!picked && d.sources.length) { picked = d.sources[0].id; return load(); }

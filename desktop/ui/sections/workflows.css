@@ -1,4 +1,44 @@
-#workflows-root .words { display: grid; gap: 4px; }
-#workflows-root .list input[type=checkbox] { width: 15px; height: 15px; margin-top: 1px; }
-#workflows-root .note { margin-top: 8px; }
-#machine-root:empty { min-height: 24px; }
+/* Workflows: two panes. The list on the left (300 px at 1280, 200 under 1000),
+   the open workflow on the right. Keylines: list, list-inset, hang, inset, text, end, read. */
+#s-workflows { display: flex; }
+#workflows-root {
+  --key-list: 300px;
+  flex: 1; min-width: 0; min-height: 0; display: flex;
+}
+.wf-panes { flex: 1; min-width: 0; min-height: 0; display: grid; grid-template-columns: var(--key-list) minmax(0, 1fr); }
+
+/* The list pane. Its hairline is inside its width, so the open pane starts on the list keyline. */
+.wf-list { display: flex; flex-direction: column; min-width: 0; min-height: 0; box-shadow: inset -1px 0 0 var(--hair); }
+.wf-list > header.strip.side { padding: 0 var(--key-list-inset); }
+.wf-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 var(--key-list-inset) var(--v-head-gap); }
+.wf-scroll > h2 {
+  font-size: 12px; font-weight: 600; line-height: var(--v-line-small); color: var(--sprite-muted);
+  padding: var(--v-dash-top) 0 var(--v-tight); margin: 0;
+}
+.wf-scroll > h2:first-child { padding-top: var(--v-head-gap); }
+
+/* The open pane. */
+.wf-one { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.wf-one > header.strip { padding: 0 var(--key-end) 0 var(--key-inset); }
+.wf-flow { flex: 1; min-height: 0; overflow-y: auto; padding: var(--v-pane-top) var(--key-end) var(--v-pane-bottom) var(--key-inset); }
+.wf-flow > * { max-width: var(--key-read); }
+
+/* Groups inside the open workflow: heading, then content, separated by space. */
+.wf-flow .group + .group { margin-top: var(--v-group); }
+.wf-flow .group > h2 {
+  font-size: 12px; font-weight: 600; line-height: var(--v-line-small); color: var(--sprite-muted);
+  padding-bottom: var(--v-head-gap); border-bottom: 1px solid var(--hair); margin: 0 0 var(--v-head-gap);
+  display: flex; justify-content: space-between; align-items: baseline;
+}
+.wf-flow .group > h2 span { font-weight: 400; font-variant-numeric: tabular-nums; }
+
+/* "In words": the workflow's prose, indented steps on the text keyline. */
+.words { line-height: var(--v-note-line); }
+.words > div { padding: var(--v-tight) 0; }
+.words .in { padding-left: var(--key-text); }
+.words .when { color: var(--sprite-muted); }
+
+@media (max-width: 1000px) {
+  #workflows-root { --key-list: 200px; }
+  .wf-flow > * { max-width: none; }
+}
