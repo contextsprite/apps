@@ -99,10 +99,14 @@ struct DevicesView: View {
             Text(device.name.isEmpty ? "A new device" : device.name).font(.headline)
             Text("Asks to join through iCloud. Allow it only if it is yours.")
                 .font(.footnote).foregroundStyle(.secondary)
-            HStack(spacing: 10) {
-                Button("Allow") { answer(device, allow: true) }.buttonStyle(.borderedProminent)
-                Button("Refuse", role: .destructive) { answer(device, allow: false) }.buttonStyle(.bordered)
+            // The app's own two buttons, one under the other, as on its other
+            // questions. Each has a style of its own, so in a list row each
+            // answers only a tap on itself and the row around them does nothing.
+            VStack(spacing: 4) {
+                Button("Allow") { answer(device, allow: true) }.buttonStyle(PrimaryButtonStyle())
+                Button("Refuse", role: .destructive) { answer(device, allow: false) }.buttonStyle(SecondaryButtonStyle())
             }
+            .padding(.top, 4)
             .disabled(answering != nil)
         }
         .padding(.vertical, 4)

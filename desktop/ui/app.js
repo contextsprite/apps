@@ -111,7 +111,7 @@ async function loadDevices() {
       answers.className = 'answers';
       for (const [word, allow] of [['Allow', true], ['Refuse', false]]) {
         const button = document.createElement('button');
-        if (!allow) button.className = 'quiet';
+        button.className = allow ? 'main' : 'quiet';
         button.textContent = word;
         button.onclick = async () => {
           for (const b of answers.children) b.disabled = true;
