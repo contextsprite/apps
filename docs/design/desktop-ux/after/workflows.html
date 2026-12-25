@@ -4,8 +4,10 @@
 <meta charset="utf-8">
 <title>Sprite: Workflows</title>
 <link rel="stylesheet" href="after.css">
-<!-- Add #dark or #light to the address to choose the theme; without it the system's setting is followed. -->
-<script>if (location.hash) document.documentElement.dataset.theme = location.hash.slice(1);</script>
+<!-- Add #dark or #light to the address to choose the theme; without it the system's setting is followed.
+     Add #grid (or #dark-grid, #light-grid) to draw the keylines over the page. -->
+<script>{ const theme = location.hash.slice(1).split("-").find((w) => w === "dark" || w === "light"); if (theme) document.documentElement.dataset.theme = theme; }</script>
+<script src="keylines.js" defer></script>
 </head>
 <body>
 <main id="app">

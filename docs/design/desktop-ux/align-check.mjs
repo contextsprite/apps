@@ -25,6 +25,9 @@ import zlib from "node:zlib";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
+// The keyline derivation shared with the mock pages' overlay (and, later, the app).
+const KEYLINES_SRC = fs.readFileSync(new URL("./after/keylines.js", import.meta.url), "utf8");
+
 function parseArgs(argv) {
   const opts = {
     themes: ["light", "dark"],
@@ -891,10 +894,8 @@ function runBrowserAudit(dotBoxes) {
       const isAsks = ul.classList.contains("asks");
       const isPick = ul.classList.contains("pick");
       if (isAsks) {
-        const ur = ul.getBoundingClientRect();
-        lefts.push({ el: ul, x: ur.left, kind: "card-box" });
-        rights.push({ el: ul, x: ur.right, kind: "card-box" });
-        // Check internal alignment of rows inside .asks
+        // The card hangs outside its text by --key-hang (grid rule 2 checks its box); the rows inside
+        // are held to the pane's left and right edges like any other rows, below.
         const askEnds = [...ul.querySelectorAll(":scope > li > .end")].filter(visible);
         if (askEnds.length >= 2) {
           const refR = askEnds[0].getBoundingClientRect().right;
@@ -903,7 +904,6 @@ function runBrowserAudit(dotBoxes) {
             if (Math.abs(diff) > 0.5) add("right-edge", sel(e), `card row right edge ${R(e.getBoundingClientRect().right)} differs from ${R(refR)}`, diff);
           }
         }
-        continue;
       }
       for (const li of [...ul.querySelectorAll(":scope > li")].filter(visible)) {
         const textEl = li.querySelector(":scope > .text");
@@ -1122,6 +1122,170 @@ function runBrowserAudit(dotBoxes) {
   }
 
   return { violations, pairs, coverage };
+}
+
+// Grid check (alignment rule 2), evaluated inside the page after keylines.js has been loaded:
+// every left and right edge of text, widgets, hairlines and fills in a pane lies on one of that
+// pane's keylines within 0.5 px. Text and widgets have their own width, so one edge is placed:
+// a left edge on a start line, or a right edge on an end line, or the item follows (or leads) a
+// neighbour on its line that is on a keyline, by a gap of 0, 4, 8, 12 or 16 px. Hairlines and
+// fills are placed at both ends. Excluded, by rule and counted: text inside a button, badge, pill
+// or key hint (centred in it by rule 1), centred text, and the rail's icons (centred on the
+// rail's axis by the rail rule).
+function runGridAudit(dotBoxes) {
+  const TOL = 0.5;
+  const R = (n) => Math.round(n * 100) / 100;
+  const violations = [], excluded = {}, used = {};
+  const count = (o, k) => { o[k] = (o[k] || 0) + 1; };
+  if (typeof spriteKeylines !== "function") return { violations: [{ rule: "grid-keyline", selector: "(page)", detail: "keylines could not be worked out", offset: null }], excluded, used, items: 0, panes: [] };
+
+  function sel(el) {
+    const parts = [];
+    let cur = el;
+    while (cur && cur.nodeType === 1 && cur !== document.body && parts.length < 4) {
+      let s = cur.tagName.toLowerCase();
+      if (cur.id) { parts.unshift(s + "#" + cur.id); break; }
+      const cls = [...cur.classList].slice(0, 2);
+      if (cls.length) s += "." + cls.join(".");
+      const parent = cur.parentElement;
+      if (parent) {
+        const same = [...parent.children].filter((c) => c.tagName === cur.tagName);
+        if (same.length > 1) s += `:nth-of-type(${same.indexOf(cur) + 1})`;
+      }
+      parts.unshift(s);
+      cur = parent;
+    }
+    return parts.join(" > ");
+  }
+  const WIDGET = "button, input, select, textarea, .badge, .pill, kbd, svg, img, progress, meter, .goal";
+  const clear = (c) => !c || c === "transparent" || /rgba\([^)]*,\s*0\)$/.test(c);
+
+  const panes = spriteKeylines();
+  const summary = [];
+  for (const pane of panes) {
+    for (const p of pane.problems) violations.push({ rule: "grid-keyline", selector: sel(pane.el), detail: `[${pane.kind} pane] ${p}`, offset: null });
+    if (pane.kind === "rail") {
+      const n = pane.el.querySelectorAll("a, button").length;
+      if (n) excluded["rail icon: centred on the rail's axis (rail rule), not on a keyline"] = (excluded["rail icon: centred on the rail's axis (rail rule), not on a keyline"] || 0) + n;
+      summary.push({ kind: pane.kind, lines: [{ name: "rail", x: R(pane.width) }] });
+      continue;
+    }
+    summary.push({ kind: pane.kind, lines: pane.lines.filter((l) => !l.side.startsWith("edge")).map((l) => ({ name: l.name, x: R(l.x), side: l.side })) });
+    const inPane = (el) => pane.el.contains(el) && !panes.some((q) => q !== pane && pane.el.contains(q.el) && q.el.contains(el));
+    // Horizontal clip from scrolling or cut-off ancestors, so an ellipsis is measured where it ends.
+    const clip = (el, box) => {
+      let { left, right } = box;
+      for (let a = el; a && a !== pane.el; a = a.parentElement) {
+        if (getComputedStyle(a).overflowX !== "visible") { const r = a.getBoundingClientRect(); left = Math.max(left, r.left); right = Math.min(right, r.right); }
+      }
+      return { left, right };
+    };
+    const items = [];
+    const push = (kind, el, box, name) => {
+      const c = clip(el, box);
+      if (c.right - c.left <= 0 || box.bottom - box.top <= 0) return;
+      items.push({ kind, name: name || sel(el), left: c.left - pane.left, right: c.right - pane.left, top: box.top, bottom: box.bottom });
+    };
+
+    for (const el of pane.el.querySelectorAll("*")) {
+      if (!inPane(el) || el.id === "keylines-overlay" || el.closest("#keylines-overlay")) continue;
+      const cs = getComputedStyle(el);
+      const r = el.getBoundingClientRect();
+      if (cs.display === "none" || cs.visibility === "hidden" || r.width <= 0 || r.height <= 0) continue;
+      const inWidget = el.parentElement && el.parentElement.closest(WIDGET);
+      if (el.matches(WIDGET)) { if (!inWidget) push("widget", el, r); continue; }
+      if (inWidget) continue;
+      // Hairlines (a top or bottom border, or an inset shadow line) and fills (a background of its own).
+      const lined = parseFloat(cs.borderBottomWidth) > 0 || parseFloat(cs.borderTopWidth) > 0 || cs.boxShadow !== "none";
+      if (lined || !clear(cs.backgroundColor)) push(lined ? "hairline" : "fill", el, r);
+    }
+    // Text: each line of each text node, by the box of its glyphs' advance.
+    const walker = document.createTreeWalker(pane.el, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const host = node.parentElement;
+      if (!host || !inPane(host) || !node.textContent.trim() || host.closest("#keylines-overlay, script, style")) continue;
+      const cs = getComputedStyle(host);
+      if (cs.display === "none" || cs.visibility === "hidden") continue;
+      const txt = node.textContent, a = txt.search(/\S/), b = txt.trimEnd().length;
+      const range = document.createRange();
+      range.setStart(node, a); range.setEnd(node, b);
+      const lines = [];
+      for (const q of range.getClientRects()) {
+        if (q.width <= 0) continue;
+        const l = lines.find((l) => Math.abs(l.top - q.top) < 2);
+        if (l) { l.left = Math.min(l.left, q.left); l.right = Math.max(l.right, q.right); } else lines.push({ left: q.left, right: q.right, top: q.top, bottom: q.bottom });
+      }
+      if (!lines.length) continue;
+      const label = `${sel(host)} "${txt.trim().slice(0, 24)}"`;
+      if (host.closest(WIDGET)) { count(excluded, "text inside a button, badge, pill or key hint: centred in its widget (rule 1)"); continue; }
+      let centred = false;
+      for (let e = host; e && e !== pane.el && !centred; e = e.parentElement) {
+        const s = getComputedStyle(e);
+        if (s.textAlign === "center" || (s.display.includes("flex") && s.justifyContent === "center" && s.flexDirection.startsWith("row"))) centred = true;
+        if (!s.display.startsWith("inline") && s.textAlign !== "center" && !s.display.includes("flex")) break;
+      }
+      if (centred) { count(excluded, "centred text (an empty state or a centred label): centred on its container"); continue; }
+      for (const l of lines) push("text", host, l, label);
+    }
+    // Status dots drawn as ::before / ::after.
+    for (const d of dotBoxes || []) {
+      const host = window.__alignDots && window.__alignDots[d.i];
+      if (host && inPane(host) && !host.closest(WIDGET)) push("widget", host, { left: d.x, right: d.x + d.w, top: d.y, bottom: d.y + d.h }, sel(host) + d.pseudo);
+    }
+
+    const near = (x, sides) => {
+      let best = null;
+      for (const l of pane.lines) if (sides.some((s) => l.side === s || (s === "edge" && l.side.startsWith("edge")))) { const off = x - l.x; if (!best || Math.abs(off) < Math.abs(best.off)) best = { name: l.name, off, x: l.x }; }
+      return best;
+    };
+    const onGap = (g) => g > -TOL && g < 16 + TOL && Math.abs(g - Math.round(g / 4) * 4) <= TOL;
+    for (const it of items) {
+      if (it.kind === "text" || it.kind === "widget") {
+        it.L = near(it.left, ["start"]); it.R = near(it.right, ["end"]);
+        it.byLeft = !!it.L && Math.abs(it.L.off) <= TOL;
+        it.byRight = !!it.R && Math.abs(it.R.off) <= TOL;
+      } else {
+        it.L = near(it.left, ["start", "hang-start", "edge"]); it.R = near(it.right, ["end", "hang-end", "edge"]);
+      }
+    }
+    // Followers and leaders: placed by a gap from a neighbour on the same line that is itself placed.
+    const free = items.filter((i) => i.kind === "text" || i.kind === "widget");
+    const sameLine = (a, b) => Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) >= 0.5 * Math.min(a.bottom - a.top, b.bottom - b.top);
+    for (let changed = true; changed;) {
+      changed = false;
+      for (const it of free) {
+        if (!it.byLeft) {
+          const nb = free.filter((o) => o !== it && sameLine(o, it) && o.right <= it.left + TOL).sort((x, y) => y.right - x.right)[0];
+          if (nb && nb.byLeft && onGap(it.left - nb.right)) { it.byLeft = true; it.follows = true; changed = true; }
+        }
+        if (!it.byRight) {
+          const nb = free.filter((o) => o !== it && sameLine(o, it) && o.left >= it.right - TOL).sort((x, y) => x.left - y.left)[0];
+          if (nb && nb.byRight && onGap(nb.left - it.right)) { it.byRight = true; it.leads = true; changed = true; }
+        }
+      }
+    }
+    const say = (edge, x, n) => (n ? `${edge} edge ${R(x)} is ${n.off >= 0 ? "+" : ""}${R(n.off)} from "${n.name}" (${R(n.x)})` : `${edge} edge ${R(x)}: the pane has no such keyline`);
+    for (const it of items) {
+      if (it.kind === "text" || it.kind === "widget") {
+        if (it.byLeft || it.byRight) {
+          if (it.byLeft && !it.follows) count(used, `${pane.kind}: ${it.L.name}`);
+          else if (it.byRight && !it.leads) count(used, `${pane.kind}: ${it.R.name}`);
+          else count(used, `${pane.kind}: (a gap after or before a neighbour on a keyline)`);
+          continue;
+        }
+        const pick = !it.R || (it.L && Math.abs(it.L.off) <= Math.abs(it.R.off)) ? it.L : it.R;
+        violations.push({ rule: "grid-keyline", selector: it.name, detail: `[${pane.kind} pane, ${it.kind}] on no keyline: ${say("left", it.left, it.L)}; ${say("right", it.right, it.R)}; nearest keyline "${pick ? pick.name : "none"}"`, offset: pick ? pick.off : null });
+      } else {
+        for (const [edge, x, n] of [["left", it.left, it.L], ["right", it.right, it.R]]) {
+          if (n && Math.abs(n.off) <= TOL) count(used, `${pane.kind}: ${n.name}`);
+          else violations.push({ rule: "grid-keyline", selector: it.name, detail: `[${pane.kind} pane, ${it.kind}] ${say(edge, x, n)}; nearest keyline "${n ? n.name : "none"}"`, offset: n ? n.off : null });
+        }
+      }
+    }
+    summary[summary.length - 1].items = items.length;
+  }
+  for (const v of violations) if (v.offset != null) v.offset = R(v.offset);
+  return { violations, excluded, used, panes: summary };
 }
 
 // Elements that draw a status dot as ::before/::after (an empty, sized, filled pseudo-element).
@@ -1399,6 +1563,18 @@ async function checkTarget(cdp, target, theme, size, opts) {
     for (const c of found.coverage || []) if (c.lost) found.violations.unshift({ rule: "text-widget-coverage", selector: c.widget, detail: `[${c.kind}] shares a row with text but is on none of its lines (${c.why}): not paired`, offset: null });
     if (opts.expectPairs != null && found.pairs.length !== opts.expectPairs) found.violations.unshift({ rule: "text-widget-coverage", selector: "(page)", detail: `${found.pairs.length} text-and-widget pairs found, ${opts.expectPairs} expected`, offset: found.pairs.length - opts.expectPairs });
     found.pairs = await judgePairs(cdp, sessionId, found.pairs, found.violations, size, opts.metricsOnly);
+
+    // Rule 2, the horizontal grid: keylines come from the page's own --key-* variables.
+    await cdp.send("Runtime.evaluate", { expression: `if (typeof spriteKeylines !== "function") { ${KEYLINES_SRC} }` }, sessionId);
+    const gridRes = await cdp.send("Runtime.evaluate", {
+      expression: `(${runGridAudit.toString()})(${JSON.stringify(dotBoxes)})`,
+      returnByValue: true,
+    }, sessionId);
+    if (gridRes.exceptionDetails) {
+      throw new Error(`Grid audit error: ${gridRes.exceptionDetails.exception?.description || gridRes.exceptionDetails.text}`);
+    }
+    found.grid = gridRes.result.value;
+    found.violations.push(...found.grid.violations);
     return found;
   } finally {
     await cdp.send("Target.closeTarget", { targetId }).catch(() => {});
@@ -1415,9 +1591,9 @@ async function main() {
     for (const target of opts.targets) {
       for (const theme of opts.themes) {
         for (const size of opts.sizes) {
-          const { violations, pairs, coverage = [] } = await checkTarget(browser.cdp, target, theme, size, opts);
+          const { violations, pairs, coverage = [], grid } = await checkTarget(browser.cdp, target, theme, size, opts);
           totalViolations += violations.length;
-          results.push({ target, theme, size: `${size.w}x${size.h}`, violations, pairs, coverage });
+          results.push({ target, theme, size: `${size.w}x${size.h}`, violations, pairs, coverage, grid });
         }
       }
     }
@@ -1459,9 +1635,26 @@ async function main() {
       }
     }
     console.log(`Rule 1 total: ${pairBad} of ${pairCount} pairs off, worst ${worst.toFixed(2)}px.\n`);
+    // Rule 2 next, also on its own.
+    const GRID = "grid-keyline";
+    let gridBad = 0;
+    console.log("RULE 2: horizontal grid (every left and right edge of text, widgets, hairlines and fills on a keyline of its pane; limit 0.5px; keylines from the page's --key-* variables)");
+    for (const r of results) {
+      const bad = r.violations.filter((v) => v.rule === GRID);
+      gridBad += bad.length;
+      const g = r.grid || { panes: [], excluded: {}, used: {} };
+      const n = g.panes.reduce((s, p) => s + (p.items || 0), 0);
+      console.log(`${bad.length ? `FAIL (${bad.length})` : "PASS"}  ${r.target}  [${r.theme}, ${r.size}]  ${n} items measured`);
+      for (const p of g.panes) console.log(`  ${p.kind} pane keylines: ${p.lines.filter((l) => !/text$/.test(l.name) || /^(inset|list-inset) \+ text$/.test(l.name)).map((l) => `${l.name} ${l.x}`).join(", ")}`);
+      const ex = Object.entries(g.excluded);
+      console.log(`  excluded: ${ex.length ? ex.map(([k, c]) => `${c} ${k}`).join("; ") : "none"}`);
+      if (opts.pairs) console.log(`  on: ${Object.entries(g.used).map(([k, c]) => `${c} ${k}`).join(", ")}`);
+      for (const v of bad) console.log(`  OFF ${v.offset == null ? "" : `${v.offset >= 0 ? "+" : ""}${v.offset}px `}${v.selector}: ${v.detail}`);
+    }
+    console.log(`Rule 2 total: ${gridBad} edge${gridBad === 1 ? "" : "s"} off a keyline.\n`);
     console.log("OTHER RULES");
     for (const r of results) {
-      const rest = r.violations.filter((v) => v.rule !== RULE1);
+      const rest = r.violations.filter((v) => v.rule !== RULE1 && v.rule !== GRID);
       const status = rest.length === 0 ? "PASS" : `FAIL (${rest.length})`;
       console.log(`${status}  ${r.target}  [${r.theme}, ${r.size}]`);
       for (const v of rest) {

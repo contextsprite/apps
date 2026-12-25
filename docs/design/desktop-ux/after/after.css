@@ -18,6 +18,32 @@
 @media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { --sprite-background: #171614; --sprite-text: #ece9e2; --sprite-accent: #8fb2ee; --sprite-danger: #f2b8b5; } }
 :root[data-theme=dark] { color-scheme: dark; --sprite-background: #171614; --sprite-text: #ece9e2; --sprite-accent: #8fb2ee; --sprite-danger: #f2b8b5; }
 :root[data-theme=light] { color-scheme: light; }
+
+/* The horizontal grid: ten named keylines, all on the 4 px unit. Every left and right edge in a
+   pane sits on one (alignment rule 2; drawn by keylines.js, checked by align-check.mjs).
+   The same names are meant for desktop/ui/app.css. Measured from the pane's own left or right edge. */
+:root {
+  --key-rail: 44px;        /* the rail's edge: where the first pane starts; the rail is exactly this wide */
+  --key-inset: 24px;       /* a pane's left inset: strip title, group headings, row text, leading checkbox, buttons, hairline starts */
+  --key-text: 24px;        /* the step from a start line to text after a checkbox, icon or dot; also one indent; two steps = the time column in a tile */
+  --key-end: 24px;         /* a pane's right inset: the strip's action and state, and (where no column ends sooner) times, counts, switches, hairline ends */
+  --key-hang: 8px;         /* how far a fill hangs outside its text: the selected row in a list, the card that waits for an answer */
+}
+.panes {
+  --key-list: 232px;       /* the second list's width (its right edge is the open pane's left edge) */
+  --key-list-inset: 16px;  /* the second list's inset, both sides: its title, headings and row text start here; its switches and "+" end here */
+  --key-read: 620px;       /* the reading column: centred in a note where there is room, from the inset in an opened workflow */
+}
+.panes.wide { --key-list: 300px; }
+#content:has(> .page > .dash) {
+  --key-col: 320px;        /* a column of a page of groups: tiles, and the side column, are one column wide; rows span two */
+  --key-gutter: 32px;      /* between two columns */
+}
+@media (max-width: 1000px) {
+  :root { --key-inset: 16px; --key-end: 16px; }
+  .panes, .panes.wide { --key-list: 200px; --key-read: initial; } /* no room for a narrower reading column: text runs from the inset to the right inset */
+}
+
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; background: var(--sprite-background); color: var(--sprite-text); }
 button, input { font: inherit; color: inherit; }
@@ -80,32 +106,32 @@ kbd { display: inline-flex; align-items: center; justify-content: center; font: 
 }
 #content {
   display: flex; flex-direction: column; min-width: 0; min-height: 0;
-  border-left: 1px solid var(--hair);
+  box-shadow: inset 1px 0 0 var(--hair); /* the rail's hairline, drawn inside so the pane starts on the rail keyline (44) */
 }
 
 /* The title strip: 36 px tall, full 36 px interior via inset hairline so strips align across panes. */
 .strip {
   flex: none; height: 36px; display: flex; align-items: center; gap: 8px;
-  padding: 0 24px; box-shadow: inset 0 -1px 0 var(--hair);
+  padding: 0 var(--key-end) 0 var(--key-inset); box-shadow: inset 0 -1px 0 var(--hair);
 }
 .strip h1 { font-size: 13px; font-weight: 600; line-height: 20px; }
 .strip .muted { line-height: 20px; }
 .strip .state {
   margin-left: auto; font-size: 12px; line-height: 20px; color: var(--sprite-muted);
-  display: inline-flex; align-items: center; gap: 6px; position: relative; top: 1px; /* 12 px text on the 13 px title baseline */
+  display: inline-flex; align-items: center; gap: 8px; position: relative; top: 1px; /* 12 px text on the 13 px title baseline */
 }
 .strip .state.saved::before {
   content: ""; width: 7px; height: 7px; border-radius: 50%;
   background: var(--sprite-accent); flex: none; align-self: flex-start; margin-top: 6px;
 }
-.strip.side { padding: 0 8px 0 16px; box-shadow: none; }
+.strip.side { padding: 0 var(--key-list-inset); box-shadow: none; }
 .strip.side button { margin-left: auto; width: 27px; padding: 0 0 2px; } /* the + glyph is drawn 1 px below the capitals' middle: lifted so its own ink is centred */
 /* An odd-height control in the 36 px strip: 1 px of top margin puts it on whole pixels (5 above, 4 below),
    centred on the title's capitals. */
 .strip > button, .strip > .badge, .strip > .pill { margin-top: 1px; }
 
 /* A page of groups. No group has an outline; rows are divided by hairlines. */
-.page { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 24px 32px; }
+.page { flex: 1; min-height: 0; overflow-y: auto; padding: 16px var(--key-end) 32px var(--key-inset); }
 .group + .group { margin-top: 24px; }
 .group > h2 {
   font-size: 12px; font-weight: 600; line-height: 16px; color: var(--sprite-muted);
@@ -119,6 +145,8 @@ kbd { display: inline-flex; align-items: center; justify-content: center; font: 
   border-bottom: 1px solid var(--hair);
 }
 .rows > li.check { gap: 8px; }
+/* A leading checkbox is 15 px in a 16 px slot, so with the 8 px gap the text starts on the text keyline. */
+.rows > li.check > input[type=checkbox], .note .task input[type=checkbox] { margin-right: calc(var(--key-text) - 23px); }
 .rows > li.check > input[type=checkbox] { align-self: center; }
 .rows > li > .text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rows > li > .text small { font-size: 12px; color: var(--sprite-muted); margin-left: 8px; }
@@ -129,29 +157,29 @@ kbd { display: inline-flex; align-items: center; justify-content: center; font: 
   flex: none; display: inline-flex; gap: 8px; align-items: center;
   font-size: 12px; color: var(--sprite-muted);
 }
-.rows.pick > li { padding: 4px 8px; margin: 0; border-bottom: 0; border-radius: var(--r); }
+.rows.pick > li { padding: 4px var(--key-hang); margin: 0; border-bottom: 0; border-radius: var(--r); }
 .rows.pick > li.on { background: var(--sprite-accent-soft); }
 .empty { color: var(--sprite-muted); padding: 8px 0; }
 
 /* The one thing that may be a card: something that waits for an answer now. */
 .asks {
-  border: 1px solid var(--sprite-border); border-radius: 8px;
-  background: var(--sprite-surface); padding: 4px 12px; margin-top: 8px;
+  box-shadow: inset 0 0 0 1px var(--sprite-border); border-radius: 8px;
+  background: var(--sprite-surface); padding: 4px var(--key-hang); margin: 8px calc(0px - var(--key-hang)) 0; /* the card hangs: its text stays on the inset */
 }
 .asks > li:last-child { border-bottom: 0; }
 
 /* Dashboard */
-.dash { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 0 40px; max-width: 1040px; }
+.dash { display: grid; grid-template-columns: calc(2 * var(--key-col) + var(--key-gutter)) var(--key-col); gap: 0 var(--key-gutter); }
 .dash > aside .group:first-child { margin-top: 0; }
-.today { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px 32px; padding-top: 12px; }
+.today { display: grid; grid-template-columns: repeat(auto-fill, var(--key-col)); gap: 16px var(--key-gutter); padding-top: 12px; }
 .today article > small { font-size: 12px; line-height: 16px; color: var(--sprite-muted); display: block; }
 .today article > strong { display: block; font-size: 14px; line-height: 20px; font-weight: 600; margin: 2px 0 4px; }
-.today article.urgent > small { display: inline-flex; align-items: center; gap: 6px; }
-.today article.urgent > small::before {
+.today article.urgent > small { display: inline-flex; align-items: center; gap: 8px; }
+.today article.urgent > small::after { /* after the label, so the label starts on the column's keyline like its neighbours */
   content: ""; width: 7px; height: 7px; border-radius: 50%;
-  background: var(--sprite-accent); flex: none;
+  background: var(--sprite-accent); flex: none; align-self: flex-start; margin-top: 4px; /* whole pixels, on the label's capitals */
 }
-.today .line { display: grid; grid-template-columns: 40px 1fr auto; gap: 8px; line-height: 20px; align-items: baseline; }
+.today .line { display: grid; grid-template-columns: calc(2 * var(--key-text) - 8px) 1fr auto; gap: 8px; line-height: 20px; align-items: baseline; }
 .today .line > :first-child, .today .line > :last-child { color: var(--sprite-muted); }
 .today .answers { display: flex; gap: 8px; margin-top: 8px; }
 .today p { max-width: 44ch; }
@@ -161,20 +189,19 @@ kbd { display: inline-flex; align-items: center; justify-content: center; font: 
 .goal.over i { background: var(--sprite-danger); }
 
 /* Two panes: a list of things and the one that is open. */
-.panes { flex: 1; min-height: 0; display: grid; grid-template-columns: 232px minmax(0, 1fr); }
-.panes.wide { grid-template-columns: 300px minmax(0, 1fr); }
-.panes > .list { border-right: 1px solid var(--hair); display: flex; flex-direction: column; min-height: 0; }
-.panes > .list > .scroll { overflow-y: auto; padding: 0 8px 8px; }
+.panes { flex: 1; min-height: 0; display: grid; grid-template-columns: var(--key-list) minmax(0, 1fr); }
+.panes > .list { box-shadow: inset -1px 0 0 var(--hair); /* inside the list's width, so the open pane starts on the list keyline */ display: flex; flex-direction: column; min-height: 0; }
+.panes > .list > .scroll { overflow-y: auto; padding: 0 var(--key-hang) 8px; }
 .panes > .one { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.notes a { display: block; padding: 4px 8px; border-radius: var(--r); color: inherit; text-decoration: none; }
+.notes a { display: block; padding: 4px var(--key-hang); border-radius: var(--r); color: inherit; text-decoration: none; }
 .notes a.on { background: var(--sprite-accent-soft); }
 .notes a span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .notes a .small { line-height: 16px; }
-.list h2 { font-size: 12px; font-weight: 600; color: var(--sprite-muted); padding: 12px 8px 4px; }
+.list h2 { font-size: 12px; font-weight: 600; color: var(--sprite-muted); padding: 12px var(--key-hang) 4px; }
 
 /* The note: the editor's own type scale, text on the background, 66 characters wide. */
-.note { flex: 1; overflow-y: auto; padding: 24px 24px 32px; font-size: 14px; line-height: 22px; }
-.note > * { max-width: 620px; margin-left: auto; margin-right: auto; }
+.note { flex: 1; overflow-y: auto; padding: 24px var(--key-end) 32px var(--key-inset); font-size: 14px; line-height: 22px; }
+.note > * { max-width: var(--key-read); margin-left: auto; margin-right: auto; }
 .note h1 { font-size: 22px; line-height: 28px; margin-bottom: 8px; }
 .note h2 { font-size: 15px; font-weight: 600; margin: 24px auto 4px; }
 .note p { margin-bottom: 8px; }
@@ -184,19 +211,17 @@ kbd { display: inline-flex; align-items: center; justify-content: center; font: 
 .note .by-box { box-shadow: -10px 0 0 0 var(--sprite-background), -12px 0 0 0 color-mix(in srgb, var(--sprite-accent) 55%, var(--sprite-background)); }
 
 /* The open workflow. */
-.flow { flex: 1; overflow-y: auto; padding: 16px 24px 32px; }
-.flow > * { max-width: 620px; }
+.flow { flex: 1; overflow-y: auto; padding: 16px var(--key-end) 32px var(--key-inset); }
+.flow > * { max-width: var(--key-read); }
 .words { padding-top: 8px; line-height: 22px; }
-.words .in { padding-left: 16px; }
+.words .in { padding-left: var(--key-text); }
 .words .when { color: var(--sprite-muted); }
 .actions { display: flex; gap: 8px; align-items: center; margin-top: 12px; }
 
 /* A small window: navigation stays under a third (244 px / 900 = 27.1%). */
 @media (max-width: 1000px) {
   #app { grid-template-columns: 44px minmax(0, 1fr); }
-  .panes, .panes.wide { grid-template-columns: 200px minmax(0, 1fr); }
-  .dash { grid-template-columns: minmax(0, 1fr); }
+  .dash { grid-template-columns: calc(2 * var(--key-col) + var(--key-gutter)); }
   .dash > aside .group:first-child { margin-top: 24px; }
-  .page, .flow, .note { padding-left: 16px; padding-right: 16px; }
-  .strip { padding-left: 16px; padding-right: 16px; }
+  .note > *, .flow > * { max-width: none; } /* the reading column is the pane: from the inset to the right inset */
 }

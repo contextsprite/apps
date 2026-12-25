@@ -90,7 +90,7 @@ quiet mark beside a paragraph the box changed, the keyboard shortcuts, the captu
    ("Saved", "On · by Sprite"), and the pane's one action ("+", "Run now"). No large page title; the
    sidebar already says where you are. The app's name is not repeated inside the window.
 9. **Reading text is at most about 66 characters wide** (620 px in a note); pages of rows are at
-   most 1040 px wide and start at the left, beside the sidebar, not centred.
+   most three 320 px columns wide (1024 px) and start at the left, beside the sidebar, not centred.
 10. **An empty state is one muted line where the content would be**, saying what is missing and the
     key or button that makes one. No box, no heading over an empty group, no blank pane behind a
     divider.
@@ -102,7 +102,7 @@ and font are otherwise as they are.
 ## Alignment rules
 
 Hold every mock and build card to these rules (enforced by `docs/design/desktop-ux/align-check.mjs`).
-Rule 1 comes first in the script too, and is reported on its own:
+Rules 1 and 2 come first in the script too, each reported on its own:
 
 1. **Text is centred on its widget (the owner's first priority).** Wherever text sits beside or
    inside a widget (switch, checkbox, button, badge or pill, icon, status dot, progress bar, count,
@@ -123,32 +123,133 @@ Rule 1 comes first in the script too, and is reported on its own:
    1 px of top margin (5 above, 4 below), the same split as the title's capitals. A field draws its
    text 1 px lower than a button and `+` is drawn 1 px below the capitals' middle; both are lifted
    in the stylesheet.
-2. **One left edge per pane.** A pane's title-strip heading, group headings, row text (or leading
+2. **Every edge sits on a keyline (the horizontal grid).** Each pane has a small set of named
+   vertical keylines, all on the 4 px unit, defined as `--key-*` variables. Every left and right
+   edge of text, widgets, hairlines and fills lies on one within 0.5 px. Text and widgets have
+   their own width, so one edge is placed: a left edge on a start line, a right edge on an end
+   line, or the item follows (or leads) a neighbour on its line that is on a keyline, by a gap of
+   0, 4, 8, 12 or 16 px. Hairlines and fills are placed at both ends. Off the grid by rule, and
+   counted by the script: text inside a button, badge, pill or key hint (centred in it, rule 1),
+   centred text such as an empty state, and the rail's icons (centred on the rail's axis). See
+   "The grid guide" below for the names.
+3. **One left edge per pane.** A pane's title-strip heading, group headings, row text (or leading
    checkbox), and hairlines start at the same x coordinate (within < 1 px).
-3. **One baseline per row.** All text on a single-line row (primary text, secondary `<small>`, and
+4. **One baseline per row.** All text on a single-line row (primary text, secondary `<small>`, and
    right-aligned time/count) shares one alphabetic baseline (`align-items: baseline`, spread ≤ 0.25
    px). Non-text inline marks (checkboxes, 7 px status dots, 5 px goal bars) centre optically on the
    text's cap height.
-4. **36 px title strips aligned across panes.** Every `.strip` has a full 36 px interior (use an
+5. **36 px title strips aligned across panes.** Every `.strip` has a full 36 px interior (use an
    inset `box-shadow` hairline instead of `border-bottom` so bordered and borderless strips have the
    same centre). Text baselines match across side-by-side strips (≤ 0.5 px) and controls sit
    vertically centred.
-5. **4 px spacing grid.** Gaps, paddings, margins, and vertical rhythm between groups (24 px) are
+6. **4 px spacing grid.** Gaps, paddings, margins, and vertical rhythm between groups (24 px) are
    multiples of 4 px (4, 8, 12, 16, 24, 32). Control heights (27 px, odd for rule 1) and row minimums (30 / 42 px)
    remain as defined in the desktop rules.
-6. **Icon rail box and stroke.** The 44 px rail has a full 44 px interior (the 1 px dividing
+7. **Icon rail box and stroke.** The 44 px rail has a full 44 px interior (the 1 px dividing
    hairline sits on `#content`, not inside `#sidebar`). Each hit area is 32×32 px centred on integer
    pixels (`left: 6px`, centre `22 px`), the selected mark fills that exact 32×32 box, and every
    icon is a 16×16 px SVG (`viewBox="0 0 16 16"`, `stroke-width: 1.5`, round caps/joins) whose
    artwork bounding box centres at `(8, 8)`.
-7. **Badge, pill, and button metrics.** Buttons and fields are 27 px high; badges and pills are 19 px high with 12 px medium text,
+8. **Badge, pill, and button metrics.** Buttons and fields are 27 px high; badges and pills are 19 px high with 12 px medium text,
    8 px horizontal padding and `line-height: 1`. All use flex centring so text is optically centred
    vertically and horizontally, and controls in one row share the same height.
-8. **Numbers in tabular figures.** Every count, time, duration, ratio, amount, and run count uses
+9. **Numbers in tabular figures.** Every count, time, duration, ratio, amount, and run count uses
    `font-variant-numeric: tabular-nums`.
-9. **One right edge and matching hairlines.** Right-aligned elements in a column (group counts,
+10. **One right edge and matching hairlines.** Right-aligned elements in a column (group counts,
    row times/counts, workflow toggles) share one right edge (< 1 px), strip right padding matches
    pane right padding, and hairlines in a column start and end at the same x coordinates.
+
+## The grid guide (2026-12-25)
+
+The owner asked: "Can we use a grid guide for horizontal layout?" Text-to-widget centring stays
+rule 1; this is the horizontal side. It is not a 12-column web grid: ten names, measured from the
+pane's own left or right edge, defined in `after/after.css` with the names meant for
+`desktop/ui/app.css`.
+
+| Variable | 1280 wide | under 1000 | What it is for, and what sits on it |
+|---|---|---|---|
+| `--key-rail` | 44 | 44 | The rail's edge: the rail is exactly this wide and the first pane starts here. |
+| `--key-inset` | 24 | 16 | A pane's left inset: strip title, group headings, row text, a leading checkbox, buttons, hairline starts. |
+| `--key-text` | 24 | 24 | The step from a start line to text after a checkbox, icon or dot (a 15 px box in a 16 px slot, then 8). Also one indent ("In words"); two steps is the time column in a tile. |
+| `--key-end` | 24 | 16 | A pane's right inset: the strip's action and state; times, counts, switches and hairline ends where no column ends sooner. |
+| `--key-hang` | 8 | 8 | How far a fill hangs outside its text, so the text stays on its keyline: the selected row in a list, the card that waits for an answer. |
+| `--key-list` | 232 Notes, 300 Workflows | 200 | The second list's width. Its right edge is the open pane's left edge. |
+| `--key-list-inset` | 16 | 16 | The second list's inset on both sides: its title, headings and row text start here; its switches and "+" end here. |
+| `--key-col` | 320 | 320 | A column of a page of groups (Dashboard): a tile and the side column are one column; rows span two. As many as fit whole. |
+| `--key-gutter` | 32 | 32 | Between two columns. |
+| `--key-read` | 620 | not set | The reading column: centred in a note (lines "read" and "read end"), from the inset in an opened workflow ("inset + read"). Under 1000 wide there is no room for a narrower column, so text runs from the inset to the right inset. |
+
+A pane uses the names it defines: a pane beside a second list has no columns, the Dashboard has no
+reading column. `after/keylines.js` turns the variables into lines per pane (rail: `#sidebar`;
+list: `.panes > .list`; open pane: `.panes > .one`, or `#content` when there is no second list;
+or `data-pane="rail|list|main"`), and both the overlay and the check use that one file.
+
+**What moved** (CSS pixels; 1280 wide unless said):
+
+| What | Moved |
+|---|---|
+| Everything right of the rail (the rail's hairline is now drawn inside the pane, so the pane starts at 44, not 45) | 1 left |
+| Everything in the open pane beside a second list (the list's hairline is now inside the list's width) | 1 more left (2 in all) |
+| The card that waits for an answer | its box now hangs 8 outside its text on each side; its text 13 left onto the inset; its times end on the column's end with every other row's |
+| Dashboard columns: was fluid, 700 + 40 + 300 | now 672 (two columns of 320) + 32 + 320. Rows' hairlines and times end 28 further left; the side column starts 36 further left and is 20 wider |
+| Dashboard tiles: was two fluid columns of 334 with 32 between | 320 with 32: the second tile starts 14 further left, tile amounts and durations end 14 (first) and 28 (second) further left |
+| Dashboard at 900: rows were as wide as the window (824), over three fluid tile columns of 253.33 | 672, over two tile columns of 320: hairlines, times and counts end 152 further left |
+| "Bill reminders" (the tile with a dot) | label 13 left onto the column's start; the dot now follows the label by 8 |
+| To-do text after its checkbox, and task text in a note | 1 right (23 to 24 after the box) |
+| The second step of "In words" | indent 16 to 24: 8 right |
+| "Saved" dot | 2 left (gap 6 to 8) |
+| Notes "+" | 7 left in its list: it now ends on the list's end line, above the switches' column in Workflows |
+| Switches in the Workflows list | 1 right (the list's hairline no longer takes a pixel of its width) |
+| Note text at 900 wide: was a 620 column centred about 2 px inside the insets | about 2 out on each side, onto the inset and the right inset |
+| Opened workflow at 900 wide: groups ended at inset + 620 | 4 right, onto the right inset |
+
+Not edges, so not measured: the mark beside a paragraph the box changed (a shadow drawn 10 to 12 px
+left of the reading column).
+
+**The overlay.** On the mock pages add `#grid` to the address; it combines with the theme as
+`#dark-grid` or `#light-grid`. Start lines are pink, end lines blue, the text step dotted pink,
+hang lines dotted orange, with the names at the top. It is a fixed layer that takes no clicks and
+moves nothing. Captures are in `index.html` under "Grid guide".
+
+**Proposed for the app (not built here):** `Ctrl Shift G` toggles the same overlay.
+`desktop/ui` loads a copy of `keylines.js` and the shortcut calls `spriteKeylines.show(on)`; it
+redraws when the window is resized or the section changes, and is not remembered between starts.
+
+**The check** runs after centring, as "RULE 2". It reads the variables from the page, so it runs
+on the real UI as soon as `app.css` defines them; a page that defines none fails. A violation
+names the selector, the nearest keyline and the offset. It prints what it excluded and why:
+on these pages 7 rail icons, and the text inside 1 or 2 buttons and badges per page.
+`--pairs` also lists how many edges sit on each keyline.
+
+Before the moves (variables defined, nothing moved), 460 edges off across the 12 renders:
+
+```text
+FAIL (120)  after/dashboard.html  [light, 1280x800]  101 items measured
+FAIL (80)  after/dashboard.html  [light, 900x600]  102 items measured
+FAIL (120)  after/dashboard.html  [dark, 1280x800]  101 items measured
+FAIL (80)  after/dashboard.html  [dark, 900x600]  102 items measured
+FAIL (3)  after/notes.html  [light, 1280x800]  39 items measured
+FAIL (3)  after/notes.html  [light, 900x600]  39 items measured
+FAIL (3)  after/notes.html  [dark, 1280x800]  39 items measured
+FAIL (3)  after/notes.html  [dark, 900x600]  39 items measured
+FAIL (12)  after/workflows.html  [light, 1280x800]  57 items measured
+FAIL (12)  after/workflows.html  [light, 900x600]  57 items measured
+FAIL (12)  after/workflows.html  [dark, 1280x800]  57 items measured
+FAIL (12)  after/workflows.html  [dark, 900x600]  57 items measured
+  OFF +1px div#content > header.strip > h1 "Today": [main pane, text] on no keyline: left edge 25 is +1 from "inset" (24); ...
+  OFF +16px ... ul.rows.asks > li:nth-of-type(1) > span.end "20 minutes ago": ... right edge 712 is +16 from "col 2 end" (696)
+  OFF -11px div.dash > aside > section.group:nth-of-type(1) > h2 "To do": ... left edge 765 is -11 from "col 3 + 2 text" (776)
+```
+
+Most of the Dashboard's count is the 1 px from the rail's hairline and the fluid columns. After
+the moves: 0 off, and rule 1 still 0 of 200 pairs off (worst 0.22 px).
+
+Proof that it bites: a copy of the Dashboard with the "Latest" heading moved 2 px right exits 1 with
+`OFF +2px ... h2 "Latest": [main pane, text] on no keyline: left edge 26 is +2 from "inset" (24)`.
+
+Two things the check does not do. It accepts any keyline of the pane, so an edge on the wrong
+line of the right kind passes. And in a pane beside a second list at 1280 wide, both the centred
+and the from-the-inset reading lines exist, though a note uses one pair and a workflow the other.
 
 ## Alignment audit and automated check (`align-check.mjs`)
 
@@ -253,7 +354,7 @@ content as the before images.
 | Note rows | 55 px | 42 px |
 | Workflows, opened one | under the list, page 1248 px | beside the list, no scrolling; machine workflows in the same list |
 | Buttons and fields | 33 and 37 px | 27 px |
-| Alignment check (`align-check.mjs`) | 24 violations on real Dashboard | 0 violations across all 3 screens, both themes, both sizes |
+| Alignment check (`align-check.mjs`) | 24 violations on real Dashboard | 0 violations across all 3 screens, both themes, both sizes, centring and grid |
 
 What the redrawn screens leave out: they are pictures, not the app; nothing can be clicked.
 "Done" on a to-do became a tick box and goals gained a 4 px bar; both show what is already there
@@ -276,7 +377,8 @@ redraw, are dropped and archived under `after/old/` (links kept working in `inde
 ## Build cards, in order
 
 Each is an hour or less. Paths are under `desktop/`. Every visual card must pass
-`node docs/design/desktop-ux/align-check.mjs` (both themes, 1280×800 and 900×600).
+`node docs/design/desktop-ux/align-check.mjs` (both themes, 1280×800 and 900×600), and each card's
+last line says which keylines its screens use.
 
 1. **The window is the size the stylesheet says.** Decide with the owner on their screen, then set
    the web view's zoom so the system text size setting does not also enlarge spacing and controls
@@ -285,36 +387,50 @@ Each is an hour or less. Paths are under `desktop/`. Every visual card must pass
    buttons and fields with optically centred text, 19 px badge/pill metrics (12 px text), `tabular-nums` for
    numbers, group headings in sentence case and scoped so they do not reach the note editor
    (finding 12). `ui/app.css`, `ui/capture.css`.
+   Keylines: defines all ten `--key-*` variables in `ui/app.css`.
 3. **Lists and facts without boxes.** `.list`, `dl.facts`, `.words`, `.log` lose fill and outline;
    rows 30 and 42 px with hairlines, single-line baseline alignment, and shared left/right edges.
    `ui/app.css`, `ui/app.js` (`item`), `ui/sections/sources.css`, `ui/sections/workflows.css`,
    `ui/sections/memory.css`.
+   Keylines: inset, text, end; list-inset and hang in second lists.
 4. **Navigation: 44 px icon rail (variant A).** Replace the 208 px sidebar with the 44 px icon rail
    (full 44 px interior, hairline on `#content`, seven 32×32 px icon buttons with 16×16 px 1.5 px
    stroke SVGs centred at `(8, 8)`, Settings anchored at the bottom, tooltips with shortcut), move
    Ask to a `Ctrl K` overlay, remove the "Sprite" row, footer name and printed key hints.
    `ui/index.html`, `ui/app.css`, `ui/app.js`.
+   Keylines: rail.
 5. **Title strip instead of page titles.** One 36 px strip per pane (full 36 px interior via inset
    hairline so baselines match across panes, right padding matching pane padding); remove the 22 px
    titles. `ui/index.html`, `ui/app.css`, `ui/app.js`, `ui/sections/dashboard.js`, `workflows.js`,
    `sources.js`, `memory.js`.
+   Keylines: inset and end (list-inset in a second list's strip).
 6. **Dashboard.** Approvals as the one card, workflow tiles as unboxed text, to-do (optically
    centred checkboxes), goals and pages in a side column that stacks under 1000 wide.
    `ui/sections/dashboard.js`, `dashboard.css`.
+   Keylines: inset, text, end, hang (the approvals card), col, gutter.
 7. **Notes and Chat side lists.** Second list 232 px at 1280 and 200 px under 1000 (21.6% / 27.1%
    total nav with the 44 px rail), tighter rows, state in the strip on the same baseline as the list
    strip, 620 px note column. `ui/sections/notes.css`, `notes.js`, `chat.css`.
+   Keylines: list, list-inset, hang, inset, text, end, read (centred).
 8. **Workflows as two panes.** List on the left with box and machine workflows (300 px at 1280,
    200 px under 1000 — 26.9% / 27.1% total nav with the 44 px rail), the open one on the right.
    `ui/index.html`, `ui/sections/workflows.js`, `workflows.css`, `machine.js`, `machine.css`.
+   Keylines: list, list-inset, hang, inset, text, end, read (from the inset).
 9. **Machine steps and runs as lines.** No box per step, run output as plain indented text on the
    4 px grid. `ui/sections/machine.js`, `machine.css`.
+   Keylines: inset, text (one step per indent), end, read.
 10. **Settings as plain rows.** Facts in two columns of rows under group headings; devices as rows.
     `ui/sections/settings.js`, `settings.css`, `ui/index.html`.
+    Keylines: inset, end, col, gutter.
 11. **Memory and Sources in a small window.** The types column folds into the list under 1000
     wide; side list widths match rule 7 with the 44 px rail. `ui/sections/memory.css`, `memory.js`,
     `sources.css`.
+    Keylines: list, list-inset, hang, inset, end.
 12. **Empty states and the join screen.** One muted line each, per rule 10; join and claim forms on
     the new control sizes. `ui/app.js`, `ui/index.html`, `ui/sections/*.js` where a list can be empty.
+    Keylines: inset for an empty line where rows would start; a centred empty state is off the grid by rule.
 13. **Capture again and compare.** The same captures as this review, in the real window, after the
     cards above, verified with `align-check.mjs`. `docs/design/desktop-ux/` only.
+    For this card ("Desktop look 6"): the real UI must define the `--key-*` variables and pass
+    rule 2 of `align-check.mjs` as well as rule 1, both themes, both sizes; capture each screen
+    once with the overlay on.
