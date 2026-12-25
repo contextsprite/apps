@@ -5,5 +5,7 @@
 @media (max-width: 1000px) {
   #s-sources .s-body { padding-left: 16px; padding-right: 16px; }
 }
-#s-sources .log { margin: 0; padding: 12px; border: 1px solid var(--sprite-border); border-radius: var(--sprite-radius); background: var(--sprite-surface); font: 12px/1.6 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
-#s-sources label.check { margin: 0 0 12px; }
+#s-sources .log { margin: 0; font: 12px/20px ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+#s-sources label.check { margin: 0 0 12px; line-height: 21px; gap: 9px; }
+#s-sources input[type=checkbox] { width: 15px; height: 15px; }
+#s-sources .strip button { height: 27px; margin-top: 1px; }

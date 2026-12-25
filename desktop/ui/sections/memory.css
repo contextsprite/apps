@@ -11,11 +11,13 @@
 #s-memory .m-list input { margin-bottom: 12px; }
 #s-memory .m-list li > div { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #s-memory .m-list li small { overflow: hidden; text-overflow: ellipsis; }
-#s-memory .m-pager { justify-content: space-between; margin-top: 10px; }
-#s-memory .m-field { margin-top: 14px; }
-#s-memory .m-name { color: var(--sprite-muted); font-size: 13px; margin-bottom: 3px; }
+#s-memory .m-pager { justify-content: space-between; margin-top: 12px; }
+#s-memory .m-field { margin-top: 16px; }
+#s-memory .m-name { color: var(--sprite-muted); font-size: 13px; margin-bottom: 4px; }
 #s-memory .m-value { white-space: pre-wrap; overflow-wrap: anywhere; }
 #s-memory .m-note { margin: 0 0 14px; padding: 8px 12px; border: 1px solid var(--sprite-danger); border-radius: var(--sprite-radius); color: var(--sprite-danger); }
 #s-memory .m-readonly { margin-top: 12px; }
 #s-memory .m-danger { background: var(--sprite-danger); border-color: var(--sprite-danger); color: var(--sprite-background); }
 #s-memory textarea { resize: vertical; }
+#s-memory button, #s-memory input:not([type=checkbox]) { height: 27px; }
+#s-memory input:not([type=checkbox]) { padding-bottom: 2px; }
