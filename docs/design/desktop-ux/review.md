@@ -79,13 +79,13 @@ quiet mark beside a paragraph the box changed, the keyboard shortcuts, the captu
    a row is a tick box or a quiet text button, not a filled one.
 6. **List rows: 30 px for one line, 42 px for two.** The second piece of information goes on the
    same line in muted 12 px where it fits. The selected row has the soft accent fill and no border.
-7. **Navigation takes at most a third of the window.** The primary navigation is an open choice
-   between three quieter variants (see "Navigation: three variants" below): **A** a 44 px icon rail,
-   **B** no sidebar (sections in the 36 px top strip), or **C** a cut-down text sidebar (140 px,
-   116 px under 1000 wide, no fill). Notes and Workflows keep their second list, sized so primary +
-   second list stays under 33.3% at both 1280 and 900 wide (A and B: 232 / 300 px at 1280, 200 px
-   under 1000; C: 232 / 280 px at 1280, 180 px under 1000). Side-by-side groups stack under 1000
-   wide. Never three navigation columns under 1000 px.
+7. **Navigation takes at most a third of the window.** Primary navigation is **variant A: a 44 px
+   icon rail** on the window background, with seven 32×32 icon buttons (Settings anchored at the
+   bottom), hover tooltips with section name and shortcut, no printed labels or key hints, and Ask
+   moved to a `Ctrl K` overlay. Notes and Workflows keep their second list, sized so rail + second
+   list stays under 33.3% at both 1280 and 900 wide (Notes: 232 px at 1280, 200 px under 1000;
+   Workflows: 300 px at 1280, 200 px under 1000). Side-by-side groups stack under 1000 wide. Never
+   three navigation columns under 1000 px.
 8. **A 36 px title strip tops each pane**, and holds only: what is open (13 px semibold), its state
    ("Saved", "On · by Sprite"), and the pane's one action ("+", "Run now"). No large page title; the
    sidebar already says where you are. The app's name is not repeated inside the window.
@@ -99,92 +99,167 @@ One change to a colour was needed: a second, lighter line colour (`--hair`) for 
 fainter sidebar fill (3.5% instead of 6%), so that hairlines do not read as box edges. The palette
 and font are otherwise as they are.
 
-## The three redrawn screens
+## Alignment rules
+
+Hold every mock and build card to these eight rules (enforced by `docs/design/desktop-ux/align-check.mjs`):
+
+1. **One left edge per pane.** A pane's title-strip heading, group headings, row text (or leading
+   checkbox), and hairlines start at the same x coordinate (within < 1 px).
+2. **One baseline per row.** All text on a single-line row (primary text, secondary `<small>`, and
+   right-aligned time/count) shares one alphabetic baseline (`align-items: baseline`, spread ≤ 0.25
+   px). Non-text inline marks (checkboxes, 6 px status dots, 4 px goal bars) centre optically on the
+   text's cap height.
+3. **36 px title strips aligned across panes.** Every `.strip` has a full 36 px interior (use an
+   inset `box-shadow` hairline instead of `border-bottom` so bordered and borderless strips have the
+   same centre). Text baselines match across side-by-side strips (≤ 0.5 px) and controls sit
+   vertically centred.
+4. **4 px spacing grid.** Gaps, paddings, margins, and vertical rhythm between groups (24 px) are
+   multiples of 4 px (4, 8, 12, 16, 24, 32). Control heights (26 px) and row minimums (30 / 42 px)
+   remain as defined in the desktop rules.
+5. **Icon rail box and stroke.** The 44 px rail has a full 44 px interior (the 1 px dividing
+   hairline sits on `#content`, not inside `#sidebar`). Each hit area is 32×32 px centred on integer
+   pixels (`left: 6px`, centre `22 px`), the selected mark fills that exact 32×32 box, and every
+   icon is a 16×16 px SVG (`viewBox="0 0 16 16"`, `stroke-width: 1.5`, round caps/joins) whose
+   artwork bounding box centres at `(8, 8)`.
+6. **Badge, pill, and button metrics.** Buttons are 26 px high; badges and pills are 20 px high with
+   8 px horizontal padding and `line-height: 1`. All use flex centring so text is optically centred
+   vertically and horizontally, and controls in one row share the same height.
+7. **Numbers in tabular figures.** Every count, time, duration, ratio, amount, and run count uses
+   `font-variant-numeric: tabular-nums`.
+8. **One right edge and matching hairlines.** Right-aligned elements in a column (group counts,
+   row times/counts, workflow toggles) share one right edge (< 1 px), strip right padding matches
+   pane right padding, and hairlines in a column start and end at the same x coordinates.
+
+## Alignment audit and automated check (`align-check.mjs`)
+
+`docs/design/desktop-ux/align-check.mjs` launches headless Chromium over CDP (Node.js built-ins
+only, no new dependencies) and measures element boxes, SVG `getBBox()`, and text baselines (`Range`
++ canvas font metrics). It exits non-zero on any violation.
+
+**How to run:**
+```sh
+# Check the final redrawn screens (both themes, 1280x800 and 900x600 by default)
+node docs/design/desktop-ux/align-check.mjs \
+  docs/design/desktop-ux/after/dashboard.html \
+  docs/design/desktop-ux/after/notes.html \
+  docs/design/desktop-ux/after/workflows.html
+
+# Check the real UI with the built-in host stand-in (or --init-script <path>)
+node docs/design/desktop-ux/align-check.mjs --mock-host --section dashboard desktop/ui/index.html
+```
+
+**Before-fixes audit of `after/a/` (Dashboard, Notes, Workflows; light & dark; 1280×800 & 900×600):**
+494 violations across 12 checks (`exit 1`):
+
+| Rule | Count (12 checks) | What was found (measured) |
+|---|---|---|
+| `rail-hit-center` / `rail-selected-mark` | 84 + 12 | `#sidebar` was 44 px with `border-right: 1px` (`43 px` interior), placing every 32 px button and the selected mark at `left: 5.5 px` (half-pixel offset, SVG at `13.5 px`). |
+| `rail-icon-geometry` | 24 | Notes SVG (`bbox` centre `7.75, 8.5`, `+0.5 px` low) and Memory SVG (`bbox` centre `8.0, 8.5`, `+0.5 px` low) sat off-centre in their `16×16` viewBox. |
+| `strip-baseline` | 4 | On Notes, `.one > .strip` (`border-bottom: 1px`, 12 px `.state`) had baseline `21.80 px` vs `.list > .strip.side` (`border-bottom: 0`, 13 px `h1`) at `22.58 px` (`-0.78 px`). |
+| `row-baseline` | 68 | Single-line `.rows > li` used `align-items: center`, shifting 12 px `.end` times/counts `-0.28 px` above the 13 px primary text baseline. |
+| `row-control-align` | 28 | To-do checkboxes sat `-2.0 px` above the text's optical cap centre (inline `baseline` + `&nbsp;`); `.saved::before` and `.urgent > small::before` status dots used `baseline` instead of optical middle alignment. |
+| `right-edge` | 2 | On Workflows at 1280×800, `.one > .strip` had `padding-right: 16 px` while `.flow` had `padding-right: 24 px` (`+8 px`). |
+| `spacing-grid` | 132 | Off-4 px values: `.group > h2` `padding-bottom: 6px`, `.asks` `padding: 2px 12px`, `.today` `padding-top: 10px`, `.today .answers` `gap: 6px`, `.notes a` `padding: 5px 8px`, `.words .in` `padding-left: 18px`, Weekly review `margin-top: 3px`. |
+| `tabular-nums` | 140 | Group counts (`2`, `5`, `12`), relative times (`20 minutes ago`, `2 hours ago`, `1 day ago`), run counts (`41 runs`), and goal targets lacked `tabular-nums`. |
+
+Raw summary before fixes:
+```text
+FAIL (56)  docs/design/desktop-ux/after/a/dashboard.html  [light, 1280x800]
+FAIL (56)  docs/design/desktop-ux/after/a/dashboard.html  [light, 900x600]
+FAIL (56)  docs/design/desktop-ux/after/a/dashboard.html  [dark, 1280x800]
+FAIL (56)  docs/design/desktop-ux/after/a/dashboard.html  [dark, 900x600]
+FAIL (39)  docs/design/desktop-ux/after/a/notes.html  [light, 1280x800]
+FAIL (39)  docs/design/desktop-ux/after/a/notes.html  [light, 900x600]
+FAIL (39)  docs/design/desktop-ux/after/a/notes.html  [dark, 1280x800]
+FAIL (39)  docs/design/desktop-ux/after/a/notes.html  [dark, 900x600]
+FAIL (29)  docs/design/desktop-ux/after/a/workflows.html  [light, 1280x800]
+FAIL (28)  docs/design/desktop-ux/after/a/workflows.html  [light, 900x600]
+FAIL (29)  docs/design/desktop-ux/after/a/workflows.html  [dark, 1280x800]
+FAIL (28)  docs/design/desktop-ux/after/a/workflows.html  [dark, 900x600]
+Total: 494 violations across 12 checks.
+```
+
+After fixes (`after/dashboard.html`, `after/notes.html`, `after/workflows.html` with `after/after.css`):
+**0 violations across all 12 checks (`exit 0`).**
+
+## The three redrawn screens (final: variant A, 44 px icon rail)
 
 `after/dashboard.html`, `after/notes.html`, `after/workflows.html` (one stylesheet,
 `after/after.css`). Add `#dark` or `#light` to the address to choose the theme. Same invented
 content as the before images.
 
-| | Before | After |
+| | Before | After (final, variant A) |
 |---|---|---|
 | Dashboard, boxes in view at 1280x800 | 11 | 3 (one approvals card, two buttons) |
 | Dashboard, items in view at 1280x800 | 8 of 18, page 1554 px | 18 of 18, no scrolling |
-| Sidebar | 208 px, rows 33 px | 184 px, rows 28 px (148 px under 1000 wide) |
-| Notes, navigation share at 1280 / 900 | 35% / 50% | 33% / 39% |
-| Note rows | 55 px | 45 px |
+| Primary navigation | 208 px sidebar, rows 33 px | 44 px icon rail, 32 px icon buttons (3.4% / 4.9%) |
+| Notes, navigation share at 1280 / 900 | 35% / 50% | 21.6% (276 px) / 27.1% (244 px) |
+| Workflows, navigation share at 1280 / 900 | 16% / 23% (detail stacked below) | 26.9% (344 px) / 27.1% (244 px), detail beside list |
+| Note rows | 55 px | 42 px |
 | Workflows, opened one | under the list, page 1248 px | beside the list, no scrolling; machine workflows in the same list |
 | Buttons and fields | 33 and 37 px | 26 px |
+| Alignment check (`align-check.mjs`) | 24 violations on real Dashboard | 0 violations across all 3 screens, both themes, both sizes |
 
 What the redrawn screens leave out: they are pictures, not the app; nothing can be clicked.
 "Done" on a to-do became a tick box and goals gained a 4 px bar; both show what is already there
 in another shape, and either can be dropped without touching the rules.
 
-## Navigation: three variants (open choice)
+## Navigation decision (2026-12-25)
 
-After reviewing the first redraw, the owner noted the 184 px sidebar was still "too big and busy"
-(and on Workflows, 184 + 300 = 484 px was 38% at 1280, and 148 + 200 = 348 px was 39% at 900).
-Three quieter navigation variants are drawn in `after/a/`, `after/b/`, and `after/c/` across all
-three screens (Dashboard, Notes, Workflows; light and dark) with the rest of each screen unchanged:
+The owner chose **variant A (44 px icon rail)** and asked that all buttons, badges and text be well
+aligned. Variants B (top strip) and C (140 px text sidebar), along with the first 184 px sidebar
+redraw, are dropped and archived under `after/old/` (links kept working in `index.html`).
 
-- **Variant A — Icon rail (`after/a/`):** 44 px rail on the window background with a 1 px hairline,
-  seven 32 px icon buttons (Settings anchored at the bottom), no visible labels (section name and
-  shortcut on hover), no key hints, no Ask field.
-- **Variant B — Top strip (`after/b/`):** no sidebar at all. The seven sections sit as a quiet row
-  of words in the 36 px top strip, with the pane's state and action at the right end. Ask/search is
-  reached by `Ctrl K` only.
-- **Variant C — Cut-down text sidebar (`after/c/`):** 140 px text sidebar (116 px under 1000 wide),
-  no background fill (sits on the window background behind a 1 px hairline), 28 px rows, no key
-  hints, no Ask field, no footer name.
-
-**Where the removed things went (all three variants):**
+- **Icon rail (`after/`):** 44 px rail on the window background (full 44 px interior, 1 px hairline
+  on `#content`), seven 32×32 px icon buttons (Settings anchored at the bottom), hover tooltips with
+  section name and shortcut, no printed labels or key hints.
 - **Ask field:** opened as a command/ask overlay with `Ctrl K` instead of occupying permanent chrome.
 - **Person's name ("Sam"):** lives in Settings, not repeated on every screen.
 - **Key hints (`1`–`7`, `Ctrl K`):** shortcuts still work; shown in hover tooltips and Settings
   rather than printed beside every item.
 
-**Measurements (all combinations stay under a third of the window):**
-
-| Variant | Primary nav | Dashboard nav share (1280 / 900) | Notes total nav (1280 / 900) | Workflows total nav (1280 / 900) | Items in view (Dashboard / Notes / Workflows) |
-|---|---|---|---|---|---|
-| **A. Icon rail** | 44 px (both) | 44 px (3.4% / 4.9%) | 276 px (21.6%) / 244 px (27.1%) | 344 px (26.9%) / 244 px (27.1%) | 18/18 (1280), 10/18 (900) · 9/9 · 9/9 |
-| **B. Top strip** | 0 px side (36 px top) | 0 px (0% / 0%) | 232 px (18.1%) / 200 px (22.2%) | 300 px (23.4%) / 200 px (22.2%) | 18/18 (1280), 10/18 (900) · 9/9 · 9/9 |
-| **C. Cut-down sidebar** | 140 px (116 px <1000) | 140 px (10.9%) / 116 px (12.9%) | 372 px (29.1%) / 296 px (32.9%) | 420 px (32.8%) / 296 px (32.9%) | 18/18 (1280), 9/18 (900) · 9/9 · 9/9 |
-
 ## Build cards, in order
 
-Each is an hour or less. Paths are under `desktop/`.
+Each is an hour or less. Paths are under `desktop/`. Every visual card must pass
+`node docs/design/desktop-ux/align-check.mjs` (both themes, 1280×800 and 900×600).
 
 1. **The window is the size the stylesheet says.** Decide with the owner on their screen, then set
    the web view's zoom so the system text size setting does not also enlarge spacing and controls
    (finding 1). `src/main.rs`, `ui/app.css`. Do this first: it changes how every later card looks.
-2. **Base sizes.** 13 px text, the spacing scale, `--hair`, radius 6, buttons and fields 26 px,
-   group headings in sentence case and scoped so they do not reach the note editor (finding 12).
-   `ui/app.css`, `ui/capture.css`.
+2. **Base sizes and alignment tokens.** 13 px text, 4 px spacing grid, `--hair`, radius 6, 26 px
+   buttons and fields with optically centred text, 20 px badge/pill metrics, `tabular-nums` for
+   numbers, group headings in sentence case and scoped so they do not reach the note editor
+   (finding 12). `ui/app.css`, `ui/capture.css`.
 3. **Lists and facts without boxes.** `.list`, `dl.facts`, `.words`, `.log` lose fill and outline;
-   rows 30 and 42 px with hairlines. `ui/app.css`, `ui/app.js` (`item`), `ui/sections/sources.css`,
-   `ui/sections/workflows.css`, `ui/sections/memory.css`.
-4. **Navigation (pick variant A, B or C with the owner).** Replace the 208 px sidebar with the
-   chosen variant (A: 44 px icon rail; B: 36 px top strip, no sidebar; C: 140 px un-filled text
-   sidebar, 116 px under 1000 wide), move Ask to a `Ctrl K` overlay, remove the "Sprite" row,
-   footer name and printed key hints. `ui/index.html`, `ui/app.css`, `ui/app.js`.
-5. **Title strip instead of page titles.** One 36 px strip per pane (or shared with the top nav
-   strip if variant B is chosen); remove the 22 px titles. `ui/index.html`, `ui/app.css`,
-   `ui/app.js`, `ui/sections/dashboard.js`, `workflows.js`, `sources.js`, `memory.js`.
-6. **Dashboard.** Approvals as the one card, workflow tiles as unboxed text, to-do, goals and pages
-   in a side column that stacks under 1000 wide. `ui/sections/dashboard.js`, `dashboard.css`.
-7. **Notes and Chat side lists.** Second list width from the chosen navigation variant (rule 7:
-   232 px at 1280; 200 px under 1000 for A/B, 180 px for C), tighter rows, state in the strip,
-   620 px note column. `ui/sections/notes.css`, `notes.js`, `chat.css`.
-8. **Workflows as two panes.** List on the left with box and machine workflows (width from rule 7
-   for the chosen variant), the open one on the right. `ui/index.html`,
-   `ui/sections/workflows.js`, `workflows.css`, `machine.js`, `machine.css`.
-9. **Machine steps and runs as lines.** No box per step, run output as plain indented text.
-   `ui/sections/machine.js`, `machine.css`.
+   rows 30 and 42 px with hairlines, single-line baseline alignment, and shared left/right edges.
+   `ui/app.css`, `ui/app.js` (`item`), `ui/sections/sources.css`, `ui/sections/workflows.css`,
+   `ui/sections/memory.css`.
+4. **Navigation: 44 px icon rail (variant A).** Replace the 208 px sidebar with the 44 px icon rail
+   (full 44 px interior, hairline on `#content`, seven 32×32 px icon buttons with 16×16 px 1.5 px
+   stroke SVGs centred at `(8, 8)`, Settings anchored at the bottom, tooltips with shortcut), move
+   Ask to a `Ctrl K` overlay, remove the "Sprite" row, footer name and printed key hints.
+   `ui/index.html`, `ui/app.css`, `ui/app.js`.
+5. **Title strip instead of page titles.** One 36 px strip per pane (full 36 px interior via inset
+   hairline so baselines match across panes, right padding matching pane padding); remove the 22 px
+   titles. `ui/index.html`, `ui/app.css`, `ui/app.js`, `ui/sections/dashboard.js`, `workflows.js`,
+   `sources.js`, `memory.js`.
+6. **Dashboard.** Approvals as the one card, workflow tiles as unboxed text, to-do (optically
+   centred checkboxes), goals and pages in a side column that stacks under 1000 wide.
+   `ui/sections/dashboard.js`, `dashboard.css`.
+7. **Notes and Chat side lists.** Second list 232 px at 1280 and 200 px under 1000 (21.6% / 27.1%
+   total nav with the 44 px rail), tighter rows, state in the strip on the same baseline as the list
+   strip, 620 px note column. `ui/sections/notes.css`, `notes.js`, `chat.css`.
+8. **Workflows as two panes.** List on the left with box and machine workflows (300 px at 1280,
+   200 px under 1000 — 26.9% / 27.1% total nav with the 44 px rail), the open one on the right.
+   `ui/index.html`, `ui/sections/workflows.js`, `workflows.css`, `machine.js`, `machine.css`.
+9. **Machine steps and runs as lines.** No box per step, run output as plain indented text on the
+   4 px grid. `ui/sections/machine.js`, `machine.css`.
 10. **Settings as plain rows.** Facts in two columns of rows under group headings; devices as rows.
     `ui/sections/settings.js`, `settings.css`, `ui/index.html`.
 11. **Memory and Sources in a small window.** The types column folds into the list under 1000
-    wide; widths from rule 7. `ui/sections/memory.css`, `memory.js`, `sources.css`.
+    wide; side list widths match rule 7 with the 44 px rail. `ui/sections/memory.css`, `memory.js`,
+    `sources.css`.
 12. **Empty states and the join screen.** One muted line each, per rule 10; join and claim forms on
     the new control sizes. `ui/app.js`, `ui/index.html`, `ui/sections/*.js` where a list can be empty.
 13. **Capture again and compare.** The same captures as this review, in the real window, after the
-    cards above. `docs/design/desktop-ux/` only.
+    cards above, verified with `align-check.mjs`. `docs/design/desktop-ux/` only.

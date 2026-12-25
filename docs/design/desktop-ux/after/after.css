@@ -1,5 +1,6 @@
-/* Redrawn desktop screens: static, for comparison only. Colours and font are
-   the prototype's (desktop/ui/app.css); sizes, spacing and containment change. */
+/* Redrawn desktop screens (variant A, 44 px icon rail): static, for comparison only.
+   Colours and font are the prototype's (desktop/ui/app.css); sizes, spacing,
+   containment and alignment follow docs/design/desktop-ux/review.md. */
 @font-face { font-family: "Inter Variable"; font-style: normal; font-weight: 100 900; font-display: swap;
   src: url("inter-latin-wght-normal.woff2") format("woff2-variations"); }
 :root {
@@ -9,9 +10,8 @@
   --sprite-muted: color-mix(in srgb, var(--sprite-text) 62%, var(--sprite-background));
   --sprite-border: color-mix(in srgb, var(--sprite-text) 16%, var(--sprite-background));
   --sprite-accent-soft: color-mix(in srgb, var(--sprite-accent) 18%, var(--sprite-background));
-  /* New: one hairline, lighter than the control border, and the scales. */
+  /* One hairline, lighter than the control border. */
   --hair: color-mix(in srgb, var(--sprite-text) 9%, var(--sprite-background));
-  --side: color-mix(in srgb, var(--sprite-text) 3.5%, var(--sprite-background));
   --r: 6px;
   font: 13px/1.45 "Inter Variable", "Inter", system-ui, sans-serif;
 }
@@ -24,68 +24,132 @@ button, input { font: inherit; color: inherit; }
 h1, h2, h3, p, ul { margin: 0; padding: 0; }
 ul { list-style: none; }
 
-/* Controls: 26 px high, everywhere. */
-button { height: 26px; padding: 0 10px; border: 1px solid var(--sprite-border); background: var(--sprite-background); border-radius: var(--r); cursor: pointer; white-space: nowrap; }
+/* Controls: 26 px high, optically centred text. */
+button {
+  display: inline-flex; align-items: center; justify-content: center;
+  height: 26px; padding: 0 10px; line-height: 1;
+  border: 1px solid var(--sprite-border); background: var(--sprite-background);
+  border-radius: var(--r); cursor: pointer; white-space: nowrap;
+}
 button.main { background: var(--sprite-accent); border-color: var(--sprite-accent); color: var(--sprite-background); }
 button.quiet { border-color: transparent; background: none; color: var(--sprite-muted); padding: 0 6px; }
 button.quiet:hover { background: var(--sprite-surface); color: var(--sprite-text); }
 input[type=text] { height: 26px; width: 100%; padding: 0 8px; border: 1px solid var(--sprite-border); background: var(--sprite-background); border-radius: var(--r); }
-input[type=checkbox] { accent-color: var(--sprite-accent); margin: 0; }
-kbd { font: 11px "Inter Variable", sans-serif; color: var(--sprite-muted); }
+input[type=checkbox] { accent-color: var(--sprite-accent); margin: 0; width: 14px; height: 14px; flex: none; }
+kbd { display: inline-flex; align-items: center; justify-content: center; font: 11px/1 "Inter Variable", sans-serif; color: var(--sprite-muted); }
 .muted { color: var(--sprite-muted); }
 .small { font-size: 12px; color: var(--sprite-muted); }
-.num { font-variant-numeric: tabular-nums; }
+.num, .group > h2 span, .rows > li > .end, .rows > li > .text small, .notes a .small, .today .line {
+  font-variant-numeric: tabular-nums;
+}
 
-/* The window: a quiet side list, then the section. */
-#app { height: 100%; display: grid; grid-template-columns: 184px minmax(0, 1fr); }
-#sidebar { background: var(--side); border-right: 1px solid var(--hair); padding: 8px; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
-#sidebar .ask { position: relative; }
-#sidebar .ask kbd { position: absolute; right: 8px; top: 6px; }
-#sidebar nav { display: grid; gap: 1px; }
-#sidebar nav a { display: flex; justify-content: space-between; align-items: center; height: 28px; padding: 0 8px; border-radius: var(--r); color: inherit; text-decoration: none; }
-#sidebar nav a kbd { opacity: .7; }
-#sidebar nav a.on { background: var(--sprite-accent-soft); font-weight: 600; }
-#sidebar footer { margin-top: auto; padding: 0 8px 2px; font-size: 12px; color: var(--sprite-muted); }
-#content { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+/* Badges and pills: 20 px high, 4 px/8 px padding, optically centred text. */
+.badge, .pill {
+  display: inline-flex; align-items: center; justify-content: center;
+  height: 20px; padding: 0 8px; border-radius: var(--r);
+  font-size: 11px; font-weight: 500; line-height: 1;
+  background: var(--sprite-surface); color: var(--sprite-muted);
+  font-variant-numeric: tabular-nums;
+}
 
-/* The title strip: what this is, its state, its one action. 36 px. */
-.strip { flex: none; height: 36px; display: flex; align-items: center; gap: 8px; padding: 0 16px 0 24px; border-bottom: 1px solid var(--hair); }
-.strip h1 { font-size: 13px; font-weight: 600; }
-.strip .state { margin-left: auto; font-size: 12px; color: var(--sprite-muted); }
-.strip .state.saved::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 6px; background: var(--sprite-accent); }
-.strip.side { padding: 0 8px 0 16px; border-bottom: 0; }
+/* The window: 44 px icon rail (full 44 px interior; hairline on #content) then the section. */
+#app { height: 100%; display: grid; grid-template-columns: 44px minmax(0, 1fr); }
+#sidebar {
+  background: var(--sprite-background);
+  padding: 4px 0;
+  display: flex; flex-direction: column; align-items: center; min-height: 0;
+}
+#sidebar nav {
+  display: flex; flex-direction: column; align-items: center;
+  gap: 4px; flex: 1; width: 100%;
+}
+#sidebar nav a {
+  display: flex; align-items: center; justify-content: center;
+  width: 32px; height: 32px; padding: 0; border-radius: var(--r);
+  color: var(--sprite-muted); text-decoration: none;
+}
+#sidebar nav a:hover { background: var(--sprite-surface); color: var(--sprite-text); }
+#sidebar nav a.on { background: var(--sprite-accent-soft); color: var(--sprite-accent); }
+#sidebar nav a.bottom { margin-top: auto; }
+#sidebar nav svg {
+  width: 16px; height: 16px; display: block;
+  fill: none; stroke: currentColor; stroke-width: 1.5;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+#content {
+  display: flex; flex-direction: column; min-width: 0; min-height: 0;
+  border-left: 1px solid var(--hair);
+}
+
+/* The title strip: 36 px tall, full 36 px interior via inset hairline so strips align across panes. */
+.strip {
+  flex: none; height: 36px; display: flex; align-items: center; gap: 8px;
+  padding: 0 24px; box-shadow: inset 0 -1px 0 var(--hair);
+}
+.strip h1 { font-size: 13px; font-weight: 600; line-height: 20px; }
+.strip .muted { line-height: 20px; }
+.strip .state {
+  margin-left: auto; font-size: 12px; line-height: 20px; color: var(--sprite-muted);
+  display: inline-flex; align-items: center; gap: 6px; padding-top: 1px;
+}
+.strip .state.saved::before {
+  content: ""; width: 6px; height: 6px; border-radius: 50%;
+  background: var(--sprite-accent); flex: none;
+}
+.strip.side { padding: 0 8px 0 16px; box-shadow: none; }
 .strip.side button { margin-left: auto; width: 26px; padding: 0; }
 
 /* A page of groups. No group has an outline; rows are divided by hairlines. */
 .page { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 24px 32px; }
 .group + .group { margin-top: 24px; }
-.group > h2 { font-size: 12px; font-weight: 600; color: var(--sprite-muted); padding-bottom: 6px; border-bottom: 1px solid var(--hair); display: flex; justify-content: space-between; }
+.group > h2 {
+  font-size: 12px; font-weight: 600; line-height: 16px; color: var(--sprite-muted);
+  padding-bottom: 8px; border-bottom: 1px solid var(--hair);
+  display: flex; justify-content: space-between; align-items: baseline;
+}
 .group > h2 span { font-weight: 400; }
-.rows > li { display: flex; align-items: center; gap: 12px; min-height: 30px; padding: 4px 0; border-bottom: 1px solid var(--hair); }
+.rows > li {
+  display: flex; align-items: baseline; gap: 12px;
+  min-height: 30px; padding: 4px 0; line-height: 21px;
+  border-bottom: 1px solid var(--hair);
+}
+.rows > li.check { gap: 8px; }
+.rows > li.check > input[type=checkbox] { align-self: center; }
 .rows > li > .text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rows > li > .text small { font-size: 12px; color: var(--sprite-muted); margin-left: 8px; }
-.rows > li.two { min-height: 42px; }
+.rows > li.two { align-items: center; min-height: 42px; line-height: 1.45; }
 .rows > li.two > .text small { display: block; margin: 0; overflow: hidden; text-overflow: ellipsis; }
-.rows > li > .end { flex: none; display: flex; gap: 4px; align-items: center; font-size: 12px; color: var(--sprite-muted); }
+.rows > li > .end {
+  flex: none; display: inline-flex; gap: 8px; align-items: center;
+  font-size: 12px; color: var(--sprite-muted);
+}
 .rows.pick > li { padding: 4px 8px; margin: 0; border-bottom: 0; border-radius: var(--r); }
 .rows.pick > li.on { background: var(--sprite-accent-soft); }
-.empty { color: var(--sprite-muted); padding: 6px 0; }
+.empty { color: var(--sprite-muted); padding: 8px 0; }
 
 /* The one thing that may be a card: something that waits for an answer now. */
-.asks { border: 1px solid var(--sprite-border); border-radius: 8px; background: var(--sprite-surface); padding: 2px 12px; }
+.asks {
+  border: 1px solid var(--sprite-border); border-radius: 8px;
+  background: var(--sprite-surface); padding: 4px 12px; margin-top: 8px;
+}
 .asks > li:last-child { border-bottom: 0; }
 
 /* Dashboard */
 .dash { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 0 40px; max-width: 1040px; }
 .dash > aside .group:first-child { margin-top: 0; }
-.today { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px 32px; padding-top: 10px; }
+.today { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px 32px; padding-top: 12px; }
 .today article > small { font-size: 12px; color: var(--sprite-muted); display: block; }
-.today article > strong { display: block; font-size: 14px; font-weight: 600; margin: 1px 0 4px; }
-.today article.urgent > small::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--sprite-accent); margin-right: 6px; }
-.today .line { display: grid; grid-template-columns: 40px 1fr auto; gap: 8px; line-height: 20px; }
-.today .line > :first-child, .today .line > :last-child { color: var(--sprite-muted); font-variant-numeric: tabular-nums; }
-.today .answers { display: flex; gap: 6px; margin-top: 8px; }
+.today article > strong { display: block; font-size: 14px; font-weight: 600; margin: 2px 0 4px; }
+.today article.urgent > small { display: inline-flex; align-items: center; gap: 6px; }
+.today article.urgent > small::before {
+  content: ""; width: 6px; height: 6px; border-radius: 50%;
+  background: var(--sprite-accent); flex: none;
+}
+.today .line { display: grid; grid-template-columns: 40px 1fr auto; gap: 8px; line-height: 20px; align-items: baseline; }
+.today .line > :first-child, .today .line > :last-child { color: var(--sprite-muted); }
+.today .answers { display: flex; gap: 8px; margin-top: 8px; }
 .today p { max-width: 44ch; }
+.today article > p.muted { margin-top: 4px; }
 .goal { width: 56px; height: 4px; border-radius: 2px; background: var(--sprite-surface); overflow: hidden; }
 .goal i { display: block; height: 100%; background: var(--sprite-accent); }
 .goal.over i { background: var(--sprite-danger); }
@@ -96,20 +160,19 @@ kbd { font: 11px "Inter Variable", sans-serif; color: var(--sprite-muted); }
 .panes > .list { border-right: 1px solid var(--hair); display: flex; flex-direction: column; min-height: 0; }
 .panes > .list > .scroll { overflow-y: auto; padding: 0 8px 8px; }
 .panes > .one { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.notes a { display: block; padding: 5px 8px; border-radius: var(--r); color: inherit; text-decoration: none; }
+.notes a { display: block; padding: 4px 8px; border-radius: var(--r); color: inherit; text-decoration: none; }
 .notes a.on { background: var(--sprite-accent-soft); }
 .notes a span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .notes a .small { line-height: 16px; }
 .list h2 { font-size: 12px; font-weight: 600; color: var(--sprite-muted); padding: 12px 8px 4px; }
 
 /* The note: the editor's own type scale, text on the background, 66 characters wide. */
-.note { flex: 1; overflow-y: auto; padding: 20px 24px 32px; }
+.note { flex: 1; overflow-y: auto; padding: 24px 24px 32px; font-size: 14px; line-height: 1.55; }
 .note > * { max-width: 620px; margin-left: auto; margin-right: auto; }
-.note { font-size: 14px; line-height: 1.55; }
 .note h1 { font-size: 22px; line-height: 1.25; margin-bottom: 8px; }
-.note h2 { font-size: 15px; font-weight: 600; margin: 20px auto 4px; }
+.note h2 { font-size: 15px; font-weight: 600; margin: 24px auto 4px; }
 .note p { margin-bottom: 8px; }
-.note .task { display: flex; gap: 8px; align-items: baseline; padding: 1px 0; }
+.note .task { display: flex; gap: 8px; align-items: center; padding: 2px 0; }
 .note .task.done span { color: var(--sprite-muted); text-decoration: line-through; }
 .note .by-box { box-shadow: -10px 0 0 0 var(--sprite-background), -12px 0 0 0 color-mix(in srgb, var(--sprite-accent) 55%, var(--sprite-background)); }
 
@@ -117,17 +180,16 @@ kbd { font: 11px "Inter Variable", sans-serif; color: var(--sprite-muted); }
 .flow { flex: 1; overflow-y: auto; padding: 16px 24px 32px; }
 .flow > * { max-width: 620px; }
 .words { padding-top: 8px; line-height: 22px; }
-.words .in { padding-left: 18px; }
+.words .in { padding-left: 16px; }
 .words .when { color: var(--sprite-muted); }
-.actions { display: flex; gap: 6px; align-items: center; margin-top: 10px; }
+.actions { display: flex; gap: 8px; align-items: center; margin-top: 12px; }
 
-/* A small window: navigation gives way first. */
+/* A small window: navigation stays under a third (244 px / 900 = 27.1%). */
 @media (max-width: 1000px) {
-  #app { grid-template-columns: 148px minmax(0, 1fr); }
-  #sidebar nav a kbd, #sidebar .ask kbd { display: none; }
+  #app { grid-template-columns: 44px minmax(0, 1fr); }
   .panes, .panes.wide { grid-template-columns: 200px minmax(0, 1fr); }
   .dash { grid-template-columns: minmax(0, 1fr); }
   .dash > aside .group:first-child { margin-top: 24px; }
   .page, .flow, .note { padding-left: 16px; padding-right: 16px; }
-  .strip { padding-left: 16px; }
+  .strip { padding-left: 16px; padding-right: 16px; }
 }

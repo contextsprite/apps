@@ -3,34 +3,34 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sprite desktop: before and after</title>
+<title>Sprite desktop: final icon rail design (variant A)</title>
 <style>
   :root { color-scheme: light dark; font: 14px/1.5 system-ui, sans-serif; }
-  body { margin: 0 auto; padding: 24px; max-width: 1800px; }
-  h1 { font-size: 20px; margin: 0 0 4px; } h2 { font-size: 16px; margin: 40px 0 4px; } h3 { font-size: 13px; margin: 20px 0 6px; font-weight: 600; opacity: .7; }
-  p { margin: 0 0 8px; max-width: 80ch; }
-  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
-  .pair.small { grid-template-columns: repeat(2, minmax(0, 450px)); }
-  figure { margin: 0; } figcaption { font-size: 12px; opacity: .75; margin-bottom: 4px; }
+  body { margin: 0 auto; padding: 24px; max-width: 1328px; }
+  h1 { font-size: 20px; margin: 0 0 6px; }
+  h2 { font-size: 16px; margin: 40px 0 6px; }
+  h3 { font-size: 13px; margin: 24px 0 8px; font-weight: 600; opacity: .75; }
+  p { margin: 0 0 10px; max-width: 80ch; }
+  figure { margin: 0; }
+  figcaption {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline;
+    gap: 4px 12px; font-size: 13px; margin-bottom: 6px;
+  }
+  .meta { opacity: .75; }
+  .links { font-size: 12px; opacity: .85; white-space: nowrap; }
   img { width: 100%; height: auto; display: block; border: 1px solid color-mix(in srgb, currentColor 25%, transparent); }
+  .stack { display: flex; flex-direction: column; gap: 20px; max-width: 1280px; }
+  .stack.small { max-width: 900px; }
   .all { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+  .all figcaption { font-size: 12px; opacity: .75; margin-bottom: 4px; }
   a { color: inherit; }
-  .variant-stack { display: flex; flex-direction: column; gap: 20px; max-width: 1280px; }
-  .variant-stack figure { margin: 0; }
-  .variant-stack figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; font-size: 13px; opacity: 1; margin-bottom: 6px; }
-  .variant-meta { opacity: .8; }
-  .variant-links { font-size: 12px; opacity: .85; white-space: nowrap; }
-  .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 12px 0 16px; }
-  table.nav-summary { border-collapse: collapse; font-size: 12px; margin: 0; width: 100%; max-width: 1040px; }
-  table.nav-summary th, table.nav-summary td { text-align: left; padding: 5px 10px 5px 0; border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent); vertical-align: top; }
-  table.nav-summary th { opacity: .7; font-weight: 600; }
-  .nav-variants { padding-bottom: 24px; border-bottom: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
-  .nav-variants h2 { margin-top: 20px; }
+  section.block { padding-bottom: 28px; border-bottom: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
+  ul.archive { margin: 8px 0 16px; padding-left: 20px; }
+  ul.archive li { margin: 4px 0; }
   @media (max-width: 960px) {
     body { padding: 12px; }
-    .variant-stack { gap: 16px; }
-    .variant-stack figcaption { font-size: 12px; }
-    table.nav-summary { font-size: 11px; }
+    .stack { gap: 16px; }
+    figcaption { font-size: 12px; }
   }
   @media (max-width: 520px) {
     body { padding: 8px; }
@@ -38,114 +38,189 @@
 </style>
 </head>
 <body>
-<h1>Sprite desktop: the prototype as it is, and three screens redrawn</h1>
-<p>Left: the prototype (branch proto/desktop at 74c4ebe) with invented content. Right: the same content redrawn to the rules in <a href="review.md">review.md</a>. Colours and font are unchanged. Each pair is drawn to the same scale: a 1280 by 800 window, then a 900 by 600 one.</p>
+<h1>Sprite desktop: final design (44 px icon rail)</h1>
+<p>Owner decision (2026-12-25): variant A (44 px icon rail) is final, with alignment rules and automated checks in <a href="review.md">review.md</a> and <a href="align-check.mjs">align-check.mjs</a>. Variants B and C and the earlier 184 px sidebar are archived under <code>after/old/</code> below.</p>
+<p>Open live pages: <a href="after/dashboard.html#light">Dashboard (light)</a> · <a href="after/dashboard.html#dark">Dashboard (dark)</a> · <a href="after/notes.html#light">Notes (light)</a> · <a href="after/notes.html#dark">Notes (dark)</a> · <a href="after/workflows.html#light">Workflows (light)</a> · <a href="after/workflows.html#dark">Workflows (dark)</a>. Each capture below is full-width for landscape phone viewing; tap any image to open the full-size PNG.</p>
+<p>One thing these images cannot show: on this workstation the real window draws everything 1.36 times larger than the prototype captures (finding 1 in the review). The last section has captures of the real window.</p>
 
-<section class="nav-variants">
-<h2>Navigation: three variants</h2>
-<p>Three quieter alternatives to the 184 px sidebar, applied to the same redrawn Dashboard, Notes and Workflows screens. In all three, the Ask field moves to a <code>Ctrl K</code> overlay, the person's name ("Sam") lives in Settings, and key hints (<code>1</code>–<code>7</code>) stay on hover and in Settings rather than beside every item. Shown one at a time at full width using the 1280×800 desktop capture; tap any image to open the zoomable full-size PNG, or use "open live page" to open the HTML.</p>
-<div class="table-wrap"><table class="nav-summary">
-  <thead><tr><th>Variant</th><th>Nav width</th><th>Dashboard share (1280 / 900)</th><th>Notes total nav (1280 / 900)</th><th>Workflows total nav (1280 / 900)</th><th>Dashboard items in view</th></tr></thead>
-  <tbody>
-    <tr><td><strong>A. Icon rail</strong></td><td>44 px rail, no labels (name on hover)</td><td>3.4% / 4.9%</td><td>276 px (21.6%) / 244 px (27.1%)</td><td>344 px (26.9%) / 244 px (27.1%)</td><td>18 of 18 (1280) · 10 of 18 (900)</td></tr>
-    <tr><td><strong>B. Top strip</strong></td><td>0 px side (sections in 36 px top strip)</td><td>0% / 0%</td><td>232 px (18.1%) / 200 px (22.2%)</td><td>300 px (23.4%) / 200 px (22.2%)</td><td>18 of 18 (1280) · 10 of 18 (900)</td></tr>
-    <tr><td><strong>C. Cut-down sidebar</strong></td><td>140 px text only, no fill (116 px &lt;1000)</td><td>10.9% / 12.9%</td><td>372 px (29.1%) / 296 px (32.9%)</td><td>420 px (32.8%) / 296 px (32.9%)</td><td>18 of 18 (1280) · 9 of 18 (900)</td></tr>
-  </tbody>
-</table></div>
-<p>Workflows pages: A (<a href="after/a/workflows.html#light">light</a>, <a href="after/a/workflows.html#dark">dark</a>) · B (<a href="after/b/workflows.html#light">light</a>, <a href="after/b/workflows.html#dark">dark</a>) · C (<a href="after/c/workflows.html#light">light</a>, <a href="after/c/workflows.html#dark">dark</a>). All three variants keep total navigation under a third of the window on Notes and Workflows at both 1280 and 900 wide.</p>
+<section class="block">
+<h2>Dashboard — before and after</h2>
 
-<h3>Dashboard — Light (1280 by 800)</h3>
-<div class="variant-stack">
+<h3>Light, 1280 by 800</h3>
+<div class="stack">
   <figure>
-    <figcaption><span><strong>A. Icon rail</strong> <span class="variant-meta">— 44 px (3.4% at 1280 · 4.9% at 900 · 18/18 items)</span></span><span class="variant-links"><a href="after/shots/a-dashboard-light-1280.png">full-size PNG</a> · <a href="after/a/dashboard.html#light">open live page</a></span></figcaption>
-    <a href="after/shots/a-dashboard-light-1280.png"><img src="after/shots/a-dashboard-light-1280.png" alt="Dashboard, variant A icon rail, light, 1280 by 800"></a>
+    <figcaption><span><strong>After (final, 44 px icon rail)</strong> <span class="meta">— 3.4% nav, 18 of 18 items in view, 0 alignment violations</span></span><span class="links"><a href="after/shots/dashboard-light-1280.png">full-size PNG</a> · <a href="after/dashboard.html#light">open live page</a></span></figcaption>
+    <a href="after/shots/dashboard-light-1280.png"><img src="after/shots/dashboard-light-1280.png" alt="Dashboard, after (final icon rail), light, 1280 by 800"></a>
   </figure>
   <figure>
-    <figcaption><span><strong>B. Top strip</strong> <span class="variant-meta">— 0 px side, 36 px top strip (0% side · 18/18 items)</span></span><span class="variant-links"><a href="after/shots/b-dashboard-light-1280.png">full-size PNG</a> · <a href="after/b/dashboard.html#light">open live page</a></span></figcaption>
-    <a href="after/shots/b-dashboard-light-1280.png"><img src="after/shots/b-dashboard-light-1280.png" alt="Dashboard, variant B top strip, light, 1280 by 800"></a>
-  </figure>
-  <figure>
-    <figcaption><span><strong>C. Cut-down sidebar</strong> <span class="variant-meta">— 140 px text only (10.9% at 1280 · 12.9% at 900 · 18/18 items)</span></span><span class="variant-links"><a href="after/shots/c-dashboard-light-1280.png">full-size PNG</a> · <a href="after/c/dashboard.html#light">open live page</a></span></figcaption>
-    <a href="after/shots/c-dashboard-light-1280.png"><img src="after/shots/c-dashboard-light-1280.png" alt="Dashboard, variant C cut-down sidebar, light, 1280 by 800"></a>
+    <figcaption><span><strong>Before (prototype)</strong> <span class="meta">— 208 px sidebar, 11 boxes, 8 of 18 items in view</span></span><span class="links"><a href="before/dashboard-light-1280.png">full-size PNG</a></span></figcaption>
+    <a href="before/dashboard-light-1280.png"><img src="before/dashboard-light-1280.png" alt="Dashboard, before, light, 1280 by 800"></a>
   </figure>
 </div>
-<h3>Dashboard — Dark (1280 by 800)</h3>
-<div class="variant-stack">
+
+<h3>Dark, 1280 by 800</h3>
+<div class="stack">
   <figure>
-    <figcaption><span><strong>A. Icon rail</strong> <span class="variant-meta">— 44 px (3.4% at 1280 · 4.9% at 900 · 18/18 items)</span></span><span class="variant-links"><a href="after/shots/a-dashboard-dark-1280.png">full-size PNG</a> · <a href="after/a/dashboard.html#dark">open live page</a></span></figcaption>
-    <a href="after/shots/a-dashboard-dark-1280.png"><img src="after/shots/a-dashboard-dark-1280.png" alt="Dashboard, variant A icon rail, dark, 1280 by 800"></a>
+    <figcaption><span><strong>After (final, 44 px icon rail)</strong> <span class="meta">— 3.4% nav, 18 of 18 items in view, 0 alignment violations</span></span><span class="links"><a href="after/shots/dashboard-dark-1280.png">full-size PNG</a> · <a href="after/dashboard.html#dark">open live page</a></span></figcaption>
+    <a href="after/shots/dashboard-dark-1280.png"><img src="after/shots/dashboard-dark-1280.png" alt="Dashboard, after (final icon rail), dark, 1280 by 800"></a>
   </figure>
   <figure>
-    <figcaption><span><strong>B. Top strip</strong> <span class="variant-meta">— 0 px side, 36 px top strip (0% side · 18/18 items)</span></span><span class="variant-links"><a href="after/shots/b-dashboard-dark-1280.png">full-size PNG</a> · <a href="after/b/dashboard.html#dark">open live page</a></span></figcaption>
-    <a href="after/shots/b-dashboard-dark-1280.png"><img src="after/shots/b-dashboard-dark-1280.png" alt="Dashboard, variant B top strip, dark, 1280 by 800"></a>
-  </figure>
-  <figure>
-    <figcaption><span><strong>C. Cut-down sidebar</strong> <span class="variant-meta">— 140 px text only (10.9% at 1280 · 12.9% at 900 · 18/18 items)</span></span><span class="variant-links"><a href="after/shots/c-dashboard-dark-1280.png">full-size PNG</a> · <a href="after/c/dashboard.html#dark">open live page</a></span></figcaption>
-    <a href="after/shots/c-dashboard-dark-1280.png"><img src="after/shots/c-dashboard-dark-1280.png" alt="Dashboard, variant C cut-down sidebar, dark, 1280 by 800"></a>
+    <figcaption><span><strong>Before (prototype)</strong></span><span class="links"><a href="before/dashboard-dark-1280.png">full-size PNG</a></span></figcaption>
+    <a href="before/dashboard-dark-1280.png"><img src="before/dashboard-dark-1280.png" alt="Dashboard, before, dark, 1280 by 800"></a>
   </figure>
 </div>
-<h3>Notes — Light (1280 by 800)</h3>
-<div class="variant-stack">
+
+<h3>Light, 900 by 600</h3>
+<div class="stack small">
   <figure>
-    <figcaption><span><strong>A. Icon rail</strong> <span class="variant-meta">— 44 + 232 px = 276 px (21.6% at 1280 · 27.1% at 900)</span></span><span class="variant-links"><a href="after/shots/a-notes-light-1280.png">full-size PNG</a> · <a href="after/a/notes.html#light">open live page</a></span></figcaption>
-    <a href="after/shots/a-notes-light-1280.png"><img src="after/shots/a-notes-light-1280.png" alt="Notes, variant A icon rail, light, 1280 by 800"></a>
+    <figcaption><span><strong>After (final, 44 px icon rail)</strong> <span class="meta">— 4.9% nav, stacked column</span></span><span class="links"><a href="after/shots/dashboard-light-900.png">full-size PNG</a> · <a href="after/dashboard.html#light">open live page</a></span></figcaption>
+    <a href="after/shots/dashboard-light-900.png"><img src="after/shots/dashboard-light-900.png" alt="Dashboard, after (final icon rail), light, 900 by 600"></a>
   </figure>
   <figure>
-    <figcaption><span><strong>B. Top strip</strong> <span class="variant-meta">— 0 + 232 px = 232 px (18.1% at 1280 · 22.2% at 900)</span></span><span class="variant-links"><a href="after/shots/b-notes-light-1280.png">full-size PNG</a> · <a href="after/b/notes.html#light">open live page</a></span></figcaption>
-    <a href="after/shots/b-notes-light-1280.png"><img src="after/shots/b-notes-light-1280.png" alt="Notes, variant B top strip, light, 1280 by 800"></a>
-  </figure>
-  <figure>
-    <figcaption><span><strong>C. Cut-down sidebar</strong> <span class="variant-meta">— 140 + 232 px = 372 px (29.1% at 1280 · 32.9% at 900)</span></span><span class="variant-links"><a href="after/shots/c-notes-light-1280.png">full-size PNG</a> · <a href="after/c/notes.html#light">open live page</a></span></figcaption>
-    <a href="after/shots/c-notes-light-1280.png"><img src="after/shots/c-notes-light-1280.png" alt="Notes, variant C cut-down sidebar, light, 1280 by 800"></a>
+    <figcaption><span><strong>Before (prototype)</strong></span><span class="links"><a href="before/dashboard-light-900.png">full-size PNG</a></span></figcaption>
+    <a href="before/dashboard-light-900.png"><img src="before/dashboard-light-900.png" alt="Dashboard, before, light, 900 by 600"></a>
   </figure>
 </div>
-<h3>Notes — Dark (1280 by 800)</h3>
-<div class="variant-stack">
+
+<h3>Dark, 900 by 600</h3>
+<div class="stack small">
   <figure>
-    <figcaption><span><strong>A. Icon rail</strong> <span class="variant-meta">— 44 + 232 px = 276 px (21.6% at 1280 · 27.1% at 900)</span></span><span class="variant-links"><a href="after/shots/a-notes-dark-1280.png">full-size PNG</a> · <a href="after/a/notes.html#dark">open live page</a></span></figcaption>
-    <a href="after/shots/a-notes-dark-1280.png"><img src="after/shots/a-notes-dark-1280.png" alt="Notes, variant A icon rail, dark, 1280 by 800"></a>
+    <figcaption><span><strong>After (final, 44 px icon rail)</strong></span><span class="links"><a href="after/shots/dashboard-dark-900.png">full-size PNG</a> · <a href="after/dashboard.html#dark">open live page</a></span></figcaption>
+    <a href="after/shots/dashboard-dark-900.png"><img src="after/shots/dashboard-dark-900.png" alt="Dashboard, after (final icon rail), dark, 900 by 600"></a>
   </figure>
   <figure>
-    <figcaption><span><strong>B. Top strip</strong> <span class="variant-meta">— 0 + 232 px = 232 px (18.1% at 1280 · 22.2% at 900)</span></span><span class="variant-links"><a href="after/shots/b-notes-dark-1280.png">full-size PNG</a> · <a href="after/b/notes.html#dark">open live page</a></span></figcaption>
-    <a href="after/shots/b-notes-dark-1280.png"><img src="after/shots/b-notes-dark-1280.png" alt="Notes, variant B top strip, dark, 1280 by 800"></a>
-  </figure>
-  <figure>
-    <figcaption><span><strong>C. Cut-down sidebar</strong> <span class="variant-meta">— 140 + 232 px = 372 px (29.1% at 1280 · 32.9% at 900)</span></span><span class="variant-links"><a href="after/shots/c-notes-dark-1280.png">full-size PNG</a> · <a href="after/c/notes.html#dark">open live page</a></span></figcaption>
-    <a href="after/shots/c-notes-dark-1280.png"><img src="after/shots/c-notes-dark-1280.png" alt="Notes, variant C cut-down sidebar, dark, 1280 by 800"></a>
+    <figcaption><span><strong>Before (prototype)</strong></span><span class="links"><a href="before/dashboard-dark-900.png">full-size PNG</a></span></figcaption>
+    <a href="before/dashboard-dark-900.png"><img src="before/dashboard-dark-900.png" alt="Dashboard, before, dark, 900 by 600"></a>
   </figure>
 </div>
 </section>
 
-<p style="margin-top:20px">Original redrawn screens (with 184 px sidebar): <a href="after/dashboard.html">Dashboard</a> (<a href="after/dashboard.html#light">light</a>, <a href="after/dashboard.html#dark">dark</a>) · <a href="after/notes.html">Notes, with a note open</a> (<a href="after/notes.html#light">light</a>, <a href="after/notes.html#dark">dark</a>) · <a href="after/workflows.html">Workflows, with one open</a> (<a href="after/workflows.html#light">light</a>, <a href="after/workflows.html#dark">dark</a>).</p>
-<p>One thing these images cannot show: on this workstation the real window draws everything 1.36 times larger than the left-hand images (finding 1 in the review). The last section has captures of the real window.</p>
+<section class="block">
+<h2>Notes, with a note open — before and after</h2>
 
-<h2>Dashboard</h2>
 <h3>Light, 1280 by 800</h3>
-<div class="pair"><figure><figcaption>Before</figcaption><img src="before/dashboard-light-1280.png" alt="Dashboard, before, light, 1280 by 800"></figure><figure><figcaption>After (<a href="after/dashboard.html#light">open it</a>)</figcaption><img src="after/shots/dashboard-light-1280.png" alt="Dashboard, after, light, 1280 by 800"></figure></div>
-<h3>Light, 900 by 600</h3>
-<div class="pair small"><figure><figcaption>Before</figcaption><img src="before/dashboard-light-900.png" alt="Dashboard, before, light, 900 by 600"></figure><figure><figcaption>After (<a href="after/dashboard.html#light">open it</a>)</figcaption><img src="after/shots/dashboard-light-900.png" alt="Dashboard, after, light, 900 by 600"></figure></div>
+<div class="stack">
+  <figure>
+    <figcaption><span><strong>After (final, 44 px icon rail)</strong> <span class="meta">— 44 + 232 = 276 px nav (21.6%), aligned title strips</span></span><span class="links"><a href="after/shots/notes-light-1280.png">full-size PNG</a> · <a href="after/notes.html#light">open live page</a></span></figcaption>
+    <a href="after/shots/notes-light-1280.png"><img src="after/shots/notes-light-1280.png" alt="Notes, after (final icon rail), light, 1280 by 800"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Before (prototype)</strong> <span class="meta">— 35% nav, uppercase h2 leak</span></span><span class="links"><a href="before/notes-light-1280.png">full-size PNG</a></span></figcaption>
+    <a href="before/notes-light-1280.png"><img src="before/notes-light-1280.png" alt="Notes, before, light, 1280 by 800"></a>
+  </figure>
+</div>
+
 <h3>Dark, 1280 by 800</h3>
-<div class="pair"><figure><figcaption>Before</figcaption><img src="before/dashboard-dark-1280.png" alt="Dashboard, before, dark, 1280 by 800"></figure><figure><figcaption>After (<a href="after/dashboard.html#dark">open it</a>)</figcaption><img src="after/shots/dashboard-dark-1280.png" alt="Dashboard, after, dark, 1280 by 800"></figure></div>
+<div class="stack">
+  <figure>
+    <figcaption><span><strong>After (final, 44 px icon rail)</strong></span><span class="links"><a href="after/shots/notes-dark-1280.png">full-size PNG</a> · <a href="after/notes.html#dark">open live page</a></span></figcaption>
+    <a href="after/shots/notes-dark-1280.png"><img src="after/shots/notes-dark-1280.png" alt="Notes, after (final icon rail), dark, 1280 by 800"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Before (prototype)</strong></span><span class="links"><a href="before/notes-dark-1280.png">full-size PNG</a></span></figcaption>
+    <a href="before/notes-dark-1280.png"><img src="before/notes-dark-1280.png" alt="Notes, before, dark, 1280 by 800"></a>
+  </figure>
+</div>
+
+<h3>Light, 900 by 600</h3>
+<div class="stack small">
+  <figure>
+    <figcaption><span><strong>After (final, 44 px icon rail)</strong> <span class="meta">— 44 + 200 = 244 px nav (27.1%)</span></span><span class="links"><a href="after/shots/notes-light-900.png">full-size PNG</a> · <a href="after/notes.html#light">open live page</a></span></figcaption>
+    <a href="after/shots/notes-light-900.png"><img src="after/shots/notes-light-900.png" alt="Notes, after (final icon rail), light, 900 by 600"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Before (prototype)</strong></span><span class="links"><a href="before/notes-light-900.png">full-size PNG</a></span></figcaption>
+    <a href="before/notes-light-900.png"><img src="before/notes-light-900.png" alt="Notes, before, light, 900 by 600"></a>
+  </figure>
+</div>
+
 <h3>Dark, 900 by 600</h3>
-<div class="pair small"><figure><figcaption>Before</figcaption><img src="before/dashboard-dark-900.png" alt="Dashboard, before, dark, 900 by 600"></figure><figure><figcaption>After (<a href="after/dashboard.html#dark">open it</a>)</figcaption><img src="after/shots/dashboard-dark-900.png" alt="Dashboard, after, dark, 900 by 600"></figure></div>
-<h2>Notes, with a note open</h2>
+<div class="stack small">
+  <figure>
+    <figcaption><span><strong>After (final, 44 px icon rail)</strong></span><span class="links"><a href="after/shots/notes-dark-900.png">full-size PNG</a> · <a href="after/notes.html#dark">open live page</a></span></figcaption>
+    <a href="after/shots/notes-dark-900.png"><img src="after/shots/notes-dark-900.png" alt="Notes, after (final icon rail), dark, 900 by 600"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Before (prototype)</strong></span><span class="links"><a href="before/notes-dark-900.png">full-size PNG</a></span></figcaption>
+    <a href="before/notes-dark-900.png"><img src="before/notes-dark-900.png" alt="Notes, before, dark, 900 by 600"></a>
+  </figure>
+</div>
+</section>
+
+<section class="block">
+<h2>Workflows, with one open — before and after</h2>
+
 <h3>Light, 1280 by 800</h3>
-<div class="pair"><figure><figcaption>Before</figcaption><img src="before/notes-light-1280.png" alt="Notes, with a note open, before, light, 1280 by 800"></figure><figure><figcaption>After (<a href="after/notes.html#light">open it</a>)</figcaption><img src="after/shots/notes-light-1280.png" alt="Notes, with a note open, after, light, 1280 by 800"></figure></div>
-<h3>Light, 900 by 600</h3>
-<div class="pair small"><figure><figcaption>Before</figcaption><img src="before/notes-light-900.png" alt="Notes, with a note open, before, light, 900 by 600"></figure><figure><figcaption>After (<a href="after/notes.html#light">open it</a>)</figcaption><img src="after/shots/notes-light-900.png" alt="Notes, with a note open, after, light, 900 by 600"></figure></div>
+<div class="stack">
+  <figure>
+    <figcaption><span><strong>After (final, 44 px icon rail)</strong> <span class="meta">— 44 + 300 = 344 px nav (26.9%), detail beside list</span></span><span class="links"><a href="after/shots/workflows-light-1280.png">full-size PNG</a> · <a href="after/workflows.html#light">open live page</a></span></figcaption>
+    <a href="after/shots/workflows-light-1280.png"><img src="after/shots/workflows-light-1280.png" alt="Workflows, after (final icon rail), light, 1280 by 800"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Before (prototype)</strong> <span class="meta">— opened workflow under list, 1248 px tall</span></span><span class="links"><a href="before/workflows-light-1280.png">full-size PNG</a></span></figcaption>
+    <a href="before/workflows-light-1280.png"><img src="before/workflows-light-1280.png" alt="Workflows, before, light, 1280 by 800"></a>
+  </figure>
+</div>
+
 <h3>Dark, 1280 by 800</h3>
-<div class="pair"><figure><figcaption>Before</figcaption><img src="before/notes-dark-1280.png" alt="Notes, with a note open, before, dark, 1280 by 800"></figure><figure><figcaption>After (<a href="after/notes.html#dark">open it</a>)</figcaption><img src="after/shots/notes-dark-1280.png" alt="Notes, with a note open, after, dark, 1280 by 800"></figure></div>
-<h3>Dark, 900 by 600</h3>
-<div class="pair small"><figure><figcaption>Before</figcaption><img src="before/notes-dark-900.png" alt="Notes, with a note open, before, dark, 900 by 600"></figure><figure><figcaption>After (<a href="after/notes.html#dark">open it</a>)</figcaption><img src="after/shots/notes-dark-900.png" alt="Notes, with a note open, after, dark, 900 by 600"></figure></div>
-<h2>Workflows, with one open</h2>
-<h3>Light, 1280 by 800</h3>
-<div class="pair"><figure><figcaption>Before</figcaption><img src="before/workflows-light-1280.png" alt="Workflows, with one open, before, light, 1280 by 800"></figure><figure><figcaption>After (<a href="after/workflows.html#light">open it</a>)</figcaption><img src="after/shots/workflows-light-1280.png" alt="Workflows, with one open, after, light, 1280 by 800"></figure></div>
+<div class="stack">
+  <figure>
+    <figcaption><span><strong>After (final, 44 px icon rail)</strong></span><span class="links"><a href="after/shots/workflows-dark-1280.png">full-size PNG</a> · <a href="after/workflows.html#dark">open live page</a></span></figcaption>
+    <a href="after/shots/workflows-dark-1280.png"><img src="after/shots/workflows-dark-1280.png" alt="Workflows, after (final icon rail), dark, 1280 by 800"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Before (prototype)</strong></span><span class="links"><a href="before/workflows-dark-1280.png">full-size PNG</a></span></figcaption>
+    <a href="before/workflows-dark-1280.png"><img src="before/workflows-dark-1280.png" alt="Workflows, before, dark, 1280 by 800"></a>
+  </figure>
+</div>
+
 <h3>Light, 900 by 600</h3>
-<div class="pair small"><figure><figcaption>Before</figcaption><img src="before/workflows-light-900.png" alt="Workflows, with one open, before, light, 900 by 600"></figure><figure><figcaption>After (<a href="after/workflows.html#light">open it</a>)</figcaption><img src="after/shots/workflows-light-900.png" alt="Workflows, with one open, after, light, 900 by 600"></figure></div>
-<h3>Dark, 1280 by 800</h3>
-<div class="pair"><figure><figcaption>Before</figcaption><img src="before/workflows-dark-1280.png" alt="Workflows, with one open, before, dark, 1280 by 800"></figure><figure><figcaption>After (<a href="after/workflows.html#dark">open it</a>)</figcaption><img src="after/shots/workflows-dark-1280.png" alt="Workflows, with one open, after, dark, 1280 by 800"></figure></div>
+<div class="stack small">
+  <figure>
+    <figcaption><span><strong>After (final, 44 px icon rail)</strong> <span class="meta">— 44 + 200 = 244 px nav (27.1%)</span></span><span class="links"><a href="after/shots/workflows-light-900.png">full-size PNG</a> · <a href="after/workflows.html#light">open live page</a></span></figcaption>
+    <a href="after/shots/workflows-light-900.png"><img src="after/shots/workflows-light-900.png" alt="Workflows, after (final icon rail), light, 900 by 600"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Before (prototype)</strong></span><span class="links"><a href="before/workflows-light-900.png">full-size PNG</a></span></figcaption>
+    <a href="before/workflows-light-900.png"><img src="before/workflows-light-900.png" alt="Workflows, before, light, 900 by 600"></a>
+  </figure>
+</div>
+
 <h3>Dark, 900 by 600</h3>
-<div class="pair small"><figure><figcaption>Before</figcaption><img src="before/workflows-dark-900.png" alt="Workflows, with one open, before, dark, 900 by 600"></figure><figure><figcaption>After (<a href="after/workflows.html#dark">open it</a>)</figcaption><img src="after/shots/workflows-dark-900.png" alt="Workflows, with one open, after, dark, 900 by 600"></figure></div>
+<div class="stack small">
+  <figure>
+    <figcaption><span><strong>After (final, 44 px icon rail)</strong></span><span class="links"><a href="after/shots/workflows-dark-900.png">full-size PNG</a> · <a href="after/workflows.html#dark">open live page</a></span></figcaption>
+    <a href="after/shots/workflows-dark-900.png"><img src="after/shots/workflows-dark-900.png" alt="Workflows, after (final icon rail), dark, 900 by 600"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Before (prototype)</strong></span><span class="links"><a href="before/workflows-dark-900.png">full-size PNG</a></span></figcaption>
+    <a href="before/workflows-dark-900.png"><img src="before/workflows-dark-900.png" alt="Workflows, before, dark, 900 by 600"></a>
+  </figure>
+</div>
+</section>
+
+<section class="block">
+<h2>Earlier navigation explorations (archived)</h2>
+<p>Kept under <code>after/old/</code> for reference; dropped in favour of the 44 px icon rail above.</p>
+<ul class="archive">
+  <li><strong>First redraw (184 px sidebar):</strong>
+    <a href="after/old/sidebar/dashboard.html#light">Dashboard</a> (<a href="after/old/shots/dashboard-light-1280.png">PNG</a>) ·
+    <a href="after/old/sidebar/notes.html#light">Notes</a> (<a href="after/old/shots/notes-light-1280.png">PNG</a>) ·
+    <a href="after/old/sidebar/workflows.html#light">Workflows</a> (<a href="after/old/shots/workflows-light-1280.png">PNG</a>)
+  </li>
+  <li><strong>Variant B (top strip, dropped):</strong>
+    <a href="after/old/b/dashboard.html#light">Dashboard</a> (<a href="after/old/shots/b-dashboard-light-1280.png">PNG</a>) ·
+    <a href="after/old/b/notes.html#light">Notes</a> (<a href="after/old/shots/b-notes-light-1280.png">PNG</a>) ·
+    <a href="after/old/b/workflows.html#light">Workflows</a> (<a href="after/old/shots/b-workflows-light-1280.png">PNG</a>)
+  </li>
+  <li><strong>Variant C (140 px text sidebar, dropped):</strong>
+    <a href="after/old/c/dashboard.html#light">Dashboard</a> (<a href="after/old/shots/c-dashboard-light-1280.png">PNG</a>) ·
+    <a href="after/old/c/notes.html#light">Notes</a> (<a href="after/old/shots/c-notes-light-1280.png">PNG</a>) ·
+    <a href="after/old/c/workflows.html#light">Workflows</a> (<a href="after/old/shots/c-workflows-light-1280.png">PNG</a>)
+  </li>
+</ul>
+</section>
+
 <h2>Every capture of the prototype</h2><p>Invented content, drawn by the prototype's own files in a headless browser.</p><div class="all">
 <figure><figcaption>capture-dark-520</figcaption><a href="before/capture-dark-520.png"><img src="before/capture-dark-520.png" alt="capture-dark-520" loading="lazy"></a></figure>
 <figure><figcaption>capture-light-520</figcaption><a href="before/capture-light-520.png"><img src="before/capture-light-520.png" alt="capture-light-520" loading="lazy"></a></figure>
