@@ -49,3 +49,9 @@ pub async fn todo_done(app: tauri::State<'_, App>, id: String) -> Result<(), Str
 pub async fn reply_run(app: tauri::State<'_, App>, run: String, word: String) -> Result<(), String> {
     off(&app, move |sprite| sprite.reply_run(run, word).map(|_| ())).await
 }
+
+/// A view drawn now as a standalone HTML document.
+#[tauri::command]
+pub async fn view_page(app: tauri::State<'_, App>, id: String) -> Result<String, String> {
+    off(&app, move |sprite| sprite.view_page(id)).await
+}

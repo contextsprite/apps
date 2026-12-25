@@ -168,23 +168,53 @@ function fresh() {
   sprite.sections.chat.fresh();
 }
 
-// ---- UI zoom (Ctrl +, Ctrl -, Ctrl 0), remembered across restarts ----
+// ---- Interface scale (Ctrl +, Ctrl -, Ctrl 0), remembered in config ----
 
-let zoomLevel = Number(localStorage.getItem('zoom')) || 1;
+const SCALE_STEPS = [1.0, 1.1, 1.25, 1.4, 1.6];
+const SCALE_DEFAULT = 1.25;
+
+function snapScale(value) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return SCALE_DEFAULT;
+  return SCALE_STEPS.reduce((best, step) =>
+    Math.abs(step - value) < Math.abs(best - value) ? step : best, SCALE_DEFAULT);
+}
+
+let zoomLevel = SCALE_DEFAULT;
+
+function recordScale(level) {
+  zoomLevel = snapScale(level);
+  sprite.scale = zoomLevel;
+  document.documentElement.dataset.scale = String(zoomLevel);
+}
 
 async function initZoom() {
+  recordScale(SCALE_DEFAULT);
   try {
     const saved = await sprite.call('zoom_get');
-    if (typeof saved === 'number' && saved > 0) zoomLevel = saved;
+    if (typeof saved === 'number' && saved > 0) recordScale(saved);
   } catch {}
 }
 
 async function setZoom(next) {
-  const clamped = Math.round(Math.min(2.5, Math.max(0.5, next)) * 100) / 100;
-  zoomLevel = clamped;
-  localStorage.setItem('zoom', String(clamped));
-  try { zoomLevel = await sprite.call('zoom_set', { level: clamped }); } catch {}
+  const snapped = snapScale(next);
+  recordScale(snapped);
+  try {
+    const saved = await sprite.call('zoom_set', { level: snapped });
+    if (typeof saved === 'number' && saved > 0) recordScale(saved);
+  } catch {}
+  return zoomLevel;
 }
+
+function stepZoom(delta) {
+  const idx = SCALE_STEPS.indexOf(snapScale(zoomLevel));
+  const next = SCALE_STEPS[Math.min(SCALE_STEPS.length - 1, Math.max(0, idx + delta))];
+  return setZoom(next);
+}
+
+sprite.scaleSteps = SCALE_STEPS;
+sprite.scaleDefault = SCALE_DEFAULT;
+sprite.scale = zoomLevel;
+sprite.setScale = setZoom;
 
 // ---- Ask overlay (Ctrl K) ----
 
@@ -235,9 +265,9 @@ addEventListener('keydown', event => {
   }
   if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
   const key = event.key.toLowerCase();
-  if (key === '=' || key === '+') { event.preventDefault(); return void setZoom(zoomLevel + 0.1); }
-  if (key === '-' || key === '_') { event.preventDefault(); return void setZoom(zoomLevel - 0.1); }
-  if (key === '0') { event.preventDefault(); return void setZoom(1.0); }
+  if (key === '=' || key === '+') { event.preventDefault(); return void stepZoom(1); }
+  if (key === '-' || key === '_') { event.preventDefault(); return void stepZoom(-1); }
+  if (key === '0') { event.preventDefault(); return void setZoom(SCALE_DEFAULT); }
   if (event.shiftKey || $('app').hidden) return;
   if (key >= '1' && key <= String(sprite.order.length)) sprite.go(sprite.order[key - 1]);
   else if (key === 'n') fresh();
