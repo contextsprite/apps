@@ -168,8 +168,9 @@ impl HostState {
             return Err("the editor is too far behind the note".into());
         }
         // What the editor had not seen when it made these edits. Each batch is
-        // then moved past the edits, and kept so: the editor's next edits were
-        // made after these ones, and may not have seen the batch either.
+        // moved past the edits as they are moved past it, and kept so: the
+        // editor's next edits were made after these ones, and may not have
+        // seen the batch either.
         let mut sent = std::mem::take(&mut self.sent);
         let done = self.apply_past(edits, sent.iter_mut().filter(|(n, _)| *n > seen).map(|(_, c)| c).collect(), &mut write);
         self.sent = sent;
@@ -194,11 +195,15 @@ impl HostState {
             {
                 return Err("that block was removed on another device".into());
             }
-            // Moved past what it had not seen. A delete that unseen text was
-            // put inside comes out in two pieces, the later one first.
+            // Moved past what it had not seen, batch by batch, and each batch
+            // past it in turn (`crossed`). A delete that unseen text was put
+            // inside comes out in two pieces, the later one first.
             let mut pieces = vec![raw.clone()];
-            for change in unseen.iter().flat_map(|batch| batch.iter()) {
-                pieces = pieces.into_iter().flat_map(|piece| shifted(piece, change, false)).collect();
+            let mut moved = Vec::with_capacity(unseen.len());
+            for batch in &unseen {
+                let (past, batch) = crossed(pieces, (**batch).clone(), false);
+                pieces = past;
+                moved.push(batch);
             }
             pieces.retain(|piece| !(op == "delete_text" && piece["len"].as_u64() == Some(0)));
             let wrote = !pieces.is_empty();
@@ -219,8 +224,8 @@ impl HostState {
             }
             // The unseen changes are moved past this edit only once the note
             // has taken it: a refused edit leaves them where they were.
-            for batch in &mut unseen {
-                **batch = std::mem::take(*batch).into_iter().flat_map(|change| shifted(change, raw, true)).collect();
+            for (batch, moved) in unseen.iter_mut().zip(moved) {
+                **batch = moved;
             }
             if let (true, Some(editor_id), Some(note_id)) = (op == "insert_block", raw.get("id").and_then(Value::as_str), made.first()) {
                 self.to_note.insert(editor_id.to_string(), note_id.clone());
@@ -364,6 +369,37 @@ pub fn shifted(mut edit: Value, by: &Value, tie: bool) -> Vec<Value> {
         _ => {}
     }
     vec![edit]
+}
+
+/// Two lists of edits made on the same text without seeing each other, each
+/// moved past the other: `(a after b, b after a)`. Every edit of one list is
+/// moved past the other list as that list stands after the edits before it,
+/// so `a` then the moved `b` gives the same text as `b` then the moved `a`.
+/// Text that both put at one place: `a`'s goes first, unless `a_after`. The
+/// page has the same function (`cross` in desktop/ui/sections/notes.js).
+pub fn crossed(a: Vec<Value>, b: Vec<Value>, a_after: bool) -> (Vec<Value>, Vec<Value>) {
+    if a.is_empty() || b.is_empty() {
+        return (a, b);
+    }
+    if a.len() == 1 && b.len() == 1 {
+        let (x, y) = (a.into_iter().next().unwrap(), b.into_iter().next().unwrap());
+        let moved = shifted(x.clone(), &y, a_after);
+        return (moved, shifted(y, &x, !a_after));
+    }
+    if a.len() > 1 {
+        let mut rest = a;
+        let first = vec![rest.remove(0)];
+        let (mut first, b) = crossed(first, b, a_after);
+        let (rest, b) = crossed(rest, b, a_after);
+        first.extend(rest);
+        return (first, b);
+    }
+    let mut rest = b;
+    let first = vec![rest.remove(0)];
+    let (a, mut first) = crossed(a, first, a_after);
+    let (a, rest) = crossed(a, rest, a_after);
+    first.extend(rest);
+    (a, first)
 }
 
 /// The runs that differ between two texts, first to last, each as (offset in
@@ -1038,6 +1074,229 @@ mod tests {
                 json!({ "op": "delete_text", "block": "b", "offset": 1, "len": 1 })
             ]
         );
+    }
+
+    /// The page of desktop/ui/sections/notes.js on one block: the text it
+    /// shows, its edits the host has not been given (as made, and as they
+    /// stand after the batches shown since), and the batches not shown yet.
+    struct Page {
+        block: String,
+        units: Vec<u16>,
+        seen: u64,
+        calls: u64,
+        /// (call number, edits as made, as they stand now, seen when made, given to the host)
+        mine: Vec<(u64, Vec<Value>, Vec<Value>, u64, bool)>,
+        coming: Vec<Value>,
+    }
+
+    impl Page {
+        fn new(pair: &Pair) -> Self {
+            let block = pair.ids()[0].clone();
+            Page {
+                block,
+                units: pair.texts()[0].encode_utf16().collect(),
+                seen: 0,
+                calls: 0,
+                mine: Vec::new(),
+                coming: Vec::new(),
+            }
+        }
+
+        fn text(&self) -> String {
+            String::from_utf16(&self.units).unwrap()
+        }
+
+        fn put(&mut self, change: &Value) {
+            let at = change["offset"].as_u64().unwrap() as usize;
+            match change["op"].as_str() {
+                Some("insert_text") => {
+                    self.units.splice(at..at, change["text"].as_str().unwrap().encode_utf16());
+                }
+                Some("delete_text") => {
+                    self.units.drain(at..at + change["len"].as_u64().unwrap() as usize);
+                }
+                _ => {}
+            }
+        }
+
+        fn insert(&mut self, offset: usize, text: &str) {
+            self.typed(json!({ "op": "insert_text", "block": self.block, "offset": offset, "text": text }));
+        }
+
+        fn delete(&mut self, offset: usize, len: usize) {
+            self.typed(json!({ "op": "delete_text", "block": self.block, "offset": offset, "len": len }));
+        }
+
+        /// The person's edit: on the page at once, to the host later.
+        fn typed(&mut self, edit: Value) {
+            self.put(&edit);
+            self.calls += 1;
+            self.mine.push((self.calls, vec![edit.clone()], vec![edit], self.seen, false));
+        }
+
+        /// The box writes; the batch for the editor is on its way.
+        fn box_writes(&mut self, pair: &mut Pair, edit: Value) {
+            pair.remote(&[edit]);
+            self.coming.extend(pair.last.clone());
+        }
+
+        /// The oldest edit not given to the host yet is given to it.
+        fn send(&mut self, pair: &mut Pair) -> bool {
+            let Some(next) = self.mine.iter_mut().find(|each| !each.4) else {
+                return false;
+            };
+            next.4 = true;
+            pair.apply(&next.1, next.3).unwrap();
+            true
+        }
+
+        /// The oldest batch on its way is shown, as `show` in notes.js does.
+        fn show(&mut self) -> bool {
+            if self.coming.is_empty() {
+                return false;
+            }
+            let batch = self.coming.remove(0);
+            let applied = batch["applied"].as_u64().unwrap();
+            self.mine.retain(|each| each.0 > applied);
+            let mut changes = batch["changes"].as_array().unwrap().clone();
+            for each in &mut self.mine {
+                let (past, now) = crossed(changes, std::mem::take(&mut each.2), true);
+                changes = past;
+                each.2 = now;
+            }
+            self.seen = batch["counter"].as_u64().unwrap();
+            for change in &changes {
+                self.put(change);
+            }
+            true
+        }
+
+        fn settle(&mut self, pair: &mut Pair) {
+            while self.send(pair) || self.show() {}
+        }
+    }
+
+    #[test]
+    fn the_box_replaces_text_the_person_types_inside_and_the_page_and_the_note_agree() {
+        let mut pair = Pair::new();
+        let mut page = Page::new(&pair);
+        // "First paragraph.": the person types Z between "i" and "r" while
+        // the box's replace_text puts "XY" for "ir": a delete and an insert in one batch.
+        page.insert(2, "Z");
+        let block = page.block.clone();
+        pair.remote(&[json!({ "op": "replace_text", "block": block, "find": "ir", "replace": "XY" })]);
+        page.coming.extend(pair.last.clone());
+        assert_eq!(
+            page.coming[0]["changes"],
+            json!([
+                { "op": "delete_text", "block": block, "offset": 1, "len": 2 },
+                { "op": "insert_text", "block": block, "offset": 1, "text": "XY" }
+            ])
+        );
+        page.show();
+        page.send(&mut pair);
+        assert_eq!(page.text(), "FZXYst paragraph.");
+        assert_eq!(pair.texts()[0], "FZXYst paragraph.");
+        // The next key, made after the batch was shown, is taken as it is.
+        page.insert(2, "!");
+        page.settle(&mut pair);
+        assert_eq!(pair.texts()[0], "FZ!XYst paragraph.");
+    }
+
+    #[test]
+    fn two_batches_before_an_edit_on_its_way_and_the_page_and_the_note_agree() {
+        let mut pair = Pair::new();
+        let mut page = Page::new(&pair);
+        let block = page.block.clone();
+        // The person types U after "Fir"; before the host has it the box
+        // writes twice, the second time after the "F" its first write moved.
+        page.insert(3, "U");
+        page.box_writes(&mut pair, json!({ "op": "insert_text", "block": block, "offset": 0, "text": "12345" }));
+        page.box_writes(&mut pair, json!({ "op": "insert_text", "block": block, "offset": 6, "text": "Z" }));
+        page.show();
+        page.show();
+        assert_eq!(page.text(), "12345FZirUst paragraph.");
+        page.send(&mut pair);
+        assert_eq!(pair.texts()[0], "12345FZirUst paragraph.");
+
+        // The same with the edit given to the host between the two batches,
+        // and a second key typed after the first batch only.
+        let mut pair = Pair::new();
+        let mut page = Page::new(&pair);
+        page.insert(3, "U");
+        page.box_writes(&mut pair, json!({ "op": "insert_text", "block": block, "offset": 0, "text": "12345" }));
+        page.box_writes(&mut pair, json!({ "op": "delete_text", "block": block, "offset": 6, "len": 4 }));
+        page.show();
+        page.insert(9, "V");
+        assert_eq!(page.text(), "12345FirUVst paragraph.");
+        page.send(&mut pair);
+        page.show();
+        page.send(&mut pair);
+        assert_eq!(page.text(), "12345FUV paragraph.");
+        assert_eq!(pair.texts()[0], "12345FUV paragraph.");
+    }
+
+    #[test]
+    fn typing_and_box_writes_in_any_order_end_on_one_text() {
+        // The same steps every run: a small generator, no clock.
+        let mut seed = 0x2545_f491_4f6c_dd1du64;
+        let mut next = move |below: usize| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed % below.max(1) as u64) as usize
+        };
+        for round in 0..300 {
+            let mut pair = Pair::new();
+            let mut page = Page::new(&pair);
+            let block = page.block.clone();
+            for step in 0..24 {
+                match next(6) {
+                    0 | 1 => {
+                        let len = page.units.len();
+                        if len > 2 && next(3) == 0 {
+                            let at = next(len - 1);
+                            page.delete(at, 1 + next((len - at).min(4)));
+                        } else {
+                            page.insert(next(len + 1), ["p", "qq", "rrr"][next(3)]);
+                        }
+                    }
+                    2 if page.coming.len() < 6 => {
+                        let len = pair.other.blocks()[0].text.encode_utf16().count();
+                        let edit = if len > 2 && next(3) == 0 {
+                            let at = next(len - 1);
+                            let len = 1 + next((len - at).min(4));
+                            json!({ "op": "delete_text", "block": block, "offset": at, "len": len })
+                        } else {
+                            let at = next(len + 1);
+                            let text = ["B", "CC", "DDD"][next(3)];
+                            json!({ "op": "insert_text", "block": block, "offset": at, "text": text })
+                        };
+                        page.box_writes(&mut pair, edit);
+                    }
+                    2 => {
+                        // The box rewrites a stretch: a delete and an insert in one batch.
+                        let text = pair.other.blocks()[0].text.clone();
+                        if text.len() > 3 && page.coming.len() < 6 {
+                            let at = next(text.len() - 2);
+                            let find = text[at..at + 2].to_string();
+                            if text.matches(&find).count() == 1 {
+                                page.box_writes(&mut pair, json!({ "op": "replace_text", "block": block, "find": find, "replace": "EE" }));
+                            }
+                        }
+                    }
+                    3 | 4 => {
+                        page.show();
+                    }
+                    _ => {
+                        page.send(&mut pair);
+                    }
+                }
+                let _ = step;
+            }
+            page.settle(&mut pair);
+            assert_eq!(page.text(), pair.texts()[0], "round {round}");
+        }
     }
 
     #[test]

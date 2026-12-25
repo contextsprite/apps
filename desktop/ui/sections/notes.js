@@ -62,6 +62,22 @@
     return [edit];
   }
 
+  // Two lists of edits made on the same text without seeing each other, each
+  // moved past the other: [a after b, b after a]. The same as `crossed` in
+  // core/src/note_host.rs. Text both put at one place: a's first, unless aAfter.
+  function cross(a, b, aAfter) {
+    if (!a.length || !b.length) return [a, b];
+    if (a.length === 1 && b.length === 1) return [shift(a[0], b[0], aAfter), shift(b[0], a[0], !aAfter)];
+    if (a.length > 1) {
+      const [first, b1] = cross([a[0]], b, aAfter);
+      const [rest, b2] = cross(a.slice(1), b1, aAfter);
+      return [first.concat(rest), b2];
+    }
+    const [a1, first] = cross(a, [b[0]], aAfter);
+    const [a2, rest] = cross(a1, b.slice(1), aAfter);
+    return [a2, first.concat(rest)];
+  }
+
   // "agent:claude" is the assistant called claude; anything else is the box itself.
   function byWords(by) {
     return by.startsWith('agent:') ? 'Last changed by ' + by.slice(6) + ', on the box' : 'Last changed by the box';
@@ -75,8 +91,14 @@
     const listeners = new Set();
     let seen = 0;         // the counter of the last batch shown
     let calls = 0;        // calls sent, counted as the Rust side counts them
-    let flying = null;    // { n, edits }
-    let queue = [];       // { edits, seen, resolve, reject }
+    // `now` is the same edits as they stand on the page after the batches
+    // shown since they were made: the next batch is moved past those. The
+    // edits are sent as they were made; the Rust side moves them itself.
+    let flying = null;    // { n, edits, now }
+    // Calls the Rust side has answered. A batch made before a call was taken
+    // can still be shown after its answer came: it is moved past these too.
+    let answered = [];    // { n, edits, now }, the last few
+    let queue = [];       // { edits, now, seen, resolve, reject }
     let ready = false;    // open() has answered
     let early = [];       // batches that came before it did
     let closed = false;
@@ -89,7 +111,7 @@
       const batch = [];
       while (queue.length && queue[0].seen === first.seen) batch.push(queue.shift());
       const edits = batch.flatMap(each => each.edits);
-      flying = { n: ++calls, edits };
+      flying = { n: ++calls, edits, now: batch.flatMap(each => each.now) };
       call('notes_apply', { note: id, edits, seen: first.seen }).then(
         () => { for (const each of batch) each.resolve(); },
         error => {
@@ -99,6 +121,8 @@
           queue = [];
         },
       ).finally(() => {
+        answered.push(flying);
+        if (answered.length > 64) answered.shift();
         flying = null;
         pump();
         if (!flying && !queue.length) { for (const done of drains.splice(0)) done(); }
@@ -107,15 +131,18 @@
 
     function show(batch) {
       if (closed || batch.note !== id || batch.counter <= seen) return;
-      let unseen = queue.flatMap(each => each.edits);
-      if (flying && flying.n > batch.applied) unseen = flying.edits.concat(unseen);
+      // The person's edits the batch was made without: on the page already.
+      answered = answered.filter(each => each.n > batch.applied);
+      const unseen = answered.concat(flying && flying.n > batch.applied ? [flying] : [], queue);
       // Who changed which block last. A block the person has edits on their
       // way in was changed by the person after the box: no mark.
       for (const [block, by] of Object.entries(batch.marks || {})) {
-        if (by && !unseen.some(mine => mine.block === block)) byBox.set(block, by); else byBox.delete(block);
+        if (by && !unseen.some(mine => mine.edits.some(edit => edit.block === block))) byBox.set(block, by); else byBox.delete(block);
       }
+      // The batch goes past each of them in turn, and each of them past the
+      // batch, so the batch after this one is moved by where they are then.
       let changes = batch.changes;
-      for (const mine of unseen) changes = changes.flatMap(change => shift(change, mine, true));
+      for (const mine of unseen) [changes, mine.now] = cross(changes, mine.now, true);
       seen = batch.counter;
       changes = changes.filter(change => !(change.op === 'delete_text' && change.len === 0));
       for (const listener of listeners) listener(changes);
@@ -145,6 +172,7 @@
         // What is in the answer is not shown again; what came after it is.
         seen = answer.counter;
         calls = answer.applied;
+        answered = [];
         byBox.clear();
         for (const block of answer.blocks) if (block.by) byBox.set(block.id, block.by);
         queueMicrotask(paint);
@@ -156,7 +184,7 @@
       },
       apply(edits) {
         return new Promise((resolve, reject) => {
-          queue.push({ edits, seen, resolve, reject });
+          queue.push({ edits, now: edits, seen, resolve, reject });
           // The person changed the block: the box's mark goes.
           let marked = false;
           for (const edit of edits) if (edit.block && byBox.delete(edit.block)) marked = true;
