@@ -4,7 +4,7 @@
  * The real editor and the real binding on the stand-in host. Text and
  * selection only; marks are a later card. All text here is invented.
  */
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { Editor } from "@/editor";
 import { NoteBinding } from "../src/bound/binding";
 import { portFor } from "../src/bound/index";
@@ -341,6 +341,53 @@ describe("typing together in the editor", () => {
     composition("b2", "compositionend");
     await turn();
     expect(shown()).toEqual(["One"]);
+    expect(shown()).toEqual(held());
+  });
+
+  it("composition: an edit refused while changes are held reads the note again, and the held changes are not drawn a second time", async () => {
+    await open([para("b1", "Hello"), para("b2", "Two")]);
+    editor.focusBlock("b2", 3);
+    composition("b2", "compositionstart");
+    host.remote([{ op: "insert_text", block: "b1", offset: 5, text: " World" }]);
+    expect(shown()).toEqual(["Hello", "Two"]);
+    // The host refuses the composed text, and the note is read again.
+    const apply = host.apply.bind(host);
+    host.apply = () => Promise.reject(new Error("no"));
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await compose("b2", 3, "é");
+      for (let i = 0; i < 5 && binding.failure(); i++) await turn();
+    } finally {
+      errors.mockRestore();
+      host.apply = apply;
+    }
+    expect(binding.failure()).toBeNull();
+    expect(shown()).toEqual(["Hello World", "Two"]);
+    // The note read again already has what was held: ending the composition draws nothing more.
+    root.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));
+    await turn();
+    expect(shown()).toEqual(["Hello World", "Two"]);
+    expect(shown()).toEqual(held());
+    // And a change that comes later is drawn once.
+    host.remote([{ op: "insert_text", block: "b1", offset: 11, text: "!" }]);
+    await turn();
+    expect(shown()).toEqual(["Hello World!", "Two"]);
+    expect(shown()).toEqual(held());
+  });
+
+  it("composition: a change that arrives right after the end, with nothing held, waits until the composed text is read", async () => {
+    await open([para("b1", "Hello World")]);
+    editor.focusBlock("b1", 5);
+    composition("b1", "compositionstart");
+    // The input method puts its text in the page and ends at once; the editor has not read it yet.
+    (document.createTreeWalker(box("b1"), NodeFilter.SHOW_TEXT).nextNode() as Text).insertData(5, "é");
+    composition("b1", "compositionend");
+    host.remote([{ op: "insert_text", block: "b1", offset: 0, text: "[box] " }]);
+    // Not drawn in this turn: drawing now would put the block back without "é".
+    expect(box("b1").textContent).toBe("Helloé World");
+    await turn();
+    await turn();
+    expect(shown()).toEqual(["[box] Helloé World"]);
     expect(shown()).toEqual(held());
   });
 });

@@ -250,6 +250,13 @@ export class NoteBinding {
     this.receive(held);
   }
 
+  /** Forget what was held back, and the turn waiting to draw it. */
+  private dropHeld(): void {
+    this.held = [];
+    if (this.flushing !== null) clearTimeout(this.flushing);
+    this.flushing = null;
+  }
+
   stop(): void {
     this.stopped = true;
     for (const off of this.off.splice(0)) off();
@@ -257,6 +264,9 @@ export class NoteBinding {
 
   /** Read the note from the host and show it, replacing what the editor had. */
   private async load(): Promise<void> {
+    // The note the host hands over already has every change held back so far:
+    // drawing them after it would apply them a second time.
+    this.dropHeld();
     const blocks = await this.host.open();
     if (this.stopped) return;
     this.applying = true;
@@ -265,6 +275,9 @@ export class NoteBinding {
     } finally {
       this.applying = false;
     }
+    // Every block was drawn again, which ends a composition in the page.
+    // Changes are not held for one that may never report its end.
+    this.composing = false;
     this.order = blocks.map((b) => b.id);
     this.gone.clear();
     this.kept.clear();
@@ -463,8 +476,10 @@ export class NoteBinding {
       this.late?.push(changes);
       return;
     }
-    // Composing, or changes from an earlier composition not drawn yet: these wait their turn.
-    if (this.composing || this.held.length > 0) {
+    // Composing, or a composition just ended and the editor has not read its
+    // text from the page yet (drawing now would put the block back without
+    // it), or changes from an earlier composition not drawn yet: these wait their turn.
+    if (this.composing || this.flushing !== null || this.held.length > 0) {
       this.held.push(...changes);
       return;
     }
