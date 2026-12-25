@@ -53,6 +53,15 @@
 #s-workflows .words > div { padding: var(--v-tight) 0; }
 #s-workflows .words .k-start { color: var(--sprite-muted); }
 
+/* Control metrics (review rule 8) on this section's screens, until the
+   window's own stylesheet sets them everywhere: 27 px buttons, 19 px badges
+   with 12 px text, and odd controls 1 px down inside a title strip. */
+#s-workflows button { height: 27px; }
+#s-workflows .badge, #s-workflows .pill { height: 19px; font-size: 12px; }
+#s-workflows .strip > button, #s-workflows .strip > .badge, #s-workflows .strip > .pill { margin-top: 1px; }
+#s-workflows input[type=checkbox] { width: 15px; height: 15px; }
+#s-workflows .list > li.two > .end input[type=checkbox] { margin-top: 1px; }
+
 @media (max-width: 1000px) {
   #workflows-root { --key-list: 200px; }
   .wf-flow > * { max-width: none; }

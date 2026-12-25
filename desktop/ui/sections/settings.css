@@ -33,6 +33,10 @@
 .devices-body .error { margin: var(--v-tight) 0; }
 .devices-body .row.start { margin-top: var(--v-head-gap); }
 
+/* Control metrics (review rule 8) on this section's screens, until the
+   window's own stylesheet sets them everywhere: 27 px buttons. */
+#s-settings button { height: 27px; }
+
 @media (max-width: 1000px) {
   #settings-root { max-width: none; }
 }

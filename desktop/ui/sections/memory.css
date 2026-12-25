@@ -36,6 +36,12 @@
 #s-memory .strip button { margin-top: 1px; }
 #s-memory input:not([type=checkbox]) { padding-bottom: 2px; }
 
+/* Control metrics (review rule 8) on this section's screens, until the
+   window's own stylesheet sets them everywhere: 27 px buttons, odd controls
+   1 px down inside a title strip. */
+#s-memory button { height: 27px; }
+#s-memory .strip > button { margin-top: 1px; }
+
 /* Under 1000 px: the list column narrows, the types fold in above the records. */
 @media (max-width: 1000px) {
   #s-memory { --key-list: 200px; }

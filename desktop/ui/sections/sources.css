@@ -20,6 +20,10 @@
 #s-sources label.check { margin: 0 0 var(--v-head-gap); line-height: var(--v-line); gap: 8px; }
 #s-sources .strip button { margin-top: 1px; }
 
+/* Control metrics (review rule 8) on this section's screens, until the
+   window's own stylesheet sets them everywhere: 27 px buttons. */
+#s-sources button { height: 27px; }
+
 @media (max-width: 1000px) {
   #s-sources { --key-list: 200px; }
   #s-sources .s-body { padding-left: var(--key-inset); padding-right: var(--key-end); }
