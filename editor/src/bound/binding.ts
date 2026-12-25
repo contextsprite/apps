@@ -1,0 +1,491 @@
+/**
+ * The binding between the editor and a NoteHost. It replaces the Automerge
+ * binding (lib/crdt/automerge-sync.ts) and names no merge library.
+ *
+ * It keeps, per block, the text and marks it last sent or was told (so it can
+ * say what changed), and nothing else: no versions, no history, no merge.
+ */
+import { AttributedString } from "../../lib/attributed-string";
+import type { Block } from "../../lib/types";
+import type { EventBus, EditorEventMap } from "../../lib/event-bus";
+import type { BlockKind, Edit, Mark, NoteBlock, NoteHost, Place } from "./types";
+import {
+  markSteps,
+  marksAfterDelete,
+  marksAfterInsert,
+  marksCleared,
+  marksFromSpans,
+  marksSet,
+  spansFromMarks,
+  textDiff,
+  tidy,
+} from "./marks";
+
+/** The part of the editor the binding uses. */
+export interface EditorPort {
+  getBlocks(): ReadonlyArray<Block>;
+  getBlock(id: string): Block | undefined;
+  addBlock(block: Block, index?: number): unknown;
+  removeBlock(id: string): boolean;
+  moveBlock(id: string, toIndex: number): boolean;
+  updateBlockContent(id: string, content: AttributedString, metadata?: Record<string, unknown>, type?: string): void;
+  replaceAllBlocks(blocks: Block[]): void;
+  /** The block holding the caret and the caret's offset in it, if the editor has it. */
+  getCaret(): { block: string; offset: number } | null;
+  setCaret(block: string, offset: number): void;
+  bus: EventBus<EditorEventMap>;
+}
+
+interface Kept {
+  kind: BlockKind;
+  level: number;
+  checked: boolean;
+  text: string;
+  marks: Mark[];
+}
+
+/** Timings the demo page and the measurements read. */
+export interface BindingTimings {
+  /** Milliseconds from the editor's change event to the host having the edits. */
+  sent: number[];
+  /** Milliseconds to draw one batch of host changes, caret included. */
+  received: number[];
+}
+
+/** The host refused an edit. Nothing is sent until the note has been read again. */
+export interface BindingFailure {
+  error: unknown;
+}
+
+// ── Editor block types <-> note block kinds ────────────────────────
+
+const KIND_OF: Record<string, BlockKind> = {
+  paragraph: "paragraph",
+  heading: "heading",
+  list: "list_item",
+  checklist: "task",
+  blockquote: "quote",
+  code: "code",
+};
+const TYPE_OF: Record<BlockKind, string> = {
+  paragraph: "paragraph",
+  heading: "heading",
+  list_item: "list",
+  task: "checklist",
+  quote: "blockquote",
+  code: "code",
+};
+
+function keptFromBlock(block: Block): Kept {
+  const meta = block.metadata as Record<string, unknown>;
+  const kind = KIND_OF[block.type] ?? "paragraph";
+  return {
+    kind,
+    level: kind === "heading" ? Number(meta.level ?? 1) : 0,
+    checked: kind === "task" && meta.checked === true,
+    text: block.content.text,
+    marks: marksFromSpans(block.content.toJSON().spans),
+  };
+}
+
+function metadataFor(kind: BlockKind, level: number, checked: boolean, old?: Record<string, unknown>): Record<string, unknown> {
+  const meta: Record<string, unknown> = { ...(old ?? {}) };
+  if (kind === "heading") meta.level = level || 1;
+  if (kind === "task") meta.checked = checked;
+  if (kind === "list_item" && meta.ordered === undefined) meta.ordered = false;
+  if (kind === "code" && meta.language === undefined) meta.language = "plain";
+  return meta;
+}
+
+function contentOf(text: string, marks: Mark[]): AttributedString {
+  if (text.length === 0) return AttributedString.empty();
+  return AttributedString.fromSpans(spansFromMarks(text, marks));
+}
+
+export function blockFromNote(b: NoteBlock): Block {
+  return {
+    id: b.id,
+    type: TYPE_OF[b.kind] ?? "paragraph",
+    content: contentOf(b.text, b.marks ?? []),
+    metadata: metadataFor(b.kind, b.level, b.checked),
+  };
+}
+
+export class NoteBinding {
+  private kept = new Map<string, Kept>();
+  private order: string[] = [];
+  private applying = false;
+  private off: Array<() => void> = [];
+  readonly timings: BindingTimings = { sent: [], received: [] };
+
+  constructor(
+    private editor: EditorPort,
+    private host: NoteHost,
+  ) {}
+
+  /** Show the note and start passing changes both ways. */
+  async start(): Promise<void> {
+    await this.load();
+    const bus = this.editor.bus;
+    const on = <K extends keyof EditorEventMap>(name: K, handler: (payload: EditorEventMap[K]) => void) => {
+      const wrapped = (payload: EditorEventMap[K]) => {
+        if (this.applying) return;
+        const started = performance.now();
+        // After a refused edit the editor and the host no longer agree, so an
+        // offset from here would point at the wrong text. Nothing more is sent
+        // until the note has been read from the host again.
+        if (this.refused) return;
+        const edits = this.collect(() => handler(payload));
+        if (edits.length === 0) return;
+        let done: void | Promise<void>;
+        try {
+          done = this.host.apply(edits);
+        } catch (error) {
+          this.fail(error);
+          return;
+        }
+        if (done && typeof (done as Promise<void>).then === "function") {
+          this.waiting++;
+          (done as Promise<void>).then(
+            () => {
+              this.waiting--;
+              this.timings.sent.push(performance.now() - started);
+              if (this.refused) this.resyncWhenIdle();
+            },
+            (error) => {
+              this.waiting--;
+              this.fail(error);
+            },
+          );
+        } else {
+          this.timings.sent.push(performance.now() - started);
+        }
+      };
+      bus.on(name, wrapped);
+      this.off.push(() => bus.off(name, wrapped));
+    };
+
+    on("block:contentChanged", ({ blockId }) => this.localContent(blockId));
+    on("block:typeChanged", ({ blockId }) => this.localContent(blockId));
+    on("block:added", ({ blockId, index }) => this.localAdded(blockId, index));
+    on("block:removed", ({ blockId }) => this.localRemoved(blockId));
+    on("block:moved", ({ blockId, toIndex }) => this.localMoved(blockId, toIndex));
+
+    this.off.push(this.host.subscribe((changes) => this.receive(changes)));
+  }
+
+  stop(): void {
+    this.stopped = true;
+    for (const off of this.off.splice(0)) off();
+  }
+
+  /** Read the note from the host and show it, replacing what the editor had. */
+  private async load(): Promise<void> {
+    const blocks = await this.host.open();
+    if (this.stopped) return;
+    this.applying = true;
+    try {
+      this.editor.replaceAllBlocks(blocks.map(blockFromNote));
+    } finally {
+      this.applying = false;
+    }
+    this.order = blocks.map((b) => b.id);
+    this.kept.clear();
+    for (const b of blocks) {
+      this.kept.set(b.id, { kind: b.kind, level: b.level, checked: b.checked, text: b.text, marks: tidy(b.marks ?? []) });
+    }
+  }
+
+  // ── A refused edit ───────────────────────────────────────────────
+
+  private refused: BindingFailure | null = null;
+  private waiting = 0;
+  private resyncing: Promise<void> | null = null;
+  private stopped = false;
+  private late: Edit[][] | null = null;
+  private failureListeners = new Set<(failure: BindingFailure | null) => void>();
+
+  /** The refused edit the binding has not recovered from yet, if any. */
+  failure(): BindingFailure | null {
+    return this.refused;
+  }
+
+  /** Told when the host refuses an edit, and again (with null) once the note has been read again. */
+  onFailure(listener: (failure: BindingFailure | null) => void): () => void {
+    this.failureListeners.add(listener);
+    return () => this.failureListeners.delete(listener);
+  }
+
+  private tell(): void {
+    for (const listener of this.failureListeners) listener(this.refused);
+  }
+
+  private fail(error: unknown): void {
+    console.error("SpriteEditor: the host refused an edit", error);
+    if (!this.refused) {
+      this.refused = { error };
+      this.tell();
+    }
+    this.resyncWhenIdle();
+  }
+
+  /** Once no edit is still on its way, show the host's note again. */
+  private resyncWhenIdle(): void {
+    if (this.waiting > 0 || this.resyncing || this.stopped) return;
+    void this.resync().catch(() => {});
+  }
+
+  /**
+   * Read the note from the host again and resume. What the person typed since
+   * the refused edit is not in the host's note and goes from the screen.
+   * If reading fails, the binding stays stopped; call this again to retry.
+   */
+  resync(): Promise<void> {
+    if (this.resyncing) return this.resyncing;
+    const caret = this.editor.getCaret();
+    this.late = [];
+    this.resyncing = this.load().then(
+      () => {
+        this.resyncing = null;
+        const late = this.late ?? [];
+        this.late = null;
+        if (this.stopped) return;
+        this.refused = null;
+        const block = caret && this.kept.get(caret.block);
+        if (caret && block) this.editor.setCaret(caret.block, Math.min(caret.offset, block.text.length));
+        for (const changes of late) this.receive(changes);
+        this.tell();
+      },
+      (error) => {
+        this.resyncing = null;
+        this.late = null;
+        console.error("SpriteEditor: could not read the note again", error);
+        throw error;
+      },
+    );
+    return this.resyncing;
+  }
+
+  // ── Editor -> host ───────────────────────────────────────────────
+
+  private out: Edit[] | null = null;
+
+  private collect(run: () => void): Edit[] {
+    const edits: Edit[] = [];
+    this.out = edits;
+    try {
+      run();
+    } finally {
+      this.out = null;
+    }
+    return edits;
+  }
+
+  private send(edit: Edit): void {
+    this.out?.push(edit);
+  }
+
+  private placeAt(index: number): Place {
+    return index <= 0 ? "start" : { after: this.order[index - 1] };
+  }
+
+  private localContent(id: string): void {
+    const block = this.editor.getBlock(id);
+    const old = this.kept.get(id);
+    if (!block || !old) return;
+    const now = keptFromBlock(block);
+
+    if (now.kind !== old.kind || now.level !== old.level) {
+      this.send({ op: "set_kind", block: id, kind: now.kind, level: now.level });
+    }
+    if (now.checked !== old.checked) {
+      this.send({ op: "set_checked", block: id, checked: now.checked });
+    }
+
+    let marks = old.marks;
+    if (now.text !== old.text) {
+      const diff = textDiff(old.text, now.text);
+      if (diff.removed > 0) {
+        this.send({ op: "delete_text", block: id, offset: diff.offset, len: diff.removed });
+        marks = marksAfterDelete(marks, diff.offset, diff.removed);
+      }
+      if (diff.inserted.length > 0) {
+        this.send({ op: "insert_text", block: id, offset: diff.offset, text: diff.inserted });
+        marks = marksAfterInsert(marks, diff.offset, diff.inserted.length);
+      }
+    }
+    // Only the marks that differ from what the host now has by its own rule.
+    for (const step of markSteps(tidy(marks), now.marks)) {
+      this.send(
+        step.op === "set_mark"
+          ? { op: "set_mark", block: id, start: step.start, end: step.end, name: step.name, value: step.value! }
+          : { op: "clear_mark", block: id, start: step.start, end: step.end, name: step.name },
+      );
+    }
+    this.kept.set(id, now);
+  }
+
+  private localAdded(id: string, index: number): void {
+    const block = this.editor.getBlock(id);
+    if (!block || this.kept.has(id)) return;
+    const now = keptFromBlock(block);
+    const at = Math.max(0, Math.min(index, this.order.length));
+    this.send({
+      op: "insert_block",
+      at: this.placeAt(at),
+      id,
+      kind: now.kind,
+      level: now.level,
+      checked: now.checked,
+      text: now.text,
+      ...(now.marks.length > 0 ? { marks: now.marks } : {}),
+    });
+    this.order.splice(at, 0, id);
+    this.kept.set(id, now);
+  }
+
+  private localRemoved(id: string): void {
+    if (!this.kept.delete(id)) return;
+    this.order = this.order.filter((other) => other !== id);
+    this.send({ op: "delete_block", block: id });
+  }
+
+  private localMoved(id: string, toIndex: number): void {
+    if (!this.kept.has(id)) return;
+    this.order = this.order.filter((other) => other !== id);
+    const at = Math.max(0, Math.min(toIndex, this.order.length));
+    this.send({ op: "move_block", block: id, at: this.placeAt(at) });
+    this.order.splice(at, 0, id);
+  }
+
+  // ── Host -> editor ───────────────────────────────────────────────
+
+  private indexFor(place: Place): number {
+    if (place === "start") return 0;
+    if (place === "end") return this.order.length;
+    if ("after" in place) {
+      const i = this.order.indexOf(place.after);
+      return i < 0 ? this.order.length : i + 1;
+    }
+    const i = this.order.indexOf(place.before);
+    return i < 0 ? this.order.length : i;
+  }
+
+  /** Apply changes another writer made, and keep the caret on its character. */
+  receive(changes: Edit[]): void {
+    // What the editor shows is not what the host has: these offsets would
+    // land in the wrong place. The note is read whole when the binding recovers.
+    if (this.refused) {
+      // Changes that arrive after the note was asked for again come after it.
+      this.late?.push(changes);
+      return;
+    }
+    const started = performance.now();
+    let caret = this.editor.getCaret();
+    const redraw = new Set<string>();
+    let touchedCaretBlock = false;
+
+    this.applying = true;
+    try {
+      for (const change of changes) {
+        switch (change.op) {
+          case "insert_text": {
+            const k = this.kept.get(change.block);
+            if (!k) break;
+            k.text = k.text.slice(0, change.offset) + change.text + k.text.slice(change.offset);
+            k.marks = marksAfterInsert(k.marks, change.offset, change.text.length);
+            redraw.add(change.block);
+            // Text put exactly at the caret goes after it: the caret stays
+            // on the character it follows.
+            if (caret?.block === change.block && change.offset < caret.offset) caret.offset += change.text.length;
+            break;
+          }
+          case "delete_text": {
+            const k = this.kept.get(change.block);
+            if (!k) break;
+            k.text = k.text.slice(0, change.offset) + k.text.slice(change.offset + change.len);
+            k.marks = marksAfterDelete(k.marks, change.offset, change.len);
+            redraw.add(change.block);
+            if (caret?.block === change.block && change.offset < caret.offset) {
+              caret.offset -= Math.min(change.len, caret.offset - change.offset);
+            }
+            break;
+          }
+          case "set_mark":
+          case "clear_mark": {
+            const k = this.kept.get(change.block);
+            if (!k) break;
+            k.marks =
+              change.op === "set_mark"
+                ? marksSet(k.marks, change.name, change.value, change.start, change.end)
+                : marksCleared(k.marks, change.name, change.start, change.end);
+            redraw.add(change.block);
+            break;
+          }
+          case "set_kind": {
+            const k = this.kept.get(change.block);
+            if (!k) break;
+            k.kind = change.kind;
+            k.level = change.level;
+            redraw.add(change.block);
+            break;
+          }
+          case "set_checked": {
+            const k = this.kept.get(change.block);
+            if (!k) break;
+            k.checked = change.checked;
+            redraw.add(change.block);
+            break;
+          }
+          case "insert_block": {
+            if (this.kept.has(change.id)) break;
+            const index = this.indexFor(change.at);
+            const marks = tidy(change.marks ?? []);
+            this.editor.addBlock(blockFromNote({ ...change, marks }), index);
+            this.order.splice(index, 0, change.id);
+            this.kept.set(change.id, { kind: change.kind, level: change.level, checked: change.checked, text: change.text, marks });
+            touchedCaretBlock = true;
+            break;
+          }
+          case "delete_block": {
+            if (!this.kept.delete(change.block)) break;
+            this.order = this.order.filter((id) => id !== change.block);
+            redraw.delete(change.block);
+            this.editor.removeBlock(change.block);
+            if (caret?.block === change.block) caret = null;
+            break;
+          }
+          case "move_block": {
+            if (!this.kept.has(change.block)) break;
+            this.order = this.order.filter((id) => id !== change.block);
+            const index = this.indexFor(change.at);
+            this.order.splice(index, 0, change.block);
+            this.editor.moveBlock(change.block, index);
+            touchedCaretBlock = true;
+            break;
+          }
+        }
+      }
+
+      for (const id of redraw) {
+        const k = this.kept.get(id);
+        const block = this.editor.getBlock(id);
+        if (!k || !block) continue;
+        const type = TYPE_OF[k.kind] ?? "paragraph";
+        this.editor.updateBlockContent(
+          id,
+          contentOf(k.text, k.marks),
+          metadataFor(k.kind, k.level, k.checked, block.metadata as Record<string, unknown>),
+          type !== block.type ? type : undefined,
+        );
+        if (caret?.block === id) touchedCaretBlock = true;
+      }
+    } finally {
+      this.applying = false;
+    }
+
+    // Blocks the caret is not in are redrawn without touching the selection.
+    if (caret && touchedCaretBlock) this.editor.setCaret(caret.block, caret.offset);
+    this.timings.received.push(performance.now() - started);
+  }
+}

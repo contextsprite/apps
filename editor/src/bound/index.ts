@@ -1,0 +1,115 @@
+/**
+ * The second entry: the editor on a host that owns the note document.
+ *
+ *   const note = SpriteEditor.mountBound(element, host, { theme });
+ *   await note.ready;   note.focus();   note.destroy();
+ *
+ * Nothing here loads Automerge or any WebAssembly. See editor/BINDING.md.
+ */
+import { Editor } from "../../lib/editor";
+import type { ThemeMode } from "../../lib/event-bus";
+import { NoteBinding } from "./binding";
+import type { BindingFailure, BindingTimings, EditorPort } from "./binding";
+
+export type { BindingFailure } from "./binding";
+import type { NoteHost } from "./types";
+
+export type { NoteHost, NoteBlock, Edit, Mark, Place, BlockKind } from "./types";
+
+export interface BoundOptions {
+  theme?: ThemeMode;
+}
+
+export interface BoundEditor {
+  ready: Promise<void>;
+  focus(): void;
+  destroy(): void;
+  /** Where the caret is, for tests and the demo page. */
+  caret(): { block: string; offset: number } | null;
+  /** Put the caret in a block at an offset. */
+  setCaret(block: string, offset: number): void;
+  /** How long passing changes took, in milliseconds. */
+  timings: BindingTimings;
+  /** The refused edit the editor has not recovered from yet, if any. */
+  failure(): BindingFailure | null;
+  /**
+   * Told when the host refuses an edit (the editor stops sending and reads the
+   * note again), and told null once it has. Returns "stop listening".
+   */
+  onFailure(listener: (failure: BindingFailure | null) => void): () => void;
+  /** Read the note from the host again, after a failed attempt to recover. */
+  resync(): Promise<void>;
+}
+
+/**
+ * The editor as the binding sees it. Two things are not public on the Editor
+ * class yet (the focused block and its caret offset); they are read here and
+ * nowhere else.
+ */
+export function portFor(editor: Editor): EditorPort {
+  const inner = editor as unknown as {
+    getFocusedBlockId(): string | null;
+    controllerMap: Map<string, { getCursorOffset(): number | null }>;
+    _suppressHistory: boolean;
+  };
+  const quietly = <T>(run: () => T): T => {
+    const before = inner._suppressHistory;
+    inner._suppressHistory = true;
+    try {
+      return run();
+    } finally {
+      inner._suppressHistory = before;
+    }
+  };
+  return {
+    getBlocks: () => editor.getBlocks(),
+    getBlock: (id) => editor.getBlock(id),
+    // Another writer's change must not land in the person's undo history.
+    addBlock: (block, index) => quietly(() => editor.addBlock(block, index)),
+    removeBlock: (id) => quietly(() => editor.removeBlock(id)),
+    moveBlock: (id, toIndex) => quietly(() => editor.moveBlock(id, toIndex)),
+    updateBlockContent: (id, content, metadata, type) => editor.updateBlockContent(id, content, metadata, type),
+    replaceAllBlocks: (blocks) => editor.replaceAllBlocks(blocks),
+    getCaret: () => {
+      const block = inner.getFocusedBlockId();
+      if (!block) return null;
+      const offset = inner.controllerMap.get(block)?.getCursorOffset();
+      return offset == null ? null : { block, offset };
+    },
+    setCaret: (block, offset) => editor.focusBlock(block, offset),
+    bus: editor.bus,
+  };
+}
+
+export function mountBound(element: HTMLElement, host: NoteHost, options: BoundOptions = {}): BoundEditor {
+  let destroyed = false;
+  const editor = new Editor(element, { theme: options.theme ?? "system" });
+  const port = portFor(editor);
+  const binding = new NoteBinding(port, host);
+  const ready = binding.start();
+  ready.catch((error) => {
+    console.error("SpriteEditor: could not open the note", error);
+    element.textContent = "The note could not be opened.";
+  });
+
+  return {
+    ready,
+    timings: binding.timings,
+    failure: () => binding.failure(),
+    onFailure: (listener) => binding.onFailure(listener),
+    resync: () => binding.resync(),
+    caret: () => port.getCaret(),
+    setCaret: (block, offset) => port.setCaret(block, offset),
+    focus(): void {
+      const blocks = editor.getBlocks();
+      const last = blocks[blocks.length - 1];
+      if (last) editor.focusBlock(last.id, last.content.text.length);
+    },
+    destroy(): void {
+      if (destroyed) return;
+      destroyed = true;
+      binding.stop();
+      editor.destroy();
+    },
+  };
+}
