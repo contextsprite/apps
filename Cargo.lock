@@ -5454,7 +5454,7 @@ dependencies = [
 [[package]]
 name = "sprite-flow"
 version = "0.2.11"
-source = "git+https://github.com/contextsprite/hub?branch=relay%2Fdevices#9d6cbb0f7e1575fd81b704b9aca19ae90fb72cea"
+source = "git+https://github.com/contextsprite/hub#9facd5bb5909da29915f7ea2a8a2806602fad676"
 dependencies = [
  "chrono",
  "indexmap",
@@ -5466,7 +5466,7 @@ dependencies = [
 [[package]]
 name = "sprite-init"
 version = "0.2.11"
-source = "git+https://github.com/contextsprite/hub?branch=relay%2Fdevices#9d6cbb0f7e1575fd81b704b9aca19ae90fb72cea"
+source = "git+https://github.com/contextsprite/hub#9facd5bb5909da29915f7ea2a8a2806602fad676"
 dependencies = [
  "libc",
  "serde_json",
@@ -5477,7 +5477,7 @@ dependencies = [
 [[package]]
 name = "sprite-notes"
 version = "0.2.11"
-source = "git+https://github.com/contextsprite/hub?branch=relay%2Fdevices#9d6cbb0f7e1575fd81b704b9aca19ae90fb72cea"
+source = "git+https://github.com/contextsprite/hub#9facd5bb5909da29915f7ea2a8a2806602fad676"
 dependencies = [
  "loro",
  "serde",
@@ -5496,7 +5496,7 @@ dependencies = [
 [[package]]
 name = "sprite-proto"
 version = "0.2.11"
-source = "git+https://github.com/contextsprite/hub?branch=relay%2Fdevices#9d6cbb0f7e1575fd81b704b9aca19ae90fb72cea"
+source = "git+https://github.com/contextsprite/hub#9facd5bb5909da29915f7ea2a8a2806602fad676"
 dependencies = [
  "base64 0.22.1",
  "chacha20poly1305",
@@ -5515,7 +5515,7 @@ dependencies = [
 [[package]]
 name = "sprite-testkit"
 version = "0.2.11"
-source = "git+https://github.com/contextsprite/hub?branch=relay%2Fdevices#9d6cbb0f7e1575fd81b704b9aca19ae90fb72cea"
+source = "git+https://github.com/contextsprite/hub#9facd5bb5909da29915f7ea2a8a2806602fad676"
 dependencies = [
  "libc",
  "reqwest",
@@ -5533,7 +5533,7 @@ dependencies = [
 [[package]]
 name = "sprite-wasm"
 version = "0.2.11"
-source = "git+https://github.com/contextsprite/hub?branch=relay%2Fdevices#9d6cbb0f7e1575fd81b704b9aca19ae90fb72cea"
+source = "git+https://github.com/contextsprite/hub#9facd5bb5909da29915f7ea2a8a2806602fad676"
 dependencies = [
  "anyhow",
  "bytes",
@@ -5550,7 +5550,7 @@ dependencies = [
 [[package]]
 name = "sprited"
 version = "0.2.11"
-source = "git+https://github.com/contextsprite/hub?branch=relay%2Fdevices#9d6cbb0f7e1575fd81b704b9aca19ae90fb72cea"
+source = "git+https://github.com/contextsprite/hub#9facd5bb5909da29915f7ea2a8a2806602fad676"
 dependencies = [
  "anyhow",
  "axum",
