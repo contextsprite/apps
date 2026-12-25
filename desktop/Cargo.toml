@@ -15,3 +15,7 @@ serde_json.workspace = true
 tauri = { version = "2", features = [] }
 # Secrets go to the desktop's keyring over D-Bus (GNOME Keyring, KWallet, KeePassXC).
 keyring = { version = "3", default-features = false, features = ["async-secret-service", "async-io", "crypto-rust"] }
+# Machine workflows: their files are TOML, and "a time of day" is the machine's own clock.
+serde.workspace = true
+toml = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }

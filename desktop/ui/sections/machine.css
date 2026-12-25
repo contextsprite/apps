@@ -1,0 +1,14 @@
+#machine-root { display: grid; gap: 10px; }
+#machine-root .m-broken small { color: var(--sprite-danger); }
+#machine-root .m-ask { background: var(--sprite-accent-soft); }
+#machine-root .m-steps { display: grid; justify-items: start; gap: 2px; }
+#machine-root .m-step { padding: 7px 12px; border: 1px solid var(--sprite-border); border-radius: var(--sprite-radius); background: var(--sprite-surface); white-space: pre-wrap; overflow-wrap: anywhere; }
+#machine-root .m-trigger { border-style: dashed; }
+#machine-root .m-here { border-color: var(--sprite-accent); }
+#machine-root .m-arrow { padding-left: 16px; color: var(--sprite-muted); }
+#machine-root .m-runs > li.m-run { display: block; }
+#machine-root .m-run-head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+#machine-root .m-line { margin-top: 6px; font-size: 13px; overflow-wrap: anywhere; }
+#machine-root .m-bad { color: var(--sprite-danger); }
+#machine-root .m-wait { color: var(--sprite-muted); }
+#machine-root .m-out { margin: 2px 0 0 16px; padding: 6px 8px; max-height: 180px; overflow: auto; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; border-radius: var(--sprite-radius); background: var(--sprite-bg, transparent); border: 1px solid var(--sprite-border); }

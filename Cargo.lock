@@ -5444,11 +5444,14 @@ dependencies = [
 name = "sprite-desktop"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "keyring",
+ "serde",
  "serde_json",
  "sprite-core",
  "tauri",
  "tauri-build",
+ "toml",
 ]
 
 [[package]]

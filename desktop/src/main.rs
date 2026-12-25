@@ -16,6 +16,7 @@ use sprite_core::{LeaseOutcome, SecretStore, Sprite, SpriteError, answer_lease_u
 
 mod chat;
 mod dashboard;
+mod machine;
 mod pairing;
 mod settings;
 mod sources;
@@ -222,6 +223,8 @@ fn main() {
         }
     };
     let leftover = (!kept).then(|| dir.clone());
+    let machine = machine::Engine::new(machine::config_dir(), dir.clone(), Box::new(sprite.clone()));
+    machine.watch();
 
     tauri::Builder::default()
         .manage(App {
@@ -233,6 +236,7 @@ fn main() {
                 renewed: Mutex::new(None),
             }),
         })
+        .manage(machine)
         .invoke_handler(tauri::generate_handler![
             pairing::start,
             pairing::look,
@@ -263,7 +267,11 @@ fn main() {
             settings::remove_device,
             settings::answer_device,
             settings::set_unlock_alone,
-            theme::theme
+            theme::theme,
+            machine::machine_workflows,
+            machine::machine_run,
+            machine::machine_answer,
+            machine::machine_enable
         ])
         .setup(|app| {
             theme::watch(app.handle().clone());
