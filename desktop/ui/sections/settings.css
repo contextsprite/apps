@@ -1,7 +1,15 @@
 /* Settings: plain rows under group headings. Facts in two columns where they
    fit (each --key-col wide, --key-gutter between), stacking under 1000 px.
-   Devices as rows. Keylines: inset, end, col, gutter. */
-#s-settings { --key-col: 320px; --key-gutter: 32px; }
+   Devices as rows. Keylines: inset, end, col, gutter.
+   The vertical rhythm variables are defined here, on this section, until the
+   window's own stylesheet defines them for every section. */
+#s-settings {
+  --key-col: 320px; --key-gutter: 32px;
+  --v-line-small: 16px;
+  --v-group: 24px;
+  --v-head-gap: 8px;
+  --v-tight: 4px;
+}
 #settings-root { max-width: calc(2 * var(--key-col) + var(--key-gutter)); }
 #settings-root .group + .group { margin-top: var(--v-group); }
 #settings-root .group > h2 {

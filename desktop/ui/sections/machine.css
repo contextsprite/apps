@@ -1,5 +1,14 @@
 /* Machine workflows: steps and runs as lines on the background, no boxes.
-   Keylines: inset, text (one step per indent), end, read. */
+   Keylines: inset, text (one step per indent), end, read.
+   The vertical rhythm variables come from workflows.css, which defines them
+   on #s-workflows; they are repeated here so this file stands on its own. */
+#s-workflows {
+  --v-line: 19px;
+  --v-line-small: 16px;
+  --v-row-pad: 4px;
+  --v-tight: 4px;
+  --v-note-line: 22px;
+}
 .m-broken small { color: var(--sprite-danger); }
 .m-ask { background: var(--sprite-accent-soft); border-radius: var(--sprite-radius); }
 .m-ask-actions { flex: none; display: flex; gap: 8px; align-items: center; }

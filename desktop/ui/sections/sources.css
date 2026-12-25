@@ -1,6 +1,16 @@
 /* Sources: the list on the left, the open source on the right.
-   Keylines: list, list-inset, hang, inset, end. */
-#s-sources { display: grid; grid-template-columns: var(--key-list) minmax(0, 1fr); flex: 1; min-height: 0; --key-list: 300px; --key-list-inset: 16px; }
+   Keylines: list, list-inset, hang, inset, end.
+   The vertical rhythm variables are defined here, on this section, until the
+   window's own stylesheet defines them for every section. */
+#s-sources {
+  display: grid; grid-template-columns: var(--key-list) minmax(0, 1fr); flex: 1; min-height: 0;
+  --key-list: 300px; --key-list-inset: 16px;
+  --v-line: 19px;
+  --v-line-small: 16px;
+  --v-head-gap: 8px;
+  --v-pane-top: 16px;
+  --v-pane-bottom: 32px;
+}
 #s-sources > * { display: flex; flex-direction: column; overflow: hidden; padding: 0; min-width: 0; min-height: 0; }
 #s-sources > :first-child { box-shadow: inset -1px 0 0 var(--hair); }
 #s-sources > :first-child > .strip.side { padding: 0 var(--key-list-inset); }

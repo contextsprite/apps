@@ -4,6 +4,12 @@
 (() => {
   const { call, item, list, ago } = sprite;
   let timer = 0;
+  let loading = false;
+
+  // The last answer and the last error, and the guard that redraws only when
+  // one of them changed, so a click is not lost to the timer.
+  let data = null;
+  let error = '';
   let shown = '';
 
   const outcome = r => r.state === 'waiting' ? 'Waiting for your yes' : r.state === 'running' ? 'Under way'
@@ -35,18 +41,26 @@
     return on;
   }
 
+  // One look at the machine workflows. Returns true when the answer or the
+  // error changed since the last look; never overlaps another look.
   async function load() {
-    let all;
-    try { all = await call('machine_workflows'); } catch (e) { return { error: String(e), workflows: [] }; }
-    const now = JSON.stringify(all);
-    if (now === shown) return all;
-    shown = now;
-    return all;
+    if (loading) return false;
+    loading = true;
+    try {
+      let all = null, err = '';
+      try { all = await call('machine_workflows'); } catch (e) { err = String(e); }
+      const now = JSON.stringify(all) + '\n' + err;
+      if (now === shown) return false;
+      shown = now;
+      data = all;
+      error = err;
+      return true;
+    } finally { loading = false; }
   }
 
   // Rows for the Workflows list. Waiting yeses show as their own rows.
   function rows(all, picked, pickedKind, pick) {
-    if (!all || all.error) return [];
+    if (!all) return [];
     const out = [];
     for (const w of all.workflows) {
       const last = w.runs[0];
@@ -76,9 +90,11 @@
   }
 
   // The detail pane for a machine workflow: steps as lines, runs as lines.
+  // Returns false when the workflow is no longer there, so the caller can
+  // clear the pane instead of leaving a stale one.
   function show(all, id, head, title, badge, state, body, reload) {
-    const w = all.workflows.find(w => w.id === id);
-    if (!w) return;
+    const w = all && all.workflows.find(w => w.id === id);
+    if (!w) return false;
     title.textContent = w.name;
     badge.hidden = false;
     badge.textContent = w.enabled ? 'On' : 'Off';
@@ -127,8 +143,8 @@
       runsGroup.append(el('p', 'empty', 'Nothing has started it yet.'));
     }
     out.push(runsGroup);
-    out.push(el('p', 'note', 'These live on this desktop only and run only while this app is running. Workflows: ' + all.folder + ' · What they may touch: ' + all.allow_file));
     body.replaceChildren(...out);
+    return true;
   }
 
   // One run as lines: the outcome and when, then each step and its output.
@@ -147,16 +163,24 @@
     return li;
   }
 
-  sprite.machine = { load, rows, show };
+  sprite.machine = {
+    load, rows, show,
+    get data() { return data; },
+    get error() { return error; },
+  };
 
   // Poll while the section is open, so a waiting yes and a run's progress show.
+  // Only machine_workflows is asked, only a changed answer redraws, and looks
+  // never overlap; workflows.js redraws the machine rows and detail from here.
   const before = sprite.sections.workflows || {};
   sprite.section('workflows', {
     ...before,
     show() {
       if (before.show) before.show();
       clearInterval(timer);
-      timer = setInterval(() => { if (sprite.workflows) sprite.workflows.reload(); }, 2000);
+      timer = setInterval(async () => {
+        if (await load() && sprite.workflows) sprite.workflows.machineChanged();
+      }, 2000);
     },
     hide() {
       if (before.hide) before.hide();

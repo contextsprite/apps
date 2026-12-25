@@ -1,7 +1,17 @@
 /* Memory: types and the records of one type in a navigation column, one record
    in full beside it. Under 1000 px the types fold into the list column above
-   the records. Keylines: list, list-inset, hang, inset, end. */
-#s-memory { display: flex; flex: 1; min-height: 0; --key-list: 300px; --key-list-inset: 16px; }
+   the records. Keylines: list, list-inset, hang, inset, end.
+   The vertical rhythm variables are defined here, on this section, until the
+   window's own stylesheet defines them for every section. */
+#s-memory {
+  display: flex; flex: 1; min-height: 0; --key-list: 300px; --key-list-inset: 16px;
+  --v-row-pad: 4px;
+  --v-group: 24px;
+  --v-head-gap: 8px;
+  --v-tight: 4px;
+  --v-pane-top: 16px;
+  --v-pane-bottom: 32px;
+}
 .m-nav {
   width: var(--key-list); flex: none; display: flex; flex-direction: column;
   min-width: 0; min-height: 0; box-shadow: inset -1px 0 0 var(--hair);

@@ -71,29 +71,71 @@
 
   const how = { claim: 'set the box up', code: 'joined with a code', icloud: 'joined through iCloud' };
 
+  // The Devices block is built once per coming into view; the 5 s poll and
+  // every action only repaint the list inside it, so a toggle keeps its state,
+  // an error stays until the next answer, and an armed button is not replaced.
   let armed = '';
   let disarm = 0;
+  let devicesData = null;   // the last good answer, null before one arrives
+  let devicesError = '';
+  let deviceListEl = null;
+  let devicesCountEl = null;
+  let devicesErrorEl = null;
+  let joinCodeEl = null;
+  let unlockBox = null;
+  let forgetBtn = null;
+
   function arm(id) {
     clearTimeout(disarm);
     armed = id;
     if (id) disarm = setTimeout(() => arm(''), 4000);
-    loadDevices();
+    paintDevices();
   }
 
-  let devicesErrorEl = null;
-  let joinCodeEl = null;
-  let unlockBox = null;
-
-  function devicesError(e) {
-    if (!devicesErrorEl) return;
-    devicesErrorEl.hidden = !e;
-    devicesErrorEl.textContent = e ? String(e) : '';
+  function buildDevices() {
+    const body = el('div', 'devices-body');
+    deviceListEl = el('div', 'device-list');
+    body.append(deviceListEl);
+    joinCodeEl = el('p', 'key');
+    joinCodeEl.hidden = true;
+    body.append(joinCodeEl);
+    const unlockLabel = el('label', 'check');
+    unlockBox = el('input');
+    unlockBox.type = 'checkbox';
+    unlockBox.id = 'unlock-alone';
+    unlockBox.checked = sprite.state.unlocks !== false;
+    unlockBox.onchange = onUnlock;
+    unlockLabel.append(unlockBox, ' Unlock by itself after a restart');
+    body.append(unlockLabel);
+    devicesErrorEl = el('p', 'error');
+    devicesErrorEl.hidden = true;
+    body.append(devicesErrorEl);
+    const actions = el('div', 'row start');
+    const addBtn = el('button', '', 'Add a device');
+    addBtn.onclick = onAddDevice;
+    forgetBtn = el('button', 'quiet', 'Unpair this desktop');
+    forgetBtn.onclick = onForget;
+    actions.append(addBtn, forgetBtn);
+    body.append(actions);
+    const heading = el('h2', '', 'Devices');
+    devicesCountEl = el('span', '');
+    heading.append(devicesCountEl);
+    const section = el('section', 'group');
+    section.append(heading, body);
+    deviceParts = [section];
+    render();
+    paintDevices();
   }
 
-  async function loadDevices() {
-    let all;
-    try { all = await call('devices'); } catch (e) { return devicesError(e); }
-    const rows = all.map(d => {
+  // Repaint only the list and the error; the switch, the buttons and an armed
+  // Remove keep their state across polls.
+  function paintDevices() {
+    if (!deviceListEl) return;
+    devicesErrorEl.hidden = !devicesError;
+    devicesErrorEl.textContent = devicesError;
+    devicesCountEl.textContent = devicesData ? String(devicesData.length) : '';
+    if (!devicesData) { deviceListEl.replaceChildren(); return; }
+    const rows = devicesData.map(d => {
       const under = d.waiting
         ? 'Asks to join through iCloud. Allow it only if it is yours.'
         : (d.this ? 'This desktop · ' : '') + (how[d.how] || '');
@@ -109,8 +151,8 @@
           const button = el('button', allow ? '' : 'quiet', word);
           button.onclick = async () => {
             for (const b of buttons) b.disabled = true;
-            devicesError('');
-            try { await call('answer_device', { id: d.id, allow }); } catch (e) { devicesError(e); }
+            devicesError = '';
+            try { await call('answer_device', { id: d.id, allow }); } catch (e) { devicesError = String(e); }
             loadDevices();
           };
           buttons.push(button);
@@ -120,7 +162,7 @@
         off.onclick = async () => {
           if (armed !== d.id) return arm(d.id);
           arm('');
-          try { await call('remove_device', { id: d.id }); } catch (e) { devicesError(e); }
+          try { await call('remove_device', { id: d.id }); } catch (e) { devicesError = String(e); }
           loadDevices();
         };
         buttons.push(off);
@@ -132,32 +174,16 @@
       }
       return row;
     });
-    const body = el('div', 'devices-body');
-    body.append(list(rows, 'No other devices yet.'));
-    if (joinCodeEl && !joinCodeEl.hidden) body.append(joinCodeEl);
-    const unlockLabel = el('label', 'check');
-    unlockBox = el('input');
-    unlockBox.type = 'checkbox';
-    unlockBox.id = 'unlock-alone';
-    unlockBox.checked = sprite.state.unlocks !== false;
-    unlockBox.onchange = onUnlock;
-    unlockLabel.append(unlockBox, ' Unlock by itself after a restart');
-    body.append(unlockLabel);
-    devicesErrorEl = el('p', 'error');
-    devicesErrorEl.hidden = true;
-    body.append(devicesErrorEl);
-    const actions = el('div', 'row start');
-    const addBtn = el('button', '', 'Add a device');
-    addBtn.onclick = onAddDevice;
-    const forgetBtn = el('button', 'quiet', 'Unpair this desktop');
-    forgetBtn.onclick = onForget;
-    actions.append(addBtn, forgetBtn);
-    body.append(actions);
-    setDevices([group('Devices', body, all.length)]);
+    deviceListEl.replaceChildren(list(rows, 'No other devices yet.'));
+  }
+
+  async function loadDevices() {
+    try { devicesData = await call('devices'); devicesError = ''; }
+    catch (e) { devicesError = String(e); }
+    paintDevices();
   }
 
   function setBox(parts) { boxParts = parts; render(); }
-  function setDevices(parts) { deviceParts = parts; render(); }
   let boxParts = [];
   let deviceParts = [];
   function render() {
@@ -168,49 +194,50 @@
     const box = unlockBox;
     const on = box.checked;
     box.disabled = true;
-    devicesError('');
+    devicesError = '';
+    paintDevices();
     try {
       const now = await call('set_unlock_alone', { on });
       box.checked = now.on;
-      if (now.error) devicesError((now.on ? 'It is on, but this desktop has no lease yet: ' : 'It is off, but the box was not told: ') + now.error);
-    } catch (e) { box.checked = !on; devicesError(e); }
+      if (now.error) devicesError = (now.on ? 'It is on, but this desktop has no lease yet: ' : 'It is off, but the box was not told: ') + now.error;
+    } catch (e) { box.checked = !on; devicesError = String(e); }
     box.disabled = false;
+    paintDevices();
   }
 
   async function onAddDevice() {
-    devicesError('');
+    devicesError = '';
+    paintDevices();
     try {
       const made = await call('add_device');
-      if (!joinCodeEl) {
-        joinCodeEl = el('p', 'key');
-        const body = root.querySelector('.devices-body');
-        if (body) body.insertBefore(joinCodeEl, body.querySelector('label.check'));
-      }
       joinCodeEl.hidden = false;
       joinCodeEl.textContent = made.code + ' — type it on the new device within ten minutes.';
-    } catch (e) { devicesError(e); }
+    } catch (e) { devicesError = String(e); }
+    paintDevices();
   }
 
   async function onForget() {
-    const btn = root.querySelector('.devices-body .row.start button.quiet');
+    const btn = forgetBtn;
     if (btn.dataset.sure !== '1') {
       btn.dataset.sure = '1';
       btn.textContent = 'Unpair it?';
       setTimeout(() => { btn.dataset.sure = ''; btn.textContent = 'Unpair this desktop'; }, 4000);
       return;
     }
-    try { await call('forget'); } catch (e) { return devicesError(e); }
+    try { await call('forget'); } catch (e) { devicesError = String(e); return paintDevices(); }
     location.reload();
   }
 
   sprite.section('settings', {
     show() {
       armed = '';
+      devicesData = null;
+      devicesError = '';
       boxParts = [];
       deviceParts = [];
-      joinCodeEl = null;
       render();
       loadBox();
+      buildDevices();
       loadDevices();
       clearInterval(timer);
       timer = setInterval(loadDevices, 5000);

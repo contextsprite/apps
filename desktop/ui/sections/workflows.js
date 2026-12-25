@@ -5,13 +5,14 @@
   const root = $('workflows-root');
   let picked = '';
   let pickedKind = '';   // 'box' or 'machine'
+  let boxCache = [];
 
-  // The two panes: a list and the one that is open.
+  // The two panes: a list and the one that is open. The list pane keeps no
+  // title of its own: the window's strip above already says "Workflows".
   const panes = el('div', 'wf-panes');
   const listPane = el('div', 'wf-list');
   listPane.dataset.pane = 'list';
   const listHead = el('header', 'strip side');
-  listHead.append(el('h1', '', 'Workflows'));
   const listScroll = el('div', 'wf-scroll');
   listPane.append(listHead, listScroll);
   const onePane = el('div', 'wf-one');
@@ -24,6 +25,12 @@
   onePane.append(oneHead, oneBody);
   panes.append(listPane, onePane);
   root.append(panes);
+
+  // The list is two parts, so a machine poll redraws only its own part and
+  // never replaces a box row under the person's click.
+  const boxPart = el('div', 'wf-box');
+  const machinePart = el('div', 'wf-machine');
+  listScroll.append(boxPart, machinePart);
 
   function switchFor(w, kind) {
     const on = el('input');
@@ -56,31 +63,55 @@
     load();
   }
 
+  // A full look: the box's workflows and the machine's, then both panes.
   async function load() {
-    let box = [], machine = null;
+    let box = [];
     try { box = await call('workflows'); } catch (e) { return sprite.banner(String(e)); }
-    if (sprite.machine) { try { machine = await sprite.machine.load(); } catch (e) { machine = null; } }
+    boxCache = box;
+    if (sprite.machine) await sprite.machine.load();
+    renderList();
+    renderDetail();
+  }
 
-    // The list: box workflows, then machine workflows, under group headings.
-    const sections = [];
-    if (box.length) {
-      sections.push(el('h2', '', 'On your box'));
-      sections.push(list(box.map(boxRow), 'No workflows yet.'));
-    }
-    if (machine && sprite.machine) {
-      const mRows = sprite.machine.rows(machine, picked, pickedKind, pick);
-      if (mRows.length) {
-        sections.push(el('h2', '', 'On this machine'));
-        sections.push(list(mRows, 'No machine workflows yet.'));
-      }
-    }
-    if (!sections.length) sections.push(el('p', 'empty', 'No workflows yet.'));
-    listScroll.replaceChildren(...sections);
+  // The machine poll found a change: redraw only the machine part and, when a
+  // machine workflow is open, its detail. The box is not asked again.
+  function machineChanged() {
+    paintMachine();
+    if (picked && pickedKind === 'machine') renderDetail();
+  }
 
-    // The open one on the right.
-    if (picked && pickedKind === 'box' && box.some(w => w.id === picked)) showBox(picked);
-    else if (picked && pickedKind === 'machine' && machine && sprite.machine) sprite.machine.show(machine, picked, oneHead, oneTitle, oneBadge, oneState, oneBody, load);
-    else clearDetail();
+  function renderList() {
+    boxPart.replaceChildren(...(boxCache.length
+      ? [el('h2', '', 'On your box'), list(boxCache.map(boxRow), 'No workflows yet.')]
+      : []));
+    paintMachine();
+    if (!boxCache.length && !sprite.machine) boxPart.replaceChildren(el('p', 'empty', 'No workflows yet.'));
+  }
+
+  // The machine part: its heading, then the rows or what went wrong or the
+  // line saying there are none, then the note about where they live. Always
+  // shown once the machine side has answered, even when the list is empty.
+  function paintMachine() {
+    const m = sprite.machine;
+    if (!m) { machinePart.replaceChildren(); return; }
+    const out = [el('h2', '', 'On this machine')];
+    if (m.error) out.push(el('p', 'error', m.error));
+    else if (m.data) {
+      out.push(list(m.rows(m.data, picked, pickedKind, pick), 'No machine workflows yet.'));
+      out.push(el('p', 'note', 'These live on this desktop only and run only while this app is running. Workflows: ' + m.data.folder + ' · What they may touch: ' + m.data.allow_file));
+    }
+    machinePart.replaceChildren(...out);
+  }
+
+  function renderDetail() {
+    if (picked && pickedKind === 'box') {
+      if (boxCache.some(w => w.id === picked)) showBox(picked);
+      else clearDetail();
+    } else if (picked && pickedKind === 'machine' && sprite.machine && sprite.machine.data) {
+      // A workflow that has vanished since it was opened clears the pane.
+      const shown = sprite.machine.show(sprite.machine.data, picked, oneHead, oneTitle, oneBadge, oneState, oneBody, load);
+      if (!shown) clearDetail();
+    } else clearDetail();
   }
 
   function clearDetail() {
@@ -118,7 +149,8 @@
     const words = el('div', 'words');
     for (const l of w.lines) {
       const line = el('div', 'k-' + l.kind, l.text);
-      if (l.depth) line.style.paddingLeft = 'var(--key-text)';
+      // Nested lines step in by their depth, one text keyline per step.
+      if (l.depth) line.style.paddingLeft = 'calc(var(--key-text) * ' + l.depth + ')';
       words.append(line);
     }
     wordsGroup.append(words);
@@ -137,5 +169,5 @@
   }
 
   sprite.section('workflows', { show: load });
-  sprite.workflows = { reload: load, pick };
+  sprite.workflows = { reload: load, pick, machineChanged };
 })();
