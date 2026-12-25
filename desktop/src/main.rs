@@ -17,6 +17,7 @@ use sprite_core::{LeaseOutcome, SecretStore, Sprite, SpriteError, answer_lease_u
 mod capture;
 mod chat;
 mod dashboard;
+mod memory;
 mod pairing;
 mod settings;
 mod sources;
@@ -253,6 +254,10 @@ fn main() {
             dashboard::dashboard,
             dashboard::todo_done,
             dashboard::reply_run,
+            memory::memory_types,
+            memory::memory_list,
+            memory::memory_record,
+            memory::memory_change,
             sources::sources,
             sources::source,
             sources::pause_source,
