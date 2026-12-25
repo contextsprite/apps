@@ -75,7 +75,7 @@ quiet mark beside a paragraph the box changed, the keyboard shortcuts, the captu
 4. **Type: 13 px for everything, 12 px for secondary text, 11 px for key hints.** Weight, not size,
    makes a heading: group headings are 12 px semibold, muted, sentence case. The only larger text is
    a tile's headline (14) and the note itself (14 px body, 22 px title, 15 px headings).
-5. **Controls are 26 px high**, radius 6. At most one accent-filled button in a view. An action on
+5. **Controls are 27 px high**, radius 6. At most one accent-filled button in a view. An action on
    a row is a tick box or a quiet text button, not a filled one.
 6. **List rows: 30 px for one line, 42 px for two.** The second piece of information goes on the
    same line in muted 12 px where it fits. The selected row has the soft accent fill and no border.
@@ -102,45 +102,51 @@ and font are otherwise as they are.
 ## Alignment rules
 
 Hold every mock and build card to these rules (enforced by `docs/design/desktop-ux/align-check.mjs`).
-The first one comes first in the script too, and is reported on its own:
+Rule 1 comes first in the script too, and is reported on its own:
 
-0. **Rule 1 of alignment, the owner's priority: text is centred on its widget.** Wherever text sits
-   beside or inside a widget (switch, checkbox, button, badge or pill, icon, status dot, progress
-   bar, count, field, key hint), the text's optical centre (the middle of its capitals as drawn,
-   never of the line box) is on the widget's vertical centre within 0.5 px; text inside a button,
-   badge, pill or key hint is centred both ways within 0.5 px. Beside a two-line block the widget
-   sits on the middle of the block (first capital top to last baseline). To get there: line heights
-   are whole pixels; 13 and 12 px text draws 9-pixel capitals, so a widget beside it has an odd
-   height (checkbox and switch 15, dot 7, bar 5) and lands at 0.00; a 26 px button cannot do better
-   than 0.50 with 13 px text, and that half pixel always goes below the text. The script draws an
-   "H" in the text's font at the text's baseline and reads its pixels (`--pairs` lists every pair,
-   `--metrics-only` uses font metrics alone). The eight rules below follow it.
+1. **Text is centred on its widget (the owner's first priority).** Wherever text sits beside or
+   inside a widget (switch, checkbox, button, badge or pill, icon, status dot, progress bar, count,
+   field, key hint), the text's optical centre (the middle of its capitals as drawn, never of the
+   line box) is on the widget's vertical centre within 0.5 px. Text inside a button, badge, pill or
+   key hint is centred both ways within 0.5 px, the horizontal taken from the ink of its own glyphs.
+   A symbol with no letter or digit (the `+` of a one-glyph button) is centred by its own ink.
+   **One target per kind of row, never the nearer of two:**
+   - the row's text is on one line: the widget is centred on that line;
+   - several lines and the widget comes **before** the text (checkbox, dot, icon): on the **first
+     line**, so it stays put when the text wraps;
+   - several lines and the widget comes **after** the text (switch, button): on the **middle of the
+     block**, first line's capital top to last line's baseline.
 
-
-1. **One left edge per pane.** A pane's title-strip heading, group headings, row text (or leading
+   To get there: line heights are whole pixels; 13 and 12 px text draws 9-pixel capitals, so every
+   widget beside or around it has an **odd height** (button and field 27, badge and pill 19,
+   checkbox and switch 15, dot 7, bar 5) and lands at 0.00. In the 36 px strip an odd control takes
+   1 px of top margin (5 above, 4 below), the same split as the title's capitals. A field draws its
+   text 1 px lower than a button and `+` is drawn 1 px below the capitals' middle; both are lifted
+   in the stylesheet.
+2. **One left edge per pane.** A pane's title-strip heading, group headings, row text (or leading
    checkbox), and hairlines start at the same x coordinate (within < 1 px).
-2. **One baseline per row.** All text on a single-line row (primary text, secondary `<small>`, and
+3. **One baseline per row.** All text on a single-line row (primary text, secondary `<small>`, and
    right-aligned time/count) shares one alphabetic baseline (`align-items: baseline`, spread ≤ 0.25
-   px). Non-text inline marks (checkboxes, 6 px status dots, 4 px goal bars) centre optically on the
+   px). Non-text inline marks (checkboxes, 7 px status dots, 5 px goal bars) centre optically on the
    text's cap height.
-3. **36 px title strips aligned across panes.** Every `.strip` has a full 36 px interior (use an
+4. **36 px title strips aligned across panes.** Every `.strip` has a full 36 px interior (use an
    inset `box-shadow` hairline instead of `border-bottom` so bordered and borderless strips have the
    same centre). Text baselines match across side-by-side strips (≤ 0.5 px) and controls sit
    vertically centred.
-4. **4 px spacing grid.** Gaps, paddings, margins, and vertical rhythm between groups (24 px) are
-   multiples of 4 px (4, 8, 12, 16, 24, 32). Control heights (26 px) and row minimums (30 / 42 px)
+5. **4 px spacing grid.** Gaps, paddings, margins, and vertical rhythm between groups (24 px) are
+   multiples of 4 px (4, 8, 12, 16, 24, 32). Control heights (27 px, odd for rule 1) and row minimums (30 / 42 px)
    remain as defined in the desktop rules.
-5. **Icon rail box and stroke.** The 44 px rail has a full 44 px interior (the 1 px dividing
+6. **Icon rail box and stroke.** The 44 px rail has a full 44 px interior (the 1 px dividing
    hairline sits on `#content`, not inside `#sidebar`). Each hit area is 32×32 px centred on integer
    pixels (`left: 6px`, centre `22 px`), the selected mark fills that exact 32×32 box, and every
    icon is a 16×16 px SVG (`viewBox="0 0 16 16"`, `stroke-width: 1.5`, round caps/joins) whose
    artwork bounding box centres at `(8, 8)`.
-6. **Badge, pill, and button metrics.** Buttons are 26 px high; badges and pills are 20 px high with
+7. **Badge, pill, and button metrics.** Buttons and fields are 27 px high; badges and pills are 19 px high with 12 px medium text,
    8 px horizontal padding and `line-height: 1`. All use flex centring so text is optically centred
    vertically and horizontally, and controls in one row share the same height.
-7. **Numbers in tabular figures.** Every count, time, duration, ratio, amount, and run count uses
+8. **Numbers in tabular figures.** Every count, time, duration, ratio, amount, and run count uses
    `font-variant-numeric: tabular-nums`.
-8. **One right edge and matching hairlines.** Right-aligned elements in a column (group counts,
+9. **One right edge and matching hairlines.** Right-aligned elements in a column (group counts,
    row times/counts, workflow toggles) share one right edge (< 1 px), strip right padding matches
    pane right padding, and hairlines in a column start and end at the same x coordinates.
 
@@ -196,6 +202,41 @@ Total: 494 violations across 12 checks.
 After fixes (`after/dashboard.html`, `after/notes.html`, `after/workflows.html` with `after/after.css`):
 **0 violations across all 12 checks (`exit 0`).**
 
+### Rule 1 check: how it measures, and what it found
+
+For each text-and-widget pair the script draws the glyphs again in black on white, at the same
+fractional pixel position as on the page, takes a screenshot and reads the ink: the cap height from a
+flat capital of the text itself (an `H` in the same font when the text has none), the horizontal
+extent from the whole text's own glyphs, a symbol such as `+` from its own ink both ways, and a
+field from a copy of the field holding the glyph. Resolution is about 0.1 px. `--metrics-only` uses
+font metrics instead; `--pairs` lists every pair; `--expect-pairs N` pins the number of pairs on a
+page.
+
+Coverage is asserted, not assumed. Under each page the script prints the pairs by kind and every
+widget found, as *paired* (with its target: line, first line or block middle) or *alone* with the
+reason (`no text in its <a>` for a rail icon, `no text on its line` for buttons on a line of
+their own). A checkbox, switch, dot or icon that shares a row (`li`, `label`, `header`, `p`,
+heading) with text but is on none of its lines fails as `text-widget-coverage`, as does any pair
+whose glyphs could not be read. There is no height limit and no skipped ancestor.
+
+| | Pairs (12 renders) | Off | Worst |
+|---|---|---|---|
+| Pages at 78b2320, this check | 192 | 4: the Notes `+`, 1.50 px low in its button, in all four renders | 1.50 px |
+| Same pages, earlier check (an `H` for every text, layout boxes for x) | 192 | 0 (24 button pairs at +0.50) | 0.50 px |
+| After the fixes | 200 (a badge, "On · by Sprite", added to the Workflows strip) | 0 | 0.22 px (ink of "Run now" and "Remind me Thursday" right of centre: side bearings); every dy within 0.17 |
+
+Fixes: buttons 26 to 27 px and strip controls on whole pixels (the +0.50 pairs are now 0.00, checked
+against the capture's pixels: 9 rows above the capitals, 9 below); `+` lifted 1 px; field text lifted
+1 px (it measured +0.92); the note's checkboxes moved from the row's middle to the first line.
+
+Proof that it bites, on scratch copies of Workflows at 900x600 (exit code 1 each):
+
+| Change | Result |
+|---|---|
+| badge moved 1 px down (`top: 1px`) | `OFF dy -1.00` beside "Bill reminders" |
+| badge's text moved 1 px down inside it (`padding-top: 2px`) | `OFF dy +1.00` inside "On · by Sprite" |
+| Morning report's switch moved from the block's middle to the first line (`top: -8px`) | `OFF dy +7.96` (after the text: middle of 2-line block) |
+
 ## The three redrawn screens (final: variant A, 44 px icon rail)
 
 `after/dashboard.html`, `after/notes.html`, `after/workflows.html` (one stylesheet,
@@ -211,7 +252,7 @@ content as the before images.
 | Workflows, navigation share at 1280 / 900 | 16% / 23% (detail stacked below) | 26.9% (344 px) / 27.1% (244 px), detail beside list |
 | Note rows | 55 px | 42 px |
 | Workflows, opened one | under the list, page 1248 px | beside the list, no scrolling; machine workflows in the same list |
-| Buttons and fields | 33 and 37 px | 26 px |
+| Buttons and fields | 33 and 37 px | 27 px |
 | Alignment check (`align-check.mjs`) | 24 violations on real Dashboard | 0 violations across all 3 screens, both themes, both sizes |
 
 What the redrawn screens leave out: they are pictures, not the app; nothing can be clicked.
@@ -240,8 +281,8 @@ Each is an hour or less. Paths are under `desktop/`. Every visual card must pass
 1. **The window is the size the stylesheet says.** Decide with the owner on their screen, then set
    the web view's zoom so the system text size setting does not also enlarge spacing and controls
    (finding 1). `src/main.rs`, `ui/app.css`. Do this first: it changes how every later card looks.
-2. **Base sizes and alignment tokens.** 13 px text, 4 px spacing grid, `--hair`, radius 6, 26 px
-   buttons and fields with optically centred text, 20 px badge/pill metrics, `tabular-nums` for
+2. **Base sizes and alignment tokens.** 13 px text, 4 px spacing grid, `--hair`, radius 6, 27 px
+   buttons and fields with optically centred text, 19 px badge/pill metrics (12 px text), `tabular-nums` for
    numbers, group headings in sentence case and scoped so they do not reach the note editor
    (finding 12). `ui/app.css`, `ui/capture.css`.
 3. **Lists and facts without boxes.** `.list`, `dl.facts`, `.words`, `.log` lose fill and outline;

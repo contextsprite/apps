@@ -24,17 +24,17 @@ button, input { font: inherit; color: inherit; }
 h1, h2, h3, p, ul { margin: 0; padding: 0; }
 ul { list-style: none; }
 
-/* Controls: 26 px high, optically centred text. */
+/* Controls: 27 px high (odd, so 13 px text with its 9-pixel capitals is centred exactly). */
 button {
   display: inline-flex; align-items: center; justify-content: center;
-  height: 26px; padding: 0 10px; line-height: 1;
+  height: 27px; padding: 0 10px; line-height: 1;
   border: 1px solid var(--sprite-border); background: var(--sprite-background);
   border-radius: var(--r); cursor: pointer; white-space: nowrap;
 }
 button.main { background: var(--sprite-accent); border-color: var(--sprite-accent); color: var(--sprite-background); }
 button.quiet { border-color: transparent; background: none; color: var(--sprite-muted); padding: 0 6px; }
 button.quiet:hover { background: var(--sprite-surface); color: var(--sprite-text); }
-input[type=text] { height: 26px; width: 100%; padding: 0 8px; border: 1px solid var(--sprite-border); background: var(--sprite-background); border-radius: var(--r); }
+input[type=text] { height: 27px; width: 100%; padding: 0 8px 2px; /* a field draws its text 1 px lower than a button does: lifted */ border: 1px solid var(--sprite-border); background: var(--sprite-background); border-radius: var(--r); }
 /* Text-to-widget centring: line heights are whole pixels, and a widget beside 13 or 12 px text
    (9-pixel capitals) has an odd height, so both centres land on the same half pixel. */
 input[type=checkbox] { accent-color: var(--sprite-accent); margin: 0; width: 15px; height: 15px; flex: none; }
@@ -45,11 +45,11 @@ kbd { display: inline-flex; align-items: center; justify-content: center; font: 
   font-variant-numeric: tabular-nums;
 }
 
-/* Badges and pills: 20 px high, 4 px/8 px padding, optically centred text. */
+/* Badges and pills: 19 px high (odd), 12 px text with 9-pixel capitals, 8 px side padding. */
 .badge, .pill {
   display: inline-flex; align-items: center; justify-content: center;
-  height: 20px; padding: 0 8px; border-radius: var(--r);
-  font-size: 11px; font-weight: 500; line-height: 1;
+  height: 19px; padding: 0 8px; border-radius: var(--r);
+  font-size: 12px; font-weight: 500; line-height: 1;
   background: var(--sprite-surface); color: var(--sprite-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -99,7 +99,10 @@ kbd { display: inline-flex; align-items: center; justify-content: center; font: 
   background: var(--sprite-accent); flex: none; align-self: flex-start; margin-top: 6px;
 }
 .strip.side { padding: 0 8px 0 16px; box-shadow: none; }
-.strip.side button { margin-left: auto; width: 26px; padding: 0; }
+.strip.side button { margin-left: auto; width: 27px; padding: 0 0 2px; } /* the + glyph is drawn 1 px below the capitals' middle: lifted so its own ink is centred */
+/* An odd-height control in the 36 px strip: 1 px of top margin puts it on whole pixels (5 above, 4 below),
+   centred on the title's capitals. */
+.strip > button, .strip > .badge, .strip > .pill { margin-top: 1px; }
 
 /* A page of groups. No group has an outline; rows are divided by hairlines. */
 .page { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 24px 32px; }
@@ -175,8 +178,8 @@ kbd { display: inline-flex; align-items: center; justify-content: center; font: 
 .note h1 { font-size: 22px; line-height: 28px; margin-bottom: 8px; }
 .note h2 { font-size: 15px; font-weight: 600; margin: 24px auto 4px; }
 .note p { margin-bottom: 8px; }
-.note .task { display: flex; gap: 8px; align-items: center; padding: 2px 0; }
-.note .task input[type=checkbox] { margin-bottom: 1px; } /* 14 px text: its capitals sit half a pixel above the line's middle */
+.note .task { display: flex; gap: 8px; align-items: flex-start; padding: 2px 0; }
+.note .task input[type=checkbox] { margin-top: 3px; } /* a checkbox before text sits on the first line's capitals, also when the text wraps */
 .note .task.done span { color: var(--sprite-muted); text-decoration: line-through; }
 .note .by-box { box-shadow: -10px 0 0 0 var(--sprite-background), -12px 0 0 0 color-mix(in srgb, var(--sprite-accent) 55%, var(--sprite-background)); }
 

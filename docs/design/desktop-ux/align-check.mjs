@@ -12,6 +12,7 @@
 //   --mock-host                   Inject built-in invented-content Tauri host stand-in
 //   --section <name>              Switch to section (for desktop/ui/index.html)
 //   --screenshot <path>           Save PNG screenshot (only with 1 target/theme/size)
+//   --expect-pairs <n>            Fail unless exactly n text-and-widget pairs are found per page
 //   --pairs                       List every text-and-widget pair with its offset (rule 1)
 //   --json                        Output machine-readable JSON
 //   --chrome <path>               Browser binary (default: chromium / google-chrome)
@@ -51,6 +52,7 @@ Options:
   --mock-host                 Inject built-in invented-content host stand-in for desktop/ui/index.html
   --section <name>            Switch to a section after load (e.g. dashboard, notes, workflows)
   --screenshot <path>         Save PNG screenshot (single target/theme/size)
+  --expect-pairs <n>          Fail unless exactly n text-and-widget pairs are found on each page checked
   --pairs                     List every text-and-widget pair with its offset, not only the failing ones
   --metrics-only              Rule 1 from font metrics alone (default: from rendered glyph pixels)
   --json                      Print JSON report
@@ -76,6 +78,8 @@ Options:
       opts.screenshot = argv[++i];
     } else if (a === "--json") {
       opts.json = true;
+    } else if (a === "--expect-pairs") {
+      opts.expectPairs = Number(argv[++i]);
     } else if (a === "--pairs") {
       opts.pairs = true;
     } else if (a === "--metrics-only") {
@@ -376,6 +380,9 @@ function runBrowserAudit(dotBoxes) {
           capCenter,
           fontSize: parseFloat(cs.fontSize),
           font: `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`,
+          extra: `font-variant-numeric:${cs.fontVariantNumeric};font-feature-settings:${cs.fontFeatureSettings};letter-spacing:${cs.letterSpacing};text-transform:${cs.textTransform};font-weight:${cs.fontWeight}`,
+          full: txt.slice(start, end),
+          single: rects.length === 1,
         });
       }
     }
@@ -385,25 +392,38 @@ function runBrowserAudit(dotBoxes) {
   // ---------------------------------------------------------------------------
   // RULE 1 (first, the owner's priority): TEXT-TO-WIDGET CENTRING
   // Wherever text sits beside or inside a widget, the text's optical centre (the
-  // midpoint of its cap height, from the font's own metrics: never the line box)
+  // midpoint of its cap height, read from rendered glyph pixels: never the line box)
   // is on the widget's vertical centre within 0.5 px. Text inside a button, badge,
-  // pill or key hint is centred both ways within 0.5 px. Every pair is recorded
-  // with its offset (text centre minus widget centre; + means the text is low/right).
+  // pill or key hint is centred both ways within 0.5 px, the horizontal from the
+  // ink of the text's own glyphs. Every pair is recorded with its offset (text
+  // centre minus widget centre; + means the text is low/right).
+  //
+  // One target per kind of row, never "whichever is nearer":
+  //   - the row's text is on one line: that line;
+  //   - several lines, widget BEFORE the text (checkbox, dot, icon): the FIRST line;
+  //   - several lines, widget AFTER the text (switch, button, count): the MIDDLE of
+  //     the block, first line's cap top to last line's baseline.
+  // The row is the widget's nearest ancestor holding text outside the widget; the
+  // search stops at a, button, label, li, tr, header, h1-h6, p, summary. A widget
+  // is "alone" only when that row holds no text or none of its text is on the
+  // widget's line; every widget is listed as paired or alone, with the reason.
   // ---------------------------------------------------------------------------
-  const TOL = 0.5;
   const pairs = [];
+  const coverage = [];
+  window.__alignFields = [];
   const BOX_SEL = 'button, .badge, .pill, .chip, kbd, [role="button"]';
   const FIELD_SEL = 'input[type="text"], input[type="search"], input[type="password"], input[type="email"], input[type="number"], input:not([type]), select';
   const BESIDE_SEL = 'input[type="checkbox"], input[type="radio"], .switch, .toggle, .goal, progress, meter, svg, img, .dot';
   const COUNT_SEL = ".rows > li > .end, .list > li > .end, .group > h2 > span, .num, .count, .state, time";
-  const MAX_ROW_H = 72; // a "row" is never taller than this; above it text is not "beside" a widget
+  const STOP_SEL = "a, button, label, li, tr, header, h1, h2, h3, h4, h5, h6, p, summary";
 
-  function pair(kind, widgetSel, text, dy, dx, note, at) {
-    const p = { kind, widget: widgetSel, text, dy: dy == null ? null : R(dy), dx: dx == null ? null : R(dx), note: note || "", ...(at || {}) };
-    p.metric = p.dy; // from the font's metrics; replaced by the rendered-glyph measure when probes are given
-    pairs.push(p);
+  function pair(kind, widgetSel, text, note, at) {
+    pairs.push({ kind, widget: widgetSel, text: String(text).slice(0, 32), note: note || "", ...at, metric: at.metric == null ? null : R(at.metric), metricDx: at.metricDx == null ? null : R(at.metricDx) });
   }
-  const probe = (r) => ({ font: r.font, baseline: r.baseline });
+  // The glyph whose pixels give the cap height: a flat capital of the text itself where it has
+  // one, else an H in the same font; a symbol with no letter or digit (such as +) is its own glyph.
+  const capOf = (t) => { const m = t.match(/[BDEFHIKLMNPRTXZ]/); return m ? m[0] : /[\p{L}\p{N}]/u.test(t) ? "H" : t; };
+  const probe = (r, ink) => ({ font: r.font, extra: r.extra, baseline: r.baseline, left: r.rect.left, right: r.rect.right, text: r.full, cap: capOf(r.full), ink: !!ink && r.single });
   function linesOf(runs) {
     const lines = [];
     for (const r of [...runs].sort((a, b) => a.baseline - b.baseline)) {
@@ -418,66 +438,80 @@ function runBrowserAudit(dotBoxes) {
     if (r.rect.left >= box.right) return r.rect.left - box.right;
     return 0;
   }
-  // Text beside a widget: nearest text on the widget's line; for stacked lines, the
-  // first line or the middle of the whole block (first cap top to last baseline).
   function besideTarget(startEl, widgetEl, box) {
-    let a = startEl;
-    for (let depth = 0; a && a !== document.body && depth < 6; depth++, a = a.parentElement) {
-      if (a.getBoundingClientRect().height > MAX_ROW_H) return null;
+    for (let a = startEl; a && a !== document.documentElement; a = a.parentElement) {
       const runs = allTextRuns(a).filter((r) => {
         if (widgetEl && widgetEl.contains(r.el)) return false;
         const b = r.el.closest(BOX_SEL);
         return !(b && a.contains(b) && b !== a && !(widgetEl && b.contains(widgetEl)));
       });
-      if (!runs.length) continue;
+      if (!runs.length) {
+        if (a.matches(STOP_SEL)) return { alone: `no text in its <${a.tagName.toLowerCase()}>` };
+        continue;
+      }
       const lines = linesOf(runs);
+      if (!lines.some((l) => l.some((r) => r.capTop < box.bottom && r.baseline > box.top))) return { alone: "no text on its line", lost: a.matches(STOP_SEL) && !(widgetEl && widgetEl.matches(BOX_SEL + ", " + FIELD_SEL)) };
+      const row = sel(a);
       if (lines.length === 1) {
         const near = lines[0].reduce((m, r) => (hGap(r, box) < hGap(m, box) ? r : m));
-        return { y: near.capCenter, text: near.text, note: "", top: probe(near), bottom: probe(near) };
+        return { y: near.capCenter, text: near.full, note: "", target: "line", row, top: probe(near), bottom: probe(near) };
       }
       const first = lines[0][0];
       const lastLine = lines[lines.length - 1][0];
+      const before = (box.left + box.right) / 2 < Math.min(...runs.map((r) => r.rect.left));
+      if (before) return { y: first.capCenter, text: first.full, note: `(before the text: first of ${lines.length} lines)`, target: "first line", row, top: probe(first), bottom: probe(first) };
       const block = (Math.min(...lines[0].map((r) => r.capTop)) + lastLine.baseline) / 2;
-      const cy = (box.top + box.bottom) / 2;
-      return Math.abs(first.capCenter - cy) < Math.abs(block - cy)
-        ? { y: first.capCenter, text: first.text, note: "(first of " + lines.length + " lines)", top: probe(first), bottom: probe(first) }
-        : { y: block, text: first.text, note: "(middle of " + lines.length + "-line block)", top: probe(first), bottom: probe(lastLine) };
+      return { y: block, text: first.full, note: `(after the text: middle of ${lines.length}-line block)`, target: "block middle", row, top: probe(first), bottom: probe(lastLine) };
     }
-    return null;
+    return { alone: "no text around it" };
   }
 
-  // 1a. Text inside a button, badge, pill or key hint: both ways.
+  // 1a. Text inside a button, badge, pill or key hint: both ways, from the glyphs' own ink.
   for (const el of [...document.querySelectorAll(BOX_SEL)].filter(visible)) {
     const r = el.getBoundingClientRect();
     const runs = allTextRuns(el);
     const icons = [...el.querySelectorAll("svg, img")].filter(visible);
-    if (!runs.length && !icons.length) continue;
+    if (!runs.length) continue; // icon-only: the rail checks cover it
     const boxCx = (r.left + r.right) / 2;
     const boxCy = (r.top + r.bottom) / 2;
-    if (!runs.length) continue; // icon-only: the rail checks cover it
     const lines = linesOf(runs);
     const cy = (Math.min(...lines[0].map((x) => x.capTop)) + lines[lines.length - 1][0].baseline) / 2;
-    const rects = runs.map((x) => x.rect).concat(icons.map((i) => i.getBoundingClientRect()));
+    const iconRects = icons.map((i) => i.getBoundingClientRect());
+    const rects = runs.map((x) => x.rect).concat(iconRects);
     const cx = (Math.min(...rects.map((x) => x.left)) + Math.max(...rects.map((x) => x.right))) / 2;
-    pair("inside", sel(el), runs[0].text, cy - boxCy, cx - boxCx, "", { widgetY: boxCy, top: probe(lines[0][0]), bottom: probe(lines[lines.length - 1][0]) });
+    pair("inside", sel(el), runs[0].full, "", {
+      widgetY: boxCy, widgetX: boxCx, top: probe(lines[0][0]), bottom: probe(lines[lines.length - 1][0]),
+      inks: runs.map((x) => probe(x, true)),
+      iconL: iconRects.length ? Math.min(...iconRects.map((x) => x.left)) : null,
+      iconR: iconRects.length ? Math.max(...iconRects.map((x) => x.right)) : null,
+      metric: cy - boxCy, metricDx: cx - boxCx,
+    });
   }
-  // 1b. Text inside a field (computed from the font's metrics: a field's text has no box to read).
+  // 1b. Text inside a field: a copy of the field is drawn with a cap glyph as its value and its pixels read.
   for (const el of [...document.querySelectorAll(FIELD_SEL)].filter(visible)) {
     const text = el.value || el.getAttribute("placeholder") || "";
-    if (!text) continue;
+    if (!text || el.tagName === "SELECT") continue;
     const cs = getComputedStyle(el);
     const fm = fontMetrics(cs);
     const r = el.getBoundingClientRect();
     const top = r.top + parseFloat(cs.borderTopWidth) + parseFloat(cs.paddingTop);
     const bottom = r.bottom - parseFloat(cs.borderBottomWidth) - parseFloat(cs.paddingBottom);
     const baseline = (top + bottom) / 2 + (fm.fAsc - fm.fDesc) / 2;
-    pair("field", sel(el), text.slice(0, 32), baseline - fm.capH / 2 - (r.top + r.bottom) / 2, null, "(computed)");
+    window.__alignFields.push(el);
+    pair("field", sel(el), text, "", {
+      widgetY: (r.top + r.bottom) / 2,
+      field: { field: window.__alignFields.length - 1, cap: capOf(text), font: `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`, extra: "" },
+      metric: baseline - fm.capH / 2 - (r.top + r.bottom) / 2,
+    });
   }
   // 1c. A widget beside text: checkbox, switch, icon, progress bar, button, badge, field.
+  const widgetKind = (el) => el.matches("input") ? (el.type || "text") : el.matches("svg, img") ? "icon" : el.matches("button, [role=button]") ? "button" : el.matches(".badge, .pill, .chip") ? "badge" : (el.classList[0] || el.tagName.toLowerCase());
   for (const el of [...document.querySelectorAll(`${BESIDE_SEL}, ${BOX_SEL}, ${FIELD_SEL}`)].filter(visible)) {
     const r = el.getBoundingClientRect();
     const t = besideTarget(el.parentElement, el, r);
-    if (t) pair("beside", sel(el), t.text, t.y - (r.top + r.bottom) / 2, null, t.note, { widgetY: (r.top + r.bottom) / 2, top: t.top, bottom: t.bottom });
+    if (t.alone) { coverage.push({ widget: sel(el), kind: widgetKind(el), paired: false, why: t.alone, lost: !!t.lost }); continue; }
+    coverage.push({ widget: sel(el), kind: widgetKind(el), paired: true, target: t.target, row: t.row });
+    pair("beside", sel(el), t.text, t.note, { widgetY: (r.top + r.bottom) / 2, top: t.top, bottom: t.bottom, metric: t.y - (r.top + r.bottom) / 2 });
   }
   // 1d. A status dot drawn as ::before/::after, measured from its real box.
   for (const d of dotBoxes || []) {
@@ -485,21 +519,24 @@ function runBrowserAudit(dotBoxes) {
     if (!host || !visible(host)) continue;
     const box = { left: d.x, right: d.x + d.w, top: d.y, bottom: d.y + d.h };
     const t = besideTarget(host, null, box);
-    if (t) pair("dot", sel(host) + d.pseudo, t.text, t.y - (box.top + box.bottom) / 2, null, t.note, { widgetY: (box.top + box.bottom) / 2, top: t.top, bottom: t.bottom });
+    if (t.alone) { coverage.push({ widget: sel(host) + d.pseudo, kind: "dot", paired: false, why: t.alone, lost: true }); continue; }
+    coverage.push({ widget: sel(host) + d.pseudo, kind: "dot", paired: true, target: t.target, row: t.row });
+    pair("dot", sel(host) + d.pseudo, t.text, t.note, { widgetY: (box.top + box.bottom) / 2, top: t.top, bottom: t.bottom, metric: t.y - (box.top + box.bottom) / 2 });
   }
-  // 1e. A count, time or state word beside the row's text.
+  // 1e. A count, time or state word beside the row's text (text on the same line only).
   for (const el of [...document.querySelectorAll(COUNT_SEL)].filter(visible)) {
     if ([...el.querySelectorAll(COUNT_SEL)].some((c) => visible(c) && c.textContent.trim())) continue;
     const own = allTextRuns(el);
     const row = el.closest(".rows > li, .list > li, h2, .strip, .line") || el.parentElement;
-    if (!own.length || !row || row.getBoundingClientRect().height > MAX_ROW_H) continue;
+    if (!own.length || !row) continue;
     const me = own[0];
     const others = allTextRuns(row).filter((x) => !el.contains(x.el) && !x.el.closest(BOX_SEL) &&
       Math.min(x.rect.bottom, me.rect.bottom) - Math.max(x.rect.top, me.rect.top) > 0.5 * Math.min(x.rect.height, me.rect.height));
     if (!others.length) continue;
     const near = others.reduce((m, x) => (hGap(x, me.rect) < hGap(m, me.rect) ? x : m));
-    pair("count", sel(el), `${me.text} | ${near.text}`, me.capCenter - near.capCenter, null, "", { top: probe(me), bottom: probe(me), other: probe(near) });
+    pair("count", sel(el), `${me.text} | ${near.text}`, "", { top: probe(me), bottom: probe(me), other: probe(near), metric: me.capCenter - near.capCenter });
   }
+
 
   // ---------------------------------------------------------------------------
   // 1. ICON RAIL: axis, hit-area centering, selected mark, SVG size & stroke
@@ -781,24 +818,14 @@ function runBrowserAudit(dotBoxes) {
   for (const el of interactiveBadges) {
     if (el.closest("#sidebar") && el.querySelector("svg")) continue;
     const r = el.getBoundingClientRect();
-    if (el.tagName === "BUTTON" && !el.closest("#sidebar") && Math.abs(r.height - 26) > 0.5) {
-      add("control-height", sel(el), `button height is ${R(r.height)}px, expected 26px`, r.height - 26);
+    // Odd heights, so text with 9-pixel capitals (13 and 12 px) is centred exactly: see rule 1.
+    if (el.tagName === "BUTTON" && !el.closest("#sidebar") && Math.abs(r.height - 27) > 0.5) {
+      add("control-height", sel(el), `button height is ${R(r.height)}px, expected 27px`, r.height - 27);
     }
-    const runs = allTextRuns(el);
-    if (runs.length === 1) {
-      const tr = runs[0];
-      const boxCx = (r.left + r.right) / 2;
-      const boxCy = (r.top + r.bottom) / 2;
-      const textCx = (tr.rect.left + tr.rect.right) / 2;
-      const dy = tr.capCenter - boxCy;
-      const dx = textCx - boxCx;
-      if (Math.abs(dy) > 1.25) {
-        add("badge-center", sel(el), `text "${tr.text}" optical center Y ${R(tr.capCenter)} off box center ${R(boxCy)}`, dy);
-      }
-      if (Math.abs(dx) > 1.0) {
-        add("badge-center", sel(el), `text "${tr.text}" center X ${R(textCx)} off box center ${R(boxCx)}`, dx);
-      }
+    if (el.matches(".badge, .pill") && Math.abs(r.height - 19) > 0.5) {
+      add("control-height", sel(el), `badge height is ${R(r.height)}px, expected 19px`, r.height - 19);
     }
+    // Text centring inside these boxes is rule 1 (measured from rendered glyphs), not repeated here.
   }
 
   // ---------------------------------------------------------------------------
@@ -1094,7 +1121,7 @@ function runBrowserAudit(dotBoxes) {
     }
   }
 
-  return { violations, pairs };
+  return { violations, pairs, coverage };
 }
 
 // Elements that draw a status dot as ::before/::after (an empty, sized, filled pseudo-element).
@@ -1163,88 +1190,136 @@ function readPng(buf) {
   return { W, H, lum: (x, y) => px[y * st + x * bpp] * 0.299 + px[y * st + x * bpp + 1] * 0.587 + px[y * st + x * bpp + 2] * 0.114 };
 }
 
-// Draws a black "H" on a white sheet for each probe, in the probe's font and with its baseline at the
-// same fractional pixel position as the page's text, so the glyph is rasterised exactly as the text is.
-function drawProbes(probes, cell) {
+// Draws each probe in black on a white sheet, rasterised as on the page: the cap glyph with its
+// baseline at the same fractional pixel, the text's own glyphs also at the same fractional x, and
+// a field as a copy of itself holding the cap glyph. Returns where each was drawn; stops when full.
+function drawProbes(probes, W, H) {
   const sheet = document.createElement("div");
   sheet.id = "__alignProbes";
   sheet.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:#fff;color:#000;overflow:hidden;margin:0;padding:0";
   document.documentElement.appendChild(sheet);
-  const canvas = document.createElement("canvas").getContext("2d");
-  const out = [];
-  probes.forEach((p, i) => {
+  const ctx = document.createElement("canvas").getContext("2d");
+  const ROW = 64, BASE = 44, out = [];
+  let x = 6, row = 0;
+  const slot = (w) => { if (x + w + 10 > W) { x = 6; row++; } const at = x; x += Math.ceil(w) + 14; return at; };
+  const frac = (v) => v - Math.floor(v);
+  const text = (p, str, fx) => {
     const s = document.createElement("span");
-    s.textContent = "H";
-    s.style.cssText = `position:absolute;left:${4 + i * cell}px;top:0;line-height:normal;letter-spacing:0;white-space:nowrap;font:${p.font};color:#000;`;
+    s.textContent = str;
+    s.style.cssText = `position:absolute;left:0;top:0;white-space:pre;font:${p.font};${p.extra || ""};color:#000;`;
     s.style.lineHeight = "normal";
     sheet.appendChild(s);
-    canvas.font = p.font;
-    const m = canvas.measureText("Hg");
+    ctx.font = p.font;
+    const m = ctx.measureText("Hg");
     const ratio = m.fontBoundingBoxAscent / (m.fontBoundingBoxAscent + m.fontBoundingBoxDescent);
     const range = document.createRange();
     range.selectNodeContents(s);
     const r0 = range.getBoundingClientRect();
-    const b0 = r0.top + r0.height * ratio; // same estimator as the page's runs, so any bias cancels
-    // keep the fractional part of the baseline, move by whole pixels into the sheet
-    const frac = p.baseline - Math.floor(p.baseline);
-    const target = 40 + frac;
-    s.style.top = `${target - b0}px`;
+    const at = slot(r0.width);
+    s.style.left = `${at + fx - r0.left}px`;
+    s.style.top = `${row * ROW + BASE + frac(p.baseline) - (r0.top + r0.height * ratio)}px`; // same estimator as the page's runs, so any bias cancels
     const r1 = range.getBoundingClientRect();
-    out.push({ x: r1.left, w: r1.width, shift: p.baseline - (r1.top + r1.height * ratio) });
-  });
+    return { x0: r1.left - 4, x1: r1.right + 4, y0: row * ROW, y1: (row + 1) * ROW, dy: p.baseline - (r1.top + r1.height * ratio), dx: p.left - r1.left };
+  };
+  for (const p of probes) {
+    const o = {};
+    if (p.field != null) {
+      const el = window.__alignFields[p.field], cs = getComputedStyle(el), r = el.getBoundingClientRect();
+      const c = el.cloneNode(false);
+      c.removeAttribute("id"); c.removeAttribute("placeholder");
+      c.value = p.cap;
+      const at = slot(60);
+      c.style.cssText = `position:absolute;margin:0;left:${at}px;top:${row * ROW + 12 + frac(r.top)}px;box-sizing:border-box;width:60px;height:${r.height}px;` +
+        `font:${p.font};line-height:${cs.lineHeight};padding:${cs.paddingTop} 4px ${cs.paddingBottom} 4px;border-style:solid;border-color:transparent;` +
+        `border-width:${cs.borderTopWidth} 0 ${cs.borderBottomWidth} 0;background:#fff;color:#000;-webkit-text-fill-color:#000;box-shadow:none;outline:none;`;
+      sheet.appendChild(c);
+      const r1 = c.getBoundingClientRect();
+      o.cap = { x0: r1.left, x1: r1.right, y0: row * ROW, y1: (row + 1) * ROW, dy: r.top - r1.top, dx: 0 };
+    } else {
+      o.cap = text(p, p.cap, 0);
+      if (p.ink) o.ink = text(p, p.text, frac(p.left));
+    }
+    if ((row + 1) * ROW > H) break;
+    out.push(o);
+  }
   return out;
 }
 
-// Rendered cap top and baseline (page coordinates) for each probe, from the screenshot's pixels.
-async function renderedCaps(cdp, sessionId, probes, width) {
-  const cell = 24, per = Math.max(1, Math.floor((width - 8) / cell)), res = [];
-  for (let start = 0; start < probes.length; start += per) {
-    const batch = probes.slice(start, start + per);
-    const placed = (await cdp.send("Runtime.evaluate", { expression: `(${drawProbes.toString()})(${JSON.stringify(batch)}, ${cell})`, returnByValue: true }, sessionId)).result.value;
+// Ink box of one drawn probe, from the screenshot's pixels, with anti-aliased edges read as coverage.
+function inkBox(img, c) {
+  const x0 = Math.max(0, Math.floor(c.x0)), x1 = Math.min(img.W - 1, Math.ceil(c.x1)), y0 = Math.max(0, c.y0), y1 = Math.min(img.H, c.y1) - 1;
+  const rows = new Array(y1 - y0 + 1).fill(0), cols = new Array(x1 - x0 + 1).fill(0);
+  let max = 0;
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const d = 255 - img.lum(x, y);
+    if (d > rows[y - y0]) rows[y - y0] = d;
+    if (d > cols[x - x0]) cols[x - x0] = d;
+    if (d > max) max = d;
+  }
+  if (max < 60) return null;
+  const edge = (a) => {
+    const n = a.map((v) => v / max), first = n.findIndex((v) => v > 0.1), last = n.length - 1 - [...n].reverse().findIndex((v) => v > 0.1);
+    return [first + (1 - n[first]), last + n[last]];
+  };
+  const [top, bottom] = edge(rows), [left, right] = edge(cols);
+  return { top: y0 + top + c.dy, bottom: y0 + bottom + c.dy, left: x0 + left + c.dx, right: x0 + right + c.dx };
+}
+
+// Rendered boxes (page coordinates) for each probe: { cap, ink }.
+async function renderedProbes(cdp, sessionId, probes, size) {
+  const res = [];
+  while (res.length < probes.length) {
+    const batch = probes.slice(res.length, res.length + 60);
+    const placed = (await cdp.send("Runtime.evaluate", { expression: `(${drawProbes.toString()})(${JSON.stringify(batch)}, ${size.w}, ${size.h})`, returnByValue: true }, sessionId)).result.value || [];
     const { data } = await cdp.send("Page.captureScreenshot", { format: "png" }, sessionId);
     await cdp.send("Runtime.evaluate", { expression: `document.getElementById("__alignProbes")?.remove()` }, sessionId);
+    if (!placed.length) { res.push({}); continue; }
     const img = readPng(Buffer.from(data, "base64"));
-    for (const pl of placed) {
-      const x0 = Math.max(0, Math.floor(pl.x)), x1 = Math.min(img.W - 1, Math.ceil(pl.x + pl.w));
-      // the darkest column is the H's left stem; its rows give the cap height as drawn
-      let best = x0, bestSum = -1;
-      for (let x = x0; x <= x1; x++) { let sum = 0; for (let y = 10; y < 70 && y < img.H; y++) sum += 255 - img.lum(x, y); if (sum > bestSum) { bestSum = sum; best = x; } }
-      const cov = [];
-      let max = 0;
-      for (let y = 0; y < 80 && y < img.H; y++) { const d = 255 - img.lum(best, y); cov.push(d); if (d > max) max = d; }
-      const c = cov.map((v) => v / (max || 1));
-      const first = c.findIndex((v) => v > 0.1), last = c.length - 1 - [...c].reverse().findIndex((v) => v > 0.1);
-      res.push({ top: first + (1 - c[first]) + pl.shift, bottom: last + c[last] + pl.shift });
-    }
+    for (const pl of placed) res.push({ cap: pl.cap && inkBox(img, pl.cap), ink: pl.ink && inkBox(img, pl.ink) });
   }
   return res;
 }
 
 // Rule 1 verdicts: offsets from the rendered glyphs (text optical centre minus widget centre).
-async function judgePairs(cdp, sessionId, pairs, violations, width, useMetrics) {
+async function judgePairs(cdp, sessionId, pairs, violations, size, useMetrics) {
   const TOL = 0.5, R = (n) => Math.round(n * 100) / 100, probes = [];
-  if (!useMetrics) for (const p of pairs) for (const k of ["top", "bottom", "other"]) if (p[k]) { p[k].i = probes.length; probes.push(p[k]); }
-  const caps = probes.length ? await renderedCaps(cdp, sessionId, probes, width) : [];
+  const reg = (pr) => { if (pr) { pr.i = probes.length; probes.push(pr); } };
+  if (!useMetrics) for (const p of pairs) { reg(p.top); reg(p.bottom); reg(p.other); reg(p.field); (p.inks || []).forEach((k) => k.ink && reg(k)); }
+  const got = probes.length ? await renderedProbes(cdp, sessionId, probes, size) : [];
+  const cap = (pr) => (pr && pr.i != null && got[pr.i] && got[pr.i].cap) || null;
   const out = [];
   for (const p of pairs) {
-    let dy = p.metric, how = "metrics";
-    if (p.top && p.top.i != null) {
-      const textY = (caps[p.top.i].top + caps[p.bottom.i].bottom) / 2;
-      const ref = p.other ? (caps[p.other.i].top + caps[p.other.i].bottom) / 2 : p.widgetY;
-      dy = R(textY - ref); how = "rendered";
+    let dy = p.metric, dx = p.metricDx, how = "metrics", note = p.note, lost = false;
+    if (!useMetrics) {
+      how = "rendered";
+      const t = cap(p.field || p.top), b = cap(p.field || p.bottom), o = p.other ? cap(p.other) : null;
+      if (!t || !b || (p.other && !o)) lost = true;
+      else dy = R((t.top + b.bottom) / 2 - (p.other ? (o.top + o.bottom) / 2 : p.widgetY));
+      if (p.inks) {
+        let L = p.iconL ?? Infinity, Rt = p.iconR ?? -Infinity, layout = false;
+        for (const k of p.inks) {
+          const ink = k.i != null && got[k.i] && got[k.i].ink;
+          if (ink) { L = Math.min(L, ink.left); Rt = Math.max(Rt, ink.right); }
+          else { layout = true; L = Math.min(L, k.left); Rt = Math.max(Rt, k.right); }
+        }
+        dx = R((L + Rt) / 2 - p.widgetX);
+        if (layout) note += " (dx from layout boxes: wrapped text)";
+      }
     }
-    const q = { kind: p.kind, widget: p.widget, text: p.text, dy, dx: p.dx, metric: p.metric, how, note: p.note };
-    q.ok = (dy == null || Math.abs(dy) <= TOL) && (q.dx == null || Math.abs(q.dx) <= TOL);
+    const q = { kind: p.kind, widget: p.widget, text: p.text, dy, dx, metric: p.metric, how, note };
+    q.ok = !lost && (dy == null || Math.abs(dy) <= TOL) && (dx == null || Math.abs(dx) <= TOL);
     out.push(q);
-    if (!q.ok) {
+    if (lost) violations.unshift({ rule: "text-widget-coverage", selector: p.widget, detail: `[${p.kind}] text "${p.text}" could not be measured from its rendered glyphs`, offset: null });
+    else if (!q.ok) {
       const parts = [];
       if (dy != null && Math.abs(dy) > TOL) parts.push(`dy=${dy}px`);
-      if (q.dx != null && Math.abs(q.dx) > TOL) parts.push(`dx=${q.dx}px`);
-      violations.unshift({ rule: "text-widget-center", selector: p.widget, detail: `[${p.kind}] text "${p.text}" optical centre off widget centre (${parts.join(", ")}; limit ${TOL}px) ${p.note}`, offset: dy != null && Math.abs(dy) > TOL ? dy : q.dx });
+      if (dx != null && Math.abs(dx) > TOL) parts.push(`dx=${dx}px`);
+      violations.unshift({ rule: "text-widget-center", selector: p.widget, detail: `[${p.kind}] text "${p.text}" optical centre off widget centre (${parts.join(", ")}; limit ${TOL}px) ${note}`, offset: dy != null && Math.abs(dy) > TOL ? dy : dx });
     }
   }
   return out;
 }
+
 
 async function checkTarget(cdp, target, theme, size, opts) {
   const { targetId } = await cdp.send("Target.createTarget", { url: "about:blank" });
@@ -1321,7 +1396,9 @@ async function checkTarget(cdp, target, theme, size, opts) {
       throw new Error(`Audit error: ${evalRes.exceptionDetails.text || JSON.stringify(evalRes.exceptionDetails)}`);
     }
     const found = evalRes.result.value || { violations: [], pairs: [] };
-    found.pairs = await judgePairs(cdp, sessionId, found.pairs, found.violations, size.w, opts.metricsOnly);
+    for (const c of found.coverage || []) if (c.lost) found.violations.unshift({ rule: "text-widget-coverage", selector: c.widget, detail: `[${c.kind}] shares a row with text but is on none of its lines (${c.why}): not paired`, offset: null });
+    if (opts.expectPairs != null && found.pairs.length !== opts.expectPairs) found.violations.unshift({ rule: "text-widget-coverage", selector: "(page)", detail: `${found.pairs.length} text-and-widget pairs found, ${opts.expectPairs} expected`, offset: found.pairs.length - opts.expectPairs });
+    found.pairs = await judgePairs(cdp, sessionId, found.pairs, found.violations, size, opts.metricsOnly);
     return found;
   } finally {
     await cdp.send("Target.closeTarget", { targetId }).catch(() => {});
@@ -1338,9 +1415,9 @@ async function main() {
     for (const target of opts.targets) {
       for (const theme of opts.themes) {
         for (const size of opts.sizes) {
-          const { violations, pairs } = await checkTarget(browser.cdp, target, theme, size, opts);
+          const { violations, pairs, coverage = [] } = await checkTarget(browser.cdp, target, theme, size, opts);
           totalViolations += violations.length;
-          results.push({ target, theme, size: `${size.w}x${size.h}`, violations, pairs });
+          results.push({ target, theme, size: `${size.w}x${size.h}`, violations, pairs, coverage });
         }
       }
     }
@@ -1368,6 +1445,15 @@ async function main() {
       const bad = r.pairs.filter((p) => !p.ok);
       const max = r.pairs.reduce((m, p) => Math.max(m, Math.abs(p.dy || 0), Math.abs(p.dx || 0)), 0);
       console.log(`${bad.length ? `FAIL (${bad.length})` : "PASS"}  ${r.target}  [${r.theme}, ${r.size}]  ${r.pairs.length} pairs, worst ${max.toFixed(2)}px`);
+      const kinds = {};
+      for (const p of r.pairs) kinds[p.kind] = (kinds[p.kind] || 0) + 1;
+      const alone = {};
+      for (const c of r.coverage.filter((c) => !c.paired)) { const k = `${c.kind}: ${c.why}`; alone[k] = (alone[k] || 0) + 1; }
+      const paired = {};
+      for (const c of r.coverage.filter((c) => c.paired)) { const k = `${c.kind} -> ${c.target}`; paired[k] = (paired[k] || 0) + 1; }
+      const list = (o) => Object.entries(o).map(([k, n]) => `${n} ${k}`).join(", ") || "none";
+      console.log(`  pairs: ${list(kinds)}`);
+      console.log(`  widgets: ${r.coverage.length} found; paired with text: ${list(paired)}; alone: ${list(alone)}`);
       for (const p of opts.pairs ? r.pairs : bad) {
         console.log(`  ${p.ok ? "ok " : "OFF"} dy ${fmt(p.dy)} dx ${fmt(p.dx)} (metrics ${fmt(p.metric)})  ${p.kind.padEnd(6)} ${p.widget}  "${p.text}" ${p.note}`);
       }
