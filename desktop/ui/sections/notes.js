@@ -15,7 +15,10 @@
   // (GET /v1/changes waits for it); the core does not listen to it yet.
   const FETCH_EVERY = 2000;
 
+  // The two panes say what they are, so the grid's keylines (--key-* in
+  // notes.css) are worked out for each: the list and the open note.
   const side = el('div', 'notes-side');
+  side.dataset.pane = 'list';
   const head = el('header', 'strip side');
   const add = el('button', '', '+');
   add.title = 'New note (Ctrl N)';
@@ -23,6 +26,7 @@
   const rows = el('nav', 'notes-list');
   side.append(head, rows);
   const pane = el('div', 'notes-pane');
+  pane.dataset.pane = 'main';
   const bar = el('header', 'strip');
   const title = el('h1', 'notes-title');
   const mark = el('span', 'notes-mark state');
@@ -172,7 +176,7 @@
   }
 
   // ---- the state mark, and sending ----
-  const words = { saved: 'Saved', syncing: 'Syncing…', offline: 'Offline · kept on this desktop' };
+  const words = { saved: 'Saved', syncing: 'Saving…', offline: 'Offline · kept on this desktop' };
   function state(name) {
     mark.dataset.state = name;
     mark.textContent = open ? words[name] : '';
@@ -233,10 +237,12 @@
 
   function draw() {
     rows.replaceChildren(...notes.map(note => {
-      const row = el('button', open && open.id === note.id ? 'on' : '');
+      // A row is a link, not a button: it takes none of the app's control sizes.
+      const row = el('a', open && open.id === note.id ? 'on' : '');
+      row.href = '#';
       row.append(el('span', 'title', note.title || 'New note'),
         el('span', 'last', (ago(note.at) || '') + (note.unsent ? ' · not on the box yet' : '')));
-      row.onclick = () => pick(note.id);
+      row.onclick = event => { event.preventDefault(); pick(note.id); };
       return row;
     }));
     if (!notes.length) rows.append(el('p', 'empty', 'No notes yet.'));
