@@ -39,6 +39,8 @@
   }
   const label = name => { const s = String(name).replace(/_/g, ' '); return s.charAt(0).toUpperCase() + s.slice(1); };
   const show = value => value == null ? '' : typeof value === 'object' ? JSON.stringify(value, null, 2) : String(value);
+  // Who wrote it, without the box's own prefixes.
+  const writer = name => name.startsWith('agent:') ? name.slice(6) : name.startsWith('device:') ? 'One of your devices' : name;
   const theType = () => types.find(t => t.type === kind);
 
   function row(title, under, end, on, act) {
@@ -76,7 +78,9 @@
     try { d = await call('memory_list', { kind, own: t.own, query, page }); }
     catch (e) { if (mine === turn) rowsBox.replaceChildren(el('p', 'error', String(e))); return; }
     if (mine !== turn) return;
-    const rows = d.rows.map(r => row(r.title, r.snippet || '', when(r.at), r.id === open, () => openRecord(r.id)));
+    // Redrawing the rows takes the keyboard away from the one it was on.
+    const had = rowsBox.contains(document.activeElement);
+    const rows = d.rows.map(r => row(r.title, [when(r.at), r.snippet].filter(Boolean).join(' · '), '', r.id === open, () => openRecord(r.id)));
     rows.forEach((li, i) => { li.dataset.id = d.rows[i].id; });
     rowsBox.replaceChildren(sprite.list(rows, query ? 'Nothing found.' : 'Nothing here yet.'));
     const back = el('button', 'quiet', 'Newer'), on = el('button', 'quiet', 'Older');
@@ -87,7 +91,13 @@
     pager.replaceChildren(back, el('span', 'note', 'Page ' + (page + 1)), on);
     pager.hidden = page === 0 && !d.more;
     if (!search.isConnected) listCol.replaceChildren(search, rowsBox, pager);
-    if (focus) { const first = rowsBox.querySelector('li.on') || rowsBox.querySelector('li'); if (first) first.focus(); }
+    if (focus || had) rest();
+  }
+
+  // The keyboard goes back to the open record's row, or the first one.
+  function rest() {
+    const li = rowsBox.querySelector('li.on') || rowsBox.querySelector('li');
+    (li || root).focus();
   }
 
   async function openRecord(id) {
@@ -125,17 +135,17 @@
     parts.push(el('h1', '', r.title || 'Untitled'));
     if (r.own) {
       parts.push(facts([['Type', label(r.type)], ['Created', when(r.created_at)], ['Last changed', when(r.updated_at)],
-        ['Written by', (r.writers || []).join(', ')]]));
+        ['Written by', [...new Set((r.writers || []).map(writer))].join(', ')]]));
       const bar = el('div', 'row start');
       if (editing) {
         const save = el('button', 'main', 'Save'), cancel = el('button', '', 'Cancel');
         save.onclick = saveEdit;
-        cancel.onclick = () => { editing = false; drawOne(); };
+        cancel.onclick = () => { editing = false; drawOne(); rest(); };
         bar.append(save, cancel, el('kbd', '', 'Ctrl S'));
       } else if (asking) {
         const yes = el('button', 'm-danger', 'Delete'), no = el('button', '', 'Keep');
         yes.onclick = remove;
-        no.onclick = () => { asking = false; drawOne(); };
+        no.onclick = () => { asking = false; drawOne(); rest(); };
         bar.append(el('span', '', 'Delete this?'), yes, no);
       } else {
         const edit = el('button', '', 'Edit'), del = el('button', 'quiet', 'Delete');
@@ -176,7 +186,7 @@
       else if (key.startsWith('field:')) { const k = key.slice(6); if (value !== show(record.fields[k])) edits.push({ op: 'set_field', key: k, value }); }
       else { const id = key.slice(6); if (value !== blocks[id]) edits.push({ op: 'set_text', block: id, text: value }); }
     }
-    if (!edits.length) { editing = false; return drawOne(); }
+    if (!edits.length) { editing = false; drawOne(); return rest(); }
     await change(edits, false);
   }
 
@@ -193,12 +203,14 @@
       record = d.record;
       note = 'This was changed on the box while you had it open. Nothing was saved. This is how it is now.';
       drawOne();
+      rest();
       return loadList();
     }
     note = '';
-    if (d.removed) { open = ''; record = null; drawOne(); return loadTypes().then(() => { const li = rowsBox.querySelector('li'); if (li) li.focus(); }); }
+    if (d.removed) { open = ''; record = null; drawOne(); root.focus(); return loadTypes().then(rest); }
     record = d.record;
     drawOne();
+    rest();
     loadList();
   }
 
@@ -213,7 +225,7 @@
       return void saveEdit();
     }
     if (key === 'Escape') {
-      if (editing || asking) { editing = false; asking = false; drawOne(); const li = rowsBox.querySelector('li.on'); if (li) li.focus(); }
+      if (editing || asking) { editing = false; asking = false; drawOne(); rest(); }
       else if (at === search && search.value) { search.value = ''; query = ''; page = 0; loadList(); }
       else if (typingIn) at.blur();
       return;

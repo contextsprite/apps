@@ -1,5 +1,5 @@
 /* Memory: types, the records of one, and one record in full. */
-#s-memory { display: grid; grid-template-columns: 200px minmax(240px, 340px) 1fr; }
+#s-memory { display: grid; grid-template-columns: 170px minmax(220px, 300px) minmax(0, 1fr); }
 #s-memory > * { overflow-y: auto; padding: 24px 16px; min-width: 0; }
 #s-memory > * + * { border-left: 1px solid var(--sprite-border); }
 #s-memory .m-one { padding: 24px; }
