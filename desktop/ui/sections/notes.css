@@ -50,6 +50,21 @@
 /* The app's plain rules for controls (app.css: button, textarea, label, kbd) stop at the editor's
    edge: inside it they are taken back, at the lowest weight, so every rule of the editor's own wins. */
 :where(.notes-editor) :is(button, textarea, label, kbd) { all: revert; }
+/* The app's text-input rule (app.css, input:not([type=checkbox]):not([type=radio])) and its
+   focus outline outweigh the editor's single-class rules (.blx-search-input, etc.). Take them
+   back inside the editor and give each editor input its own border, surface, padding and size. */
+:where(.notes-editor) input:not([type=checkbox]):not([type=radio]) {
+  width: auto; height: auto; padding: 0; border: none; border-radius: 0; background: transparent;
+}
+:where(.notes-editor) input:not([type=checkbox]):not([type=radio]):focus { outline: none; outline-offset: 0; }
+.notes-editor input:is(.blx-search-input, .blx-search-replace-input) { padding: 5px 8px; }
+.notes-editor input:is(.blx-link-popover-input, .blx-image-url-input, .blx-date-picker-repeat-num) {
+  border: 1px solid var(--blx-border-input); background: var(--blx-surface); border-radius: 6px;
+}
+.notes-editor input.blx-link-popover-input { padding: 5px 8px; border-radius: 5px; }
+.notes-editor input.blx-image-url-input { padding: 5px 10px; }
+.notes-editor input.blx-date-picker-repeat-num { width: 48px; padding: 5px 6px; border-color: var(--blx-border); }
+.notes-editor input:is(.blx-link-popover-input, .blx-image-url-input, .blx-date-picker-repeat-num):focus { border-color: var(--blx-accent); }
 /* The app's checkbox size (app.css, input[type=checkbox]) outweighs the editor's own rule for a
    task's box and left it 5 px above its text: the editor's size and place are given back. */
 .notes-editor input.blx-checklist-checkbox { width: var(--_check-size); height: var(--_check-size); margin: revert; margin-top: calc((var(--_line) - var(--_check-size)) / 2 + 3px); accent-color: revert; }
