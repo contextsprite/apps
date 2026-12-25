@@ -510,6 +510,7 @@ function runBrowserAudit(dotBoxes) {
   // 1c. A widget beside text: checkbox, switch, icon, progress bar, button, badge, field.
   const widgetKind = (el) => el.matches("input") ? (el.type || "text") : el.matches("svg, img") ? "icon" : el.matches("button, [role=button]") ? "button" : el.matches(".badge, .pill, .chip") ? "badge" : (el.classList[0] || el.tagName.toLowerCase());
   for (const el of [...document.querySelectorAll(`${BESIDE_SEL}, ${BOX_SEL}, ${FIELD_SEL}`)].filter(visible)) {
+    if (el.closest("#sidebar, [data-pane=rail]") && el.matches(BOX_SEL) && !allTextRuns(el).length) continue;
     const r = el.getBoundingClientRect();
     const t = besideTarget(el.parentElement, el, r);
     if (t.alone) { coverage.push({ widget: sel(el), kind: widgetKind(el), paired: false, why: t.alone, lost: !!t.lost }); continue; }

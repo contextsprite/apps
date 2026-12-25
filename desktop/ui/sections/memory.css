@@ -1,7 +1,9 @@
 /* Memory: types, the records of one, and one record in full. */
 #s-memory { display: grid; grid-template-columns: 170px minmax(220px, 300px) minmax(0, 1fr); }
 #s-memory > * { display: flex; flex-direction: column; overflow: hidden; padding: 0; min-width: 0; min-height: 0; }
-#s-memory > * + * { border-left: 1px solid var(--hair); }
+#s-memory > * + * { box-shadow: inset 1px 0 0 var(--hair); }
+#s-memory .m-types { --key-list: 170px; }
+#s-memory .m-list { --key-list: 300px; }
 #s-memory > * > .strip.side { padding: 0 16px; }
 #s-memory .m-body { flex: 1; min-height: 0; overflow-y: auto; padding: 16px; }
 #s-memory .m-one .m-body { padding: 16px 24px 32px; }
@@ -20,4 +22,5 @@
 #s-memory .m-danger { background: var(--sprite-danger); border-color: var(--sprite-danger); color: var(--sprite-background); }
 #s-memory textarea { resize: vertical; }
 #s-memory button, #s-memory input:not([type=checkbox]) { height: 27px; }
+#s-memory .strip button { margin-top: 1px; }
 #s-memory input:not([type=checkbox]) { padding-bottom: 2px; }

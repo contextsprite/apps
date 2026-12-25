@@ -3,6 +3,8 @@
   const { call, item, list, ago } = sprite;
   const root = $('s-sources');
   const left = el('div'), right = el('div');
+  left.dataset.pane = 'list';
+  right.dataset.pane = 'main';
   const leftHead = el('header', 'strip side');
   const leftTitle = el('h1', '', 'Sources');
   const leftState = el('span', 'state');
