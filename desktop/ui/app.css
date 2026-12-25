@@ -201,7 +201,6 @@ label.check { display: flex; align-items: center; gap: 8px; margin: 12px 0 4px; 
 }
 .list .text { min-width: 0; overflow-wrap: anywhere; padding: 4px 0; }
 .list > li.two { min-height: 42px; line-height: 18px; }
-.list > li.two > .text { padding: 4px 0 3px; }
 .list > li.two:has(input, button) { align-items: center; }
 .list > li.pick {
   position: relative; cursor: pointer; margin: 0 calc(-1 * var(--key-hang)); padding: 0 var(--key-hang);
@@ -217,7 +216,7 @@ label.check { display: flex; align-items: center; gap: 8px; margin: 12px 0 4px; 
 .empty { color: var(--sprite-muted); margin: 0; }
 .bad { color: var(--sprite-danger); }
 dl.facts { display: grid; grid-template-columns: fit-content(40%) 1fr; margin: 0; font-variant-numeric: tabular-nums; }
-dl.facts > * { min-height: 30px; padding: 4px 0; line-height: 21px; border-bottom: 1px solid var(--hair); overflow-wrap: anywhere; }
+dl.facts > * { min-height: 30px; padding: 4px 0; line-height: 21px; background: linear-gradient(var(--hair), var(--hair)) bottom / 100% 1px no-repeat; overflow-wrap: anywhere; }
 dl.facts dt { color: var(--sprite-muted); padding-right: 16px; }
 dl.facts dd { margin: 0; text-align: right; }
 

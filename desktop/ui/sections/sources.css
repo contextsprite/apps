@@ -6,6 +6,7 @@
   #s-sources .s-body { padding-left: 16px; padding-right: 16px; }
 }
 #s-sources .log { margin: 0; font: 12px/20px ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
-#s-sources label.check { margin: 0 0 12px; line-height: 21px; gap: 9px; }
+#s-sources label.check { margin: 0 0 12px; line-height: 21px; gap: 8px; }
 #s-sources input[type=checkbox] { width: 15px; height: 15px; }
+#s-sources label.check input[type=checkbox] { margin-right: calc(var(--key-text) - 23px); }
 #s-sources .strip button { height: 27px; margin-top: 1px; }

@@ -44,7 +44,7 @@
 }
 .tile .lead, .tile .figure { color: var(--sprite-muted); }
 .tile .answers { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-.tile button { min-height: 27px; height: auto; max-width: 100%; white-space: normal; }
+.tile button { min-height: 27px; height: auto; max-width: 100%; padding: 4px 10px; line-height: 17px; white-space: normal; }
 .dash .list small { display: inline; margin-left: 8px; line-height: inherit; }
 .dash .text { flex: 1; }
 .dash li.check { gap: 8px; }

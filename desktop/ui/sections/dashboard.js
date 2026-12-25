@@ -30,7 +30,8 @@
         const button = el('button', '', word);
         button.onclick = async () => {
           for (const b of answers.children) b.disabled = true;
-          try { await call('reply_run', { run: c.run, word }); } catch (e) { sprite.banner(String(e)); }
+          try { await call('reply_run', { run: c.run, word }); }
+          catch (e) { for (const b of answers.children) b.disabled = false; return sprite.banner(String(e)); }
           load();
         };
         answers.append(button);
@@ -42,7 +43,7 @@
 
   // The secondary label follows the title on the same baseline where it fits.
   function item(title, detail, end) {
-    const row = sprite.item(title, '', end);
+    const row = sprite.item(title, '', ...(end ? [end] : []));
     if (detail) row.firstElementChild.append(el('small', '', detail));
     return row;
   }
@@ -85,7 +86,7 @@
       done.onchange = async () => {
         done.disabled = true;
         try { await call('todo_done', { id: t.id }); }
-        catch (e) { done.checked = false; done.disabled = false; sprite.banner(String(e)); }
+        catch (e) { done.checked = false; done.disabled = false; return sprite.banner(String(e)); }
         load();
       };
       const due = [day(t.due_at), t.every && 'every ' + t.every].filter(Boolean).join(' · ');
