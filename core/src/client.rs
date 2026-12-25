@@ -183,3 +183,21 @@ impl Client {
         self.send("POST", path, serde_json::to_vec(body).unwrap_or_default(), false, None)
     }
 }
+
+impl Client {
+    /// A `POST` as an assistant: not signed by the device, carrying the
+    /// assistant's token. The status and the body come back as they are.
+    pub fn post_bearer(&self, path: &str, token: &str, body: &serde_json::Value) -> Result<(u16, String)> {
+        let resp = self
+            .http
+            .post(format!("{}{path}", self.base))
+            .bearer_auth(token)
+            .header("content-type", "application/json")
+            .header("accept", "application/json, text/event-stream")
+            .body(serde_json::to_vec(body).unwrap_or_default())
+            .send()
+            .map_err(offline)?;
+        let status = resp.status().as_u16();
+        Ok((status, resp.text().map_err(offline)?))
+    }
+}

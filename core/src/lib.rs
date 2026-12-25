@@ -17,6 +17,7 @@ pub use devices::{CarriedSprite, DeviceRow, JoinCodeRow, JoinWait, SECRET_PERSON
 mod lease;
 mod lines;
 mod local;
+mod memory;
 mod workflows;
 
 pub use lease::{LeaseOutcome, answer_lease, answer_lease_unwoken, answer_run};
