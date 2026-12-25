@@ -1,0 +1,25 @@
+/* Variant C: cut-down text sidebar (140 px, 116 px under 1000 wide), no key hints,
+   no ask field, no footer name, no fill. */
+#app { grid-template-columns: 140px minmax(0, 1fr); }
+#sidebar {
+  background: var(--sprite-background);
+  border-right: 1px solid var(--hair);
+  padding: 6px 8px;
+  gap: 0;
+}
+#sidebar nav a {
+  color: var(--sprite-muted);
+}
+#sidebar nav a:hover { background: var(--sprite-surface); color: var(--sprite-text); }
+#sidebar nav a.on { background: var(--sprite-accent-soft); color: var(--sprite-text); font-weight: 600; }
+
+/* Keep total navigation under a third on every screen:
+   1280 wide: Dashboard 140 (10.9%), Notes 140+232=372 (29.1%), Workflows 140+280=420 (32.8%).
+   900 wide:  Dashboard 116 (12.9%), Notes 116+180=296 (32.9%), Workflows 116+180=296 (32.9%). */
+.panes.wide { grid-template-columns: 280px minmax(0, 1fr); }
+
+@media (max-width: 1000px) {
+  #app { grid-template-columns: 116px minmax(0, 1fr); }
+  #sidebar { padding: 6px; }
+  .panes, .panes.wide { grid-template-columns: 180px minmax(0, 1fr); }
+}

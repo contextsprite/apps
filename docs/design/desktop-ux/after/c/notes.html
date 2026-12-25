@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sprite: Notes (variant C, cut-down sidebar)</title>
+<link rel="stylesheet" href="../after.css">
+<link rel="stylesheet" href="nav.css">
+<!-- Add #dark or #light to the address to choose the theme; without it the system's setting is followed. -->
+<script>if (location.hash) document.documentElement.dataset.theme = location.hash.slice(1);</script>
+</head>
+<body>
+<main id="app">
+  <aside id="sidebar" aria-label="Sections">
+    <nav>
+      <a href="dashboard.html" title="Dashboard (1)"><span>Dashboard</span></a>
+      <a title="Chat (2)"><span>Chat</span></a>
+      <a class="on" href="notes.html" title="Notes (3)"><span>Notes</span></a>
+      <a title="Memory (4)"><span>Memory</span></a>
+      <a title="Sources (5)"><span>Sources</span></a>
+      <a href="workflows.html" title="Workflows (6)"><span>Workflows</span></a>
+      <a title="Settings (7)"><span>Settings</span></a>
+    </nav>
+  </aside>
+  <div id="content">
+    <div class="panes">
+      <div class="list">
+        <header class="strip side"><h1>Notes</h1><button title="New note (Ctrl N)">+</button></header>
+        <nav class="scroll notes">
+          <a class="on"><span>Allotment plan for spring</span><span class="small">2 hours ago</span></a>
+          <a><span>Questions for the roofer</span><span class="small">5 hours ago</span></a>
+          <a><span>Book club: The Lighthouse Stevensons</span><span class="small">1 day ago</span></a>
+          <a><span>Packing list, Lisbon</span><span class="small">2 days ago</span></a>
+          <a><span>Bread: what worked</span><span class="small">3 days ago</span></a>
+          <a><span>Bike service notes</span><span class="small">6 days ago</span></a>
+          <a><span>Present ideas</span><span class="small">9 days ago</span></a>
+          <a><span>Reading list</span><span class="small">12 days ago</span></a>
+          <a><span>Choir rota</span><span class="small">20 days ago</span></a>
+        </nav>
+      </div>
+      <div class="one">
+        <header class="strip"><span class="state saved">Saved</span></header>
+        <article class="note">
+          <h1>Allotment plan for spring</h1>
+          <p>Plot 14 gets the morning sun on the east bed, so the early crops go there. The west bed stays under cover until the last frost, which the society reckons is the second week of April.</p>
+          <h2>To sow in March</h2>
+          <div class="task done"><input type="checkbox" checked><span>Broad beans, two rows along the fence</span></div>
+          <div class="task"><input type="checkbox"><span>First early potatoes, chitted since February</span></div>
+          <div class="task"><input type="checkbox"><span>Onion sets between the rhubarb and the path</span></div>
+          <h2>To buy</h2>
+          <p class="by-box" title="Last changed by the box">Fleece, twelve canes, a bag of sharp sand and slug traps. The garden centre on Mill Lane closes at four on Sundays.</p>
+          <p>Ask Priya whether the water butt can be shared with plot 15 again this year.</p>
+        </article>
+      </div>
+    </div>
+  </div>
+</main>
+</body>
+</html>

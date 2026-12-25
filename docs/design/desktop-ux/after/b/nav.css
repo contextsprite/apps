@@ -1,0 +1,56 @@
+/* Variant B: no sidebar; sections in the 36 px title strip, Ask via Ctrl K only. */
+#app { display: flex; flex-direction: column; }
+#content { flex: 1; }
+
+.topbar {
+  flex: none;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--hair);
+  background: var(--sprite-background);
+}
+.topbar nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+.topbar nav a {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--r);
+  color: var(--sprite-muted);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.topbar nav a:hover { background: var(--sprite-surface); color: var(--sprite-text); }
+.topbar nav a.on { background: var(--sprite-accent-soft); color: var(--sprite-text); font-weight: 600; }
+.topbar .meta {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.topbar .state { font-size: 12px; color: var(--sprite-muted); }
+.topbar .state.saved::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 6px; background: var(--sprite-accent); }
+.topbar button.icon { width: 26px; padding: 0; }
+
+/* In Notes and Workflows, the top strip already names the section and holds its action,
+   so the list and detail start directly below with comfortable top padding. */
+.panes > .list > .scroll { padding-top: 8px; }
+.flow-title { font-size: 16px; font-weight: 600; margin-bottom: 16px; }
+
+/* Navigation totals: Dashboard 0 px (0% / 0%), Notes 232 / 200 px (18.1% / 22.2%),
+   Workflows 300 / 200 px (23.4% / 22.2%). All under a third. */
+@media (max-width: 1000px) {
+  .topbar { padding: 0 12px; gap: 8px; }
+  .topbar nav a { padding: 0 6px; }
+  .panes, .panes.wide { grid-template-columns: 200px minmax(0, 1fr); }
+}

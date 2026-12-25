@@ -79,9 +79,13 @@ quiet mark beside a paragraph the box changed, the keyboard shortcuts, the captu
    a row is a tick box or a quiet text button, not a filled one.
 6. **List rows: 30 px for one line, 42 px for two.** The second piece of information goes on the
    same line in muted 12 px where it fits. The selected row has the soft accent fill and no border.
-7. **Navigation takes at most a third of the window.** Sidebar 184 px with 28 px rows; a second
-   list 232 px (300 where rows carry a switch). Under 1000 px wide: sidebar 148, second list 200,
-   key hints hidden, side-by-side groups stack. Never three navigation columns under 1000 px.
+7. **Navigation takes at most a third of the window.** The primary navigation is an open choice
+   between three quieter variants (see "Navigation: three variants" below): **A** a 44 px icon rail,
+   **B** no sidebar (sections in the 36 px top strip), or **C** a cut-down text sidebar (140 px,
+   116 px under 1000 wide, no fill). Notes and Workflows keep their second list, sized so primary +
+   second list stays under 33.3% at both 1280 and 900 wide (A and B: 232 / 300 px at 1280, 200 px
+   under 1000; C: 232 / 280 px at 1280, 180 px under 1000). Side-by-side groups stack under 1000
+   wide. Never three navigation columns under 1000 px.
 8. **A 36 px title strip tops each pane**, and holds only: what is open (13 px semibold), its state
    ("Saved", "On · by Sprite"), and the pane's one action ("+", "Run now"). No large page title; the
    sidebar already says where you are. The app's name is not repeated inside the window.
@@ -115,6 +119,37 @@ What the redrawn screens leave out: they are pictures, not the app; nothing can 
 "Done" on a to-do became a tick box and goals gained a 4 px bar; both show what is already there
 in another shape, and either can be dropped without touching the rules.
 
+## Navigation: three variants (open choice)
+
+After reviewing the first redraw, the owner noted the 184 px sidebar was still "too big and busy"
+(and on Workflows, 184 + 300 = 484 px was 38% at 1280, and 148 + 200 = 348 px was 39% at 900).
+Three quieter navigation variants are drawn in `after/a/`, `after/b/`, and `after/c/` across all
+three screens (Dashboard, Notes, Workflows; light and dark) with the rest of each screen unchanged:
+
+- **Variant A — Icon rail (`after/a/`):** 44 px rail on the window background with a 1 px hairline,
+  seven 32 px icon buttons (Settings anchored at the bottom), no visible labels (section name and
+  shortcut on hover), no key hints, no Ask field.
+- **Variant B — Top strip (`after/b/`):** no sidebar at all. The seven sections sit as a quiet row
+  of words in the 36 px top strip, with the pane's state and action at the right end. Ask/search is
+  reached by `Ctrl K` only.
+- **Variant C — Cut-down text sidebar (`after/c/`):** 140 px text sidebar (116 px under 1000 wide),
+  no background fill (sits on the window background behind a 1 px hairline), 28 px rows, no key
+  hints, no Ask field, no footer name.
+
+**Where the removed things went (all three variants):**
+- **Ask field:** opened as a command/ask overlay with `Ctrl K` instead of occupying permanent chrome.
+- **Person's name ("Sam"):** lives in Settings, not repeated on every screen.
+- **Key hints (`1`–`7`, `Ctrl K`):** shortcuts still work; shown in hover tooltips and Settings
+  rather than printed beside every item.
+
+**Measurements (all combinations stay under a third of the window):**
+
+| Variant | Primary nav | Dashboard nav share (1280 / 900) | Notes total nav (1280 / 900) | Workflows total nav (1280 / 900) | Items in view (Dashboard / Notes / Workflows) |
+|---|---|---|---|---|---|
+| **A. Icon rail** | 44 px (both) | 44 px (3.4% / 4.9%) | 276 px (21.6%) / 244 px (27.1%) | 344 px (26.9%) / 244 px (27.1%) | 18/18 (1280), 10/18 (900) · 9/9 · 9/9 |
+| **B. Top strip** | 0 px side (36 px top) | 0 px (0% / 0%) | 232 px (18.1%) / 200 px (22.2%) | 300 px (23.4%) / 200 px (22.2%) | 18/18 (1280), 10/18 (900) · 9/9 · 9/9 |
+| **C. Cut-down sidebar** | 140 px (116 px <1000) | 140 px (10.9%) / 116 px (12.9%) | 372 px (29.1%) / 296 px (32.9%) | 420 px (32.8%) / 296 px (32.9%) | 18/18 (1280), 9/18 (900) · 9/9 · 9/9 |
+
 ## Build cards, in order
 
 Each is an hour or less. Paths are under `desktop/`.
@@ -128,17 +163,21 @@ Each is an hour or less. Paths are under `desktop/`.
 3. **Lists and facts without boxes.** `.list`, `dl.facts`, `.words`, `.log` lose fill and outline;
    rows 30 and 42 px with hairlines. `ui/app.css`, `ui/app.js` (`item`), `ui/sections/sources.css`,
    `ui/sections/workflows.css`, `ui/sections/memory.css`.
-4. **Sidebar.** 184 px, 28 px rows, no "Sprite" row on Linux, 148 px under 1000 wide.
-   `ui/index.html`, `ui/app.css`.
-5. **Title strip instead of page titles.** One strip per pane; remove the 22 px titles.
-   `ui/index.html`, `ui/app.css`, `ui/app.js`, `ui/sections/dashboard.js`, `workflows.js`,
-   `sources.js`, `memory.js`.
+4. **Navigation (pick variant A, B or C with the owner).** Replace the 208 px sidebar with the
+   chosen variant (A: 44 px icon rail; B: 36 px top strip, no sidebar; C: 140 px un-filled text
+   sidebar, 116 px under 1000 wide), move Ask to a `Ctrl K` overlay, remove the "Sprite" row,
+   footer name and printed key hints. `ui/index.html`, `ui/app.css`, `ui/app.js`.
+5. **Title strip instead of page titles.** One 36 px strip per pane (or shared with the top nav
+   strip if variant B is chosen); remove the 22 px titles. `ui/index.html`, `ui/app.css`,
+   `ui/app.js`, `ui/sections/dashboard.js`, `workflows.js`, `sources.js`, `memory.js`.
 6. **Dashboard.** Approvals as the one card, workflow tiles as unboxed text, to-do, goals and pages
    in a side column that stacks under 1000 wide. `ui/sections/dashboard.js`, `dashboard.css`.
-7. **Notes and Chat side lists.** 232 px, tighter rows, the state in the strip, 620 px note column.
-   `ui/sections/notes.css`, `notes.js`, `chat.css`.
-8. **Workflows as two panes.** List on the left with box and machine workflows, the open one on
-   the right. `ui/index.html`, `ui/sections/workflows.js`, `workflows.css`, `machine.js`.
+7. **Notes and Chat side lists.** Second list width from the chosen navigation variant (rule 7:
+   232 px at 1280; 200 px under 1000 for A/B, 180 px for C), tighter rows, state in the strip,
+   620 px note column. `ui/sections/notes.css`, `notes.js`, `chat.css`.
+8. **Workflows as two panes.** List on the left with box and machine workflows (width from rule 7
+   for the chosen variant), the open one on the right. `ui/index.html`,
+   `ui/sections/workflows.js`, `workflows.css`, `machine.js`, `machine.css`.
 9. **Machine steps and runs as lines.** No box per step, run output as plain indented text.
    `ui/sections/machine.js`, `machine.css`.
 10. **Settings as plain rows.** Facts in two columns of rows under group headings; devices as rows.

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sprite: Notes (variant A, icon rail)</title>
+<link rel="stylesheet" href="../after.css">
+<link rel="stylesheet" href="nav.css">
+<!-- Add #dark or #light to the address to choose the theme; without it the system's setting is followed. -->
+<script>if (location.hash) document.documentElement.dataset.theme = location.hash.slice(1);</script>
+</head>
+<body>
+<main id="app">
+  <aside id="sidebar" aria-label="Sections">
+    <nav>
+      <a href="dashboard.html" title="Dashboard (1)" aria-label="Dashboard"><svg viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="9" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="2.5" y="9" width="4.5" height="4.5" rx="1"/><rect x="9" y="9" width="4.5" height="4.5" rx="1"/></svg></a>
+      <a title="Chat (2)" aria-label="Chat"><svg viewBox="0 0 16 16"><path d="M3 4.5A1.5 1.5 0 0 1 4.5 3h7A1.5 1.5 0 0 1 13 4.5v5a1.5 1.5 0 0 1-1.5 1.5H7l-3 2.5V11H4.5A1.5 1.5 0 0 1 3 9.5z"/></svg></a>
+      <a class="on" href="notes.html" title="Notes (3)" aria-label="Notes"><svg viewBox="0 0 16 16"><path d="M4 2.5h5.5L12.5 5.5v8a1 1 0 0 1-1 1h-7.5a1 1 0 0 1-1-1v-10a1 1 0 0 1 1-1z"/><path d="M9.5 2.5v3h3M5.5 8h5M5.5 10.5h3.5"/></svg></a>
+      <a title="Memory (4)" aria-label="Memory"><svg viewBox="0 0 16 16"><path d="M8 2.5 2.5 5.5 8 8.5l5.5-3zM2.5 8.5 8 11.5l5.5-3M2.5 11.5 8 14.5l5.5-3"/></svg></a>
+      <a title="Sources (5)" aria-label="Sources"><svg viewBox="0 0 16 16"><path d="M3 9.5V4a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v5.5M2.5 9.5h3l1 1.5h3l1-1.5h3v3a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1z"/></svg></a>
+      <a href="workflows.html" title="Workflows (6)" aria-label="Workflows"><svg viewBox="0 0 16 16"><circle cx="4.5" cy="4" r="1.5"/><circle cx="4.5" cy="12" r="1.5"/><circle cx="11.5" cy="8" r="1.5"/><path d="M6 4h2a2 2 0 0 1 2 2v.5M6 12h2a2 2 0 0 0 2-2v-.5"/></svg></a>
+      <a class="bottom" title="Settings (7)" aria-label="Settings"><svg viewBox="0 0 16 16"><path d="M2.5 4.5h3.5M9 4.5h4.5M2.5 8h7.5M13 8h.5M2.5 11.5h2.5M8 11.5h5.5"/><circle cx="7.5" cy="4.5" r="1.5"/><circle cx="11.5" cy="8" r="1.5"/><circle cx="6.5" cy="11.5" r="1.5"/></svg></a>
+    </nav>
+  </aside>
+  <div id="content">
+    <div class="panes">
+      <div class="list">
+        <header class="strip side"><h1>Notes</h1><button title="New note (Ctrl N)">+</button></header>
+        <nav class="scroll notes">
+          <a class="on"><span>Allotment plan for spring</span><span class="small">2 hours ago</span></a>
+          <a><span>Questions for the roofer</span><span class="small">5 hours ago</span></a>
+          <a><span>Book club: The Lighthouse Stevensons</span><span class="small">1 day ago</span></a>
+          <a><span>Packing list, Lisbon</span><span class="small">2 days ago</span></a>
+          <a><span>Bread: what worked</span><span class="small">3 days ago</span></a>
+          <a><span>Bike service notes</span><span class="small">6 days ago</span></a>
+          <a><span>Present ideas</span><span class="small">9 days ago</span></a>
+          <a><span>Reading list</span><span class="small">12 days ago</span></a>
+          <a><span>Choir rota</span><span class="small">20 days ago</span></a>
+        </nav>
+      </div>
+      <div class="one">
+        <header class="strip"><span class="state saved">Saved</span></header>
+        <article class="note">
+          <h1>Allotment plan for spring</h1>
+          <p>Plot 14 gets the morning sun on the east bed, so the early crops go there. The west bed stays under cover until the last frost, which the society reckons is the second week of April.</p>
+          <h2>To sow in March</h2>
+          <div class="task done"><input type="checkbox" checked><span>Broad beans, two rows along the fence</span></div>
+          <div class="task"><input type="checkbox"><span>First early potatoes, chitted since February</span></div>
+          <div class="task"><input type="checkbox"><span>Onion sets between the rhubarb and the path</span></div>
+          <h2>To buy</h2>
+          <p class="by-box" title="Last changed by the box">Fleece, twelve canes, a bag of sharp sand and slug traps. The garden centre on Mill Lane closes at four on Sundays.</p>
+          <p>Ask Priya whether the water butt can be shared with plot 15 again this year.</p>
+        </article>
+      </div>
+    </div>
+  </div>
+</main>
+</body>
+</html>

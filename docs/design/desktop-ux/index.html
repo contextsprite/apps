@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sprite desktop: before and after</title>
 <style>
   :root { color-scheme: light dark; font: 14px/1.5 system-ui, sans-serif; }
@@ -10,16 +11,68 @@
   p { margin: 0 0 8px; max-width: 80ch; }
   .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
   .pair.small { grid-template-columns: repeat(2, minmax(0, 450px)); }
-  figure { margin: 0; } figcaption { font-size: 12px; opacity: .7; margin-bottom: 4px; }
+  .tri { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
+  figure { margin: 0; } figcaption { font-size: 12px; opacity: .75; margin-bottom: 4px; }
   img { width: 100%; height: auto; display: block; border: 1px solid color-mix(in srgb, currentColor 25%, transparent); }
   .all { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
   a { color: inherit; }
+  table.nav-summary { border-collapse: collapse; font-size: 12px; margin: 12px 0 16px; width: 100%; max-width: 1040px; }
+  table.nav-summary th, table.nav-summary td { text-align: left; padding: 5px 10px 5px 0; border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent); vertical-align: top; }
+  table.nav-summary th { opacity: .7; font-weight: 600; }
+  .nav-variants { padding-bottom: 24px; border-bottom: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
+  .nav-variants h2 { margin-top: 20px; }
+  @media (max-width: 960px) {
+    body { padding: 12px; }
+    .tri { gap: 8px; }
+    .tri figcaption { font-size: 11px; }
+    table.nav-summary { font-size: 11px; }
+  }
 </style>
 </head>
 <body>
 <h1>Sprite desktop: the prototype as it is, and three screens redrawn</h1>
 <p>Left: the prototype (branch proto/desktop at 74c4ebe) with invented content. Right: the same content redrawn to the rules in <a href="review.md">review.md</a>. Colours and font are unchanged. Each pair is drawn to the same scale: a 1280 by 800 window, then a 900 by 600 one.</p>
-<p>The redrawn screens are plain HTML and CSS; open them and resize the window: <a href="after/dashboard.html">Dashboard</a> (<a href="after/dashboard.html#light">light</a>, <a href="after/dashboard.html#dark">dark</a>) · <a href="after/notes.html">Notes, with a note open</a> (<a href="after/notes.html#light">light</a>, <a href="after/notes.html#dark">dark</a>) · <a href="after/workflows.html">Workflows, with one open</a> (<a href="after/workflows.html#light">light</a>, <a href="after/workflows.html#dark">dark</a>).</p>
+
+<section class="nav-variants">
+<h2>Navigation: three variants</h2>
+<p>Three quieter alternatives to the 184 px sidebar, applied to the same redrawn Dashboard, Notes and Workflows screens. In all three, the Ask field moves to a <code>Ctrl K</code> overlay, the person's name ("Sam") lives in Settings, and key hints (<code>1</code>–<code>7</code>) stay on hover and in Settings rather than beside every item. Tap any image to open the full HTML page.</p>
+<table class="nav-summary">
+  <thead><tr><th>Variant</th><th>Nav width</th><th>Dashboard share (1280 / 900)</th><th>Notes total nav (1280 / 900)</th><th>Workflows total nav (1280 / 900)</th><th>Dashboard items in view</th></tr></thead>
+  <tbody>
+    <tr><td><strong>A. Icon rail</strong></td><td>44 px rail, no labels (name on hover)</td><td>3.4% / 4.9%</td><td>276 px (21.6%) / 244 px (27.1%)</td><td>344 px (26.9%) / 244 px (27.1%)</td><td>18 of 18 (1280) · 10 of 18 (900)</td></tr>
+    <tr><td><strong>B. Top strip</strong></td><td>0 px side (sections in 36 px top strip)</td><td>0% / 0%</td><td>232 px (18.1%) / 200 px (22.2%)</td><td>300 px (23.4%) / 200 px (22.2%)</td><td>18 of 18 (1280) · 10 of 18 (900)</td></tr>
+    <tr><td><strong>C. Cut-down sidebar</strong></td><td>140 px text only, no fill (116 px &lt;1000)</td><td>10.9% / 12.9%</td><td>372 px (29.1%) / 296 px (32.9%)</td><td>420 px (32.8%) / 296 px (32.9%)</td><td>18 of 18 (1280) · 9 of 18 (900)</td></tr>
+  </tbody>
+</table>
+<p>Workflows pages: A (<a href="after/a/workflows.html#light">light</a>, <a href="after/a/workflows.html#dark">dark</a>) · B (<a href="after/b/workflows.html#light">light</a>, <a href="after/b/workflows.html#dark">dark</a>) · C (<a href="after/c/workflows.html#light">light</a>, <a href="after/c/workflows.html#dark">dark</a>). All three variants keep total navigation under a third of the window on Notes and Workflows at both 1280 and 900 wide.</p>
+
+<h3>Dashboard — Light (1280 by 800)</h3>
+<div class="tri">
+  <figure><figcaption><strong>A.</strong> Icon rail, 44 px (<a href="after/a/dashboard.html#light">open</a>)</figcaption><a href="after/a/dashboard.html#light"><img src="after/shots/a-dashboard-light-1280.png" alt="Dashboard, variant A icon rail, light, 1280 by 800"></a></figure>
+  <figure><figcaption><strong>B.</strong> Top strip, 0 px side (<a href="after/b/dashboard.html#light">open</a>)</figcaption><a href="after/b/dashboard.html#light"><img src="after/shots/b-dashboard-light-1280.png" alt="Dashboard, variant B top strip, light, 1280 by 800"></a></figure>
+  <figure><figcaption><strong>C.</strong> Cut-down sidebar, 140 px (<a href="after/c/dashboard.html#light">open</a>)</figcaption><a href="after/c/dashboard.html#light"><img src="after/shots/c-dashboard-light-1280.png" alt="Dashboard, variant C cut-down sidebar, light, 1280 by 800"></a></figure>
+</div>
+<h3>Dashboard — Dark (1280 by 800)</h3>
+<div class="tri">
+  <figure><figcaption><strong>A.</strong> Icon rail, 44 px (<a href="after/a/dashboard.html#dark">open</a>)</figcaption><a href="after/a/dashboard.html#dark"><img src="after/shots/a-dashboard-dark-1280.png" alt="Dashboard, variant A icon rail, dark, 1280 by 800"></a></figure>
+  <figure><figcaption><strong>B.</strong> Top strip, 0 px side (<a href="after/b/dashboard.html#dark">open</a>)</figcaption><a href="after/b/dashboard.html#dark"><img src="after/shots/b-dashboard-dark-1280.png" alt="Dashboard, variant B top strip, dark, 1280 by 800"></a></figure>
+  <figure><figcaption><strong>C.</strong> Cut-down sidebar, 140 px (<a href="after/c/dashboard.html#dark">open</a>)</figcaption><a href="after/c/dashboard.html#dark"><img src="after/shots/c-dashboard-dark-1280.png" alt="Dashboard, variant C cut-down sidebar, dark, 1280 by 800"></a></figure>
+</div>
+<h3>Notes — Light (1280 by 800)</h3>
+<div class="tri">
+  <figure><figcaption><strong>A.</strong> 44 + 232 px = 21.6% (<a href="after/a/notes.html#light">open</a>)</figcaption><a href="after/a/notes.html#light"><img src="after/shots/a-notes-light-1280.png" alt="Notes, variant A icon rail, light, 1280 by 800"></a></figure>
+  <figure><figcaption><strong>B.</strong> 0 + 232 px = 18.1% (<a href="after/b/notes.html#light">open</a>)</figcaption><a href="after/b/notes.html#light"><img src="after/shots/b-notes-light-1280.png" alt="Notes, variant B top strip, light, 1280 by 800"></a></figure>
+  <figure><figcaption><strong>C.</strong> 140 + 232 px = 29.1% (<a href="after/c/notes.html#light">open</a>)</figcaption><a href="after/c/notes.html#light"><img src="after/shots/c-notes-light-1280.png" alt="Notes, variant C cut-down sidebar, light, 1280 by 800"></a></figure>
+</div>
+<h3>Notes — Dark (1280 by 800)</h3>
+<div class="tri">
+  <figure><figcaption><strong>A.</strong> 44 + 232 px = 21.6% (<a href="after/a/notes.html#dark">open</a>)</figcaption><a href="after/a/notes.html#dark"><img src="after/shots/a-notes-dark-1280.png" alt="Notes, variant A icon rail, dark, 1280 by 800"></a></figure>
+  <figure><figcaption><strong>B.</strong> 0 + 232 px = 18.1% (<a href="after/b/notes.html#dark">open</a>)</figcaption><a href="after/b/notes.html#dark"><img src="after/shots/b-notes-dark-1280.png" alt="Notes, variant B top strip, dark, 1280 by 800"></a></figure>
+  <figure><figcaption><strong>C.</strong> 140 + 232 px = 29.1% (<a href="after/c/notes.html#dark">open</a>)</figcaption><a href="after/c/notes.html#dark"><img src="after/shots/c-notes-dark-1280.png" alt="Notes, variant C cut-down sidebar, dark, 1280 by 800"></a></figure>
+</div>
+</section>
+
+<p style="margin-top:20px">Original redrawn screens (with 184 px sidebar): <a href="after/dashboard.html">Dashboard</a> (<a href="after/dashboard.html#light">light</a>, <a href="after/dashboard.html#dark">dark</a>) · <a href="after/notes.html">Notes, with a note open</a> (<a href="after/notes.html#light">light</a>, <a href="after/notes.html#dark">dark</a>) · <a href="after/workflows.html">Workflows, with one open</a> (<a href="after/workflows.html#light">light</a>, <a href="after/workflows.html#dark">dark</a>).</p>
 <p>One thing these images cannot show: on this workstation the real window draws everything 1.36 times larger than the left-hand images (finding 1 in the review). The last section has captures of the real window.</p>
 
 <h2>Dashboard</h2>

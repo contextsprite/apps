@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sprite: Workflows (variant B, top strip)</title>
+<link rel="stylesheet" href="../after.css">
+<link rel="stylesheet" href="nav.css">
+<!-- Add #dark or #light to the address to choose the theme; without it the system's setting is followed. -->
+<script>if (location.hash) document.documentElement.dataset.theme = location.hash.slice(1);</script>
+</head>
+<body>
+<main id="app">
+  <header class="topbar">
+    <nav aria-label="Sections">
+      <a href="dashboard.html" title="Dashboard (1)">Dashboard</a>
+      <a title="Chat (2)">Chat</a>
+      <a href="notes.html" title="Notes (3)">Notes</a>
+      <a title="Memory (4)">Memory</a>
+      <a title="Sources (5)">Sources</a>
+      <a class="on" href="workflows.html" title="Workflows (6)">Workflows</a>
+      <a title="Settings (7)">Settings</a>
+    </nav>
+    <div class="meta">
+      <span class="state">On · by Sprite</span>
+      <button>Run now</button>
+    </div>
+  </header>
+  <div id="content">
+    <div class="panes wide">
+      <div class="list">
+        <div class="scroll">
+          <h2>On your box</h2>
+          <ul class="rows pick">
+            <li class="two"><span class="text">Morning report<small>41 runs · by Sprite</small></span><span class="end"><input type="checkbox" title="On" checked></span></li>
+            <li class="two on"><span class="text">Bill reminders<small>12 runs · by Sprite</small></span><span class="end"><input type="checkbox" title="On" checked></span></li>
+            <li class="two"><span class="text">Parcel tracking<small>7 runs · 1 under way · by Sprite</small></span><span class="end"><input type="checkbox" title="On" checked></span></li>
+            <li class="two"><span class="text">Leave on time<small>3 runs · by Sam</small></span><span class="end"><input type="checkbox" title="On"></span></li>
+            <li class="two"><span class="text">Weekly review<small>5 runs · by Sprite</small></span><span class="end"><input type="checkbox" title="On" checked></span></li>
+            <li class="two"><span class="text">Inbox triage<small>Waiting for your yes</small></span><span class="end"><input type="checkbox" title="On" disabled></span></li>
+          </ul>
+          <h2>On this machine</h2>
+          <ul class="rows pick">
+            <li class="two"><span class="text">File scanned letters<small>Last run 3 hours ago: done</small></span><span class="end"><input type="checkbox" title="On" checked></span></li>
+            <li class="two"><span class="text">Back up photos<small>Waiting for your yes</small></span><span class="end"><input type="checkbox" title="On" checked></span></li>
+            <li class="two"><span class="text">Tidy downloads<small>Not run yet</small></span><span class="end"><input type="checkbox" title="On"></span></li>
+          </ul>
+        </div>
+      </div>
+      <div class="one">
+        <div class="flow">
+          <h1 class="flow-title">Bill reminders</h1>
+          <section class="group">
+            <h2>In words</h2>
+            <div class="words">
+              <div class="when">Every day at 08:00</div>
+              <div>Look at the bills that are not paid</div>
+              <div>If one is due within three days</div>
+              <div class="in">Show it on the dashboard and ask whether it is paid</div>
+              <div class="in">Send a notice to your phone</div>
+            </div>
+          </section>
+          <section class="group">
+            <h2>Runs <span>12</span></h2>
+            <ul class="rows">
+              <li><span class="text">Done<small>2 bills shown</small></span><span class="end">2 hours ago</span></li>
+              <li><span class="text">Done<small>Nothing due</small></span><span class="end">1 day ago</span></li>
+              <li><span class="text">Waiting<small>Are both paid?</small></span><span class="end">2 days ago</span></li>
+            </ul>
+          </section>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+</body>
+</html>
