@@ -1,4 +1,4 @@
-// Writes the stylesheet and the fonts next to the script that vite has just built.
+// Writes the stylesheet, the fonts and the libraries' licence texts next to the script that vite has just built.
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -17,4 +17,10 @@ for (const name of readdirSync(join(root, "fonts"))) {
   copyFileSync(join(root, "fonts", name), join(out, "fonts", name));
 }
 
-console.log(`wrote editor.css and fonts to ${out}`);
+// The icon set and the code highlighter are inside the script; their licences ask for the notice to travel with it.
+mkdirSync(join(out, "licences"), { recursive: true });
+for (const name of readdirSync(join(root, "licences"))) {
+  copyFileSync(join(root, "licences", name), join(out, "licences", name));
+}
+
+console.log(`wrote editor.css, fonts and licences to ${out}`);

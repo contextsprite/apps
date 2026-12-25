@@ -421,9 +421,9 @@ describe("markdownToBlocks", () => {
 
   it("parses indented code fences (e.g. under a list item)", () => {
     const md = [
-      '1. **Plugin renders clickable element** (checkbox) in `render()`, line 64:',
+      '1. **Stop the click at the button** (sample) in `setup()`, step 2:',
       '   ```typescript',
-      '   checkbox.addEventListener("click", (e) => {',
+      '   button.addEventListener("click", (e) => {',
       '     e.stopPropagation();',
       '   });',
       '   ```',

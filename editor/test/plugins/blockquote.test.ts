@@ -21,7 +21,7 @@ describe("blockquotePlugin", () => {
 
   it("renders a blockquote wrapping a contenteditable p", () => {
     const container = document.createElement("div");
-    const content = AttributedString.fromPlain("To be or not to be");
+    const content = AttributedString.fromPlain("A quiet word for later");
     const ce = blockquotePlugin.render(container, content, {});
     expect(ce).not.toBeNull();
     expect(ce!.tagName).toBe("P");
@@ -29,7 +29,7 @@ describe("blockquotePlugin", () => {
     const bq = container.querySelector("blockquote");
     expect(bq).not.toBeNull();
     expect(bq!.classList.contains("blx-blockquote")).toBe(true);
-    expect(ce!.textContent).toBe("To be or not to be");
+    expect(ce!.textContent).toBe("A quiet word for later");
   });
 
   it("provides conversion targets", () => {

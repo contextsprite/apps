@@ -203,10 +203,10 @@ describe("blocksToMarkdown", () => {
     const md = blocksToMarkdown([
       block("paragraph", "", {}, [
         { text: "visit ", attributes: {} },
-        { text: "Google", attributes: { href: "https://google.com" } },
+        { text: "Example", attributes: { href: "https://example.org" } },
       ]),
     ]);
-    expect(md).toBe("visit [Google](https://google.com)\n");
+    expect(md).toBe("visit [Example](https://example.org)\n");
   });
 
   it("handles combined bold+italic", () => {

@@ -23,6 +23,7 @@ The build writes:
 | `editor-bound.js` | One script. Defines the global `SpriteEditor` with `mountBound`. No WebAssembly. |
 | `editor.css` | One stylesheet: font faces, then the editor's styles. |
 | `fonts/` | Inter and JetBrains Mono (woff2) with their licence texts. |
+| `licences/` | The licence texts of the two libraries inside the script: Lucide (icons, ISC) and Prism (code colours, MIT). |
 
 `vite.bound.config.ts` is the only build config and `src/bound/index.ts` the
 only entry. `desktop/ui/editor/demo-bound.html` is written by hand, not by the
@@ -63,6 +64,7 @@ back to system fonts.
 - `src/bound/` — the `SpriteEditor.mountBound` entry and the binding to a host.
 - `src/fonts.css`, `fonts/` — font faces and files.
 - `style.css` — the editor's stylesheet.
+- `licences/` — licence texts of the bundled libraries, copied from their npm packages.
 - `scripts/copy-assets.mjs` — second half of the build.
 
 ## Shortcuts taken in this prototype
