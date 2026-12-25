@@ -42,7 +42,7 @@
   async function load() {
     let d;
     try { d = await call('dashboard'); } catch (e) { return sprite.banner(String(e)); }
-    const out = [el('h1', '', sprite.state.person ? 'Hello, ' + sprite.state.person : 'Dashboard')];
+    const out = [];
 
     if (d.approvals.length) {
       out.push(el('h2', '', 'Needs attention'), list(d.approvals.map(a =>

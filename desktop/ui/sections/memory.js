@@ -60,7 +60,7 @@
 
   function drawTypes() {
     const rows = types.map(t => row(label(t.type), '', String(t.count), t.type === kind, () => choose(t.type)));
-    typesCol.replaceChildren(el('h1', '', 'Memory'), sprite.list(rows, 'Nothing here yet.'));
+    typesCol.replaceChildren(sprite.list(rows, 'Nothing here yet.'));
   }
 
   function choose(type) {
@@ -132,7 +132,7 @@
     if (!r) return oneCol.replaceChildren(...(note ? [el('p', 'error', note)] : []));
     const parts = [];
     if (note) parts.push(el('p', 'm-note', note));
-    parts.push(el('h1', '', r.title || 'Untitled'));
+    parts.push(el('h2', '', r.title || 'Untitled'));
     if (r.own) {
       parts.push(facts([['Type', label(r.type)], ['Created', when(r.created_at)], ['Last changed', when(r.updated_at)],
         ['Written by', [...new Set((r.writers || []).map(writer))].join(', ')]]));

@@ -18,7 +18,7 @@
       const row = item(s.name, (kinds[s.connector] || {}).name || s.connector, state);
       return sprite.pick(row, s.id === picked, () => { picked = s.id; load(); });
     });
-    left.replaceChildren(el('h1', '', 'Sources'), el('h2', '', 'Yours'), list(rows, 'No sources yet.'));
+    left.replaceChildren(el('h2', '', 'Yours'), list(rows, 'No sources yet.'));
     if (d.kinds.length) {
       left.append(el('h2', '', 'On your box'), list(d.kinds.map(k => item(k.name, k.about, 'Version ' + k.version)), ''));
     }
@@ -57,7 +57,7 @@
     const actions = el('div', 'row start');
     actions.append(look);
     const log = el('pre', 'log', s.log.join('\n'));
-    right.replaceChildren(el('h1', '', s.name), toggle, facts, actions,
+    right.replaceChildren(el('h2', '', s.name), toggle, facts, actions,
       el('h2', '', 'What it has been doing'), s.log.length ? log : el('p', 'empty', 'Nothing yet.'));
   }
 

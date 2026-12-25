@@ -12,6 +12,14 @@ const el = (tag, cls, text) => {
   return node;
 };
 
+const STRIPS = {
+  dashboard: () => ['Today', new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })],
+  memory: () => ['Memory', ''],
+  sources: () => ['Sources', ''],
+  workflows: () => ['Workflows', ''],
+  settings: () => ['Settings', ''],
+};
+
 const sprite = {
   call: window.__TAURI__.core.invoke,
   order: ['dashboard', 'chat', 'notes', 'memory', 'sources', 'workflows', 'settings'],
@@ -28,7 +36,22 @@ const sprite = {
     this.current = name;
     localStorage.setItem('section', name);
     for (const each of this.order) $('s-' + each).hidden = each !== name;
-    for (const button of $('sections').children) button.classList.toggle('on', button.dataset.section === name);
+    for (const button of $('sections').children) {
+      const on = button.dataset.section === name;
+      button.classList.toggle('on', on);
+      if (on) button.setAttribute('aria-current', 'page');
+      else button.removeAttribute('aria-current');
+    }
+    const strip = $('pane-strip');
+    const info = STRIPS[name];
+    strip.hidden = !info;
+    if (info) {
+      const [title, sub] = info();
+      $('pane-title').textContent = title;
+      $('pane-sub').textContent = sub;
+      $('pane-sub').hidden = !sub;
+      $('pane-state').textContent = '';
+    }
     const to = this.sections[name];
     // The keyboard is in the section now: Tab reaches its first row, and
     // Page Down and End scroll it.
@@ -80,7 +103,7 @@ const sprite = {
 
   // One row: a title, a smaller line under it, and what stands at the end.
   item(title, under, ...end) {
-    const item = el('li');
+    const item = el('li', under ? 'two' : '');
     const text = el('div', '', title);
     if (under) text.append(el('small', '', under));
     item.append(text);
@@ -88,6 +111,7 @@ const sprite = {
     return item;
   },
 };
+window.sprite = sprite;
 
 let again = 0;          // the timer that looks at a locked or unreachable box again
 
@@ -101,7 +125,6 @@ async function begin() {
   $('app').hidden = !state.paired;
   $('unkept').hidden = state.kept !== false;
   if (!state.paired) return $('join-addr').focus();
-  $('who').textContent = state.person || '';
   if (!sprite.current) {
     const saved = localStorage.getItem('section');
     sprite.go(sprite.order.includes(saved) ? saved : 'dashboard');
@@ -145,12 +168,48 @@ function fresh() {
   sprite.sections.chat.fresh();
 }
 
+// ---- UI zoom (Ctrl +, Ctrl -, Ctrl 0), remembered across restarts ----
+
+let zoomLevel = Number(localStorage.getItem('zoom')) || 1;
+
+async function initZoom() {
+  try {
+    const saved = await sprite.call('zoom_get');
+    if (typeof saved === 'number' && saved > 0) zoomLevel = saved;
+  } catch {}
+}
+
+async function setZoom(next) {
+  const clamped = Math.round(Math.min(2.5, Math.max(0.5, next)) * 100) / 100;
+  zoomLevel = clamped;
+  localStorage.setItem('zoom', String(clamped));
+  try { zoomLevel = await sprite.call('zoom_set', { level: clamped }); } catch {}
+}
+
+// ---- Ask overlay (Ctrl K) ----
+
+function openAsk() {
+  $('ask-overlay').hidden = false;
+  $('ask').focus();
+  $('ask').select();
+}
+
+function closeAsk() {
+  if ($('ask-overlay').hidden) return;
+  $('ask-overlay').hidden = true;
+  if (sprite.current) $('s-' + sprite.current).focus();
+}
+
 addEventListener('keydown', event => {
-  if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || $('app').hidden) return;
+  if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
   const key = event.key.toLowerCase();
+  if (key === '=' || key === '+') { event.preventDefault(); return void setZoom(zoomLevel + 0.1); }
+  if (key === '-' || key === '_') { event.preventDefault(); return void setZoom(zoomLevel - 0.1); }
+  if (key === '0') { event.preventDefault(); return void setZoom(1.0); }
+  if (event.shiftKey || $('app').hidden) return;
   if (key >= '1' && key <= String(sprite.order.length)) sprite.go(sprite.order[key - 1]);
   else if (key === 'n') fresh();
-  else if (key === 'k') { $('ask').focus(); $('ask').select(); }
+  else if (key === 'k') { if ($('ask-overlay').hidden) openAsk(); else closeAsk(); }
   else return;
   event.preventDefault();
 });
@@ -161,11 +220,12 @@ $('ask-form').onsubmit = async event => {
   const text = $('ask').value.trim();
   if (!text || !sprite.ready) return;
   $('ask').value = '';
-  $('ask').blur();
+  closeAsk();
   sprite.go('chat');
   sprite.sections.chat.ask(text);
 };
-$('ask').onkeydown = event => { if (event.key === 'Escape') $('ask').blur(); };
+$('ask').onkeydown = event => { if (event.key === 'Escape') { event.preventDefault(); closeAsk(); } };
+$('ask-overlay').onclick = event => { if (event.target === $('ask-overlay')) closeAsk(); };
 
 // ---- joining a Sprite the person already has ----
 
@@ -216,4 +276,13 @@ $('claim-form').onsubmit = async event => {
 };
 
 // The sections' files come after this one: start once they are all in.
-addEventListener('DOMContentLoaded', begin);
+addEventListener('DOMContentLoaded', () => {
+  const notesSideHead = document.querySelector('#notes-root .notes-side > header');
+  if (notesSideHead) notesSideHead.classList.add('strip', 'side');
+  const notesPaneHead = document.querySelector('#notes-root .notes-pane > header');
+  if (notesPaneHead) notesPaneHead.classList.add('strip');
+  const notesMark = document.querySelector('#notes-root .notes-mark');
+  if (notesMark) notesMark.classList.add('state');
+  initZoom();
+  begin();
+});
