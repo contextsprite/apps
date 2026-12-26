@@ -1,8 +1,17 @@
 //! The dashboard: what the box shows today and what waits for the person.
 
 use serde_json::{Value, json};
+use sprite_core::CardPart;
 
 use crate::{App, off};
+
+/// A part of a card, here and under an answer in Chat.
+pub fn part(p: &CardPart) -> Value {
+    json!({
+        "title": p.title, "empty": p.empty,
+        "lines": p.lines.iter().map(|l| json!({ "lead": l.lead, "title": l.title, "detail": l.detail, "figure": l.figure })).collect::<Vec<_>>(),
+    })
+}
 
 /// Everything the dashboard shows, in one answer. The cards decide whether
 /// the box was reached; a part an older box does not have comes back empty.
@@ -14,10 +23,7 @@ pub async fn dashboard(app: tauri::State<'_, App>) -> Result<Value, String> {
             "cards": cards.into_iter().map(|c| json!({
                 "workflow_id": c.workflow_id, "name": c.name, "headline": c.headline, "text": c.text,
                 "urgent": c.urgent, "at": c.at, "run": c.run, "choices": c.choices,
-                "parts": c.parts.into_iter().map(|p| json!({
-                    "title": p.title, "empty": p.empty,
-                    "lines": p.lines.into_iter().map(|l| json!({ "lead": l.lead, "title": l.title, "detail": l.detail, "figure": l.figure })).collect::<Vec<_>>(),
-                })).collect::<Vec<_>>(),
+                "parts": c.parts.iter().map(part).collect::<Vec<_>>(),
             })).collect::<Vec<_>>(),
             "approvals": sprite.approvals().unwrap_or_default().into_iter().filter(|a| a.state == "waiting").map(|a| json!({
                 "id": a.id, "source": a.source_name, "action": a.action, "about": a.about, "asked_by": a.asked_by, "at": a.asked_at,

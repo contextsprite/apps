@@ -20,7 +20,7 @@ mod handover;
 mod keys;
 #[cfg(test)]
 #[path = "capture_tests.rs"]
-mod tests;
+pub(crate) mod tests;
 
 pub use handover::{Ask, Kind};
 

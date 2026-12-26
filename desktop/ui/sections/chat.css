@@ -80,17 +80,14 @@
 .msg .md .align-right { text-align: right; }
 .msg .md .align-center { text-align: center; }
 
-/* Cards in a conversation: tinted ground, 8 px radius, quiet typography (no hairline box). */
-.msg .cards { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
-.msg .card {
-  border-radius: 8px;
-  background: var(--sprite-surface); padding: 8px var(--key-text);
-  min-width: 0; overflow-wrap: anywhere; line-height: 20px;
-}
-.msg .card small { display: block; font-size: 12px; line-height: 16px; color: var(--sprite-muted); }
-.msg .card strong { display: block; font-size: 14px; font-weight: 600; line-height: 20px; margin: 4px 0; }
-.msg .card .card-text { margin: 4px 0 0; white-space: pre-wrap; }
-.msg .wait { margin-top: 8px; font-size: 12px; line-height: 16px; color: var(--sprite-muted); }
+/* Cards are the Dashboard's tiles, grouped by whitespace. Only what waits for an answer now has a ground. */
+.msg .cards { display: flex; flex-direction: column; gap: 16px; margin-top: 12px; }
+.msg .card p { max-width: none; }
+.msg .ask { padding: 12px var(--key-text); border-radius: 8px; background: var(--sprite-surface); }
+.msg .ask:focus { outline: none; }
+.msg .ask > :is(.whole, .aside, .said:not(:empty)) { margin-top: 8px; }
+.msg .card :is(.aside, .said, .answered) { color: var(--sprite-muted); }
+.msg .card .said.bad { color: var(--sprite-danger); }
 
 .files { color: var(--sprite-muted); font-size: 12px; line-height: 16px; margin-top: 4px; }
 #composer { flex: none; display: flex; gap: 8px; align-items: flex-end; padding: 8px var(--chat-side) 16px; }

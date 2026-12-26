@@ -357,6 +357,7 @@ fn main() {
             chat::say,
             chat::stop,
             chat::wait,
+            chat::answer_wait,
             chat::open_link,
             dashboard::dashboard,
             dashboard::todo_done,

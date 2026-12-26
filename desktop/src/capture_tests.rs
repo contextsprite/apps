@@ -73,7 +73,7 @@ fn the_shortcut_file_names_keys_or_leaves_the_usual_ones() {
 }
 
 #[derive(Default)]
-struct Secrets(Mutex<BTreeMap<String, Vec<u8>>>);
+pub(crate) struct Secrets(Mutex<BTreeMap<String, Vec<u8>>>);
 
 impl SecretStore for Secrets {
     fn get(&self, name: String) -> Option<Vec<u8>> {
@@ -88,21 +88,26 @@ impl SecretStore for Secrets {
 }
 
 /// A real box on this machine, as in `core/tests/common`.
-struct TestBox {
+pub(crate) struct TestBox {
     _rt: tokio::runtime::Runtime,
-    addr: SocketAddr,
+    pub(crate) addr: SocketAddr,
     data: std::path::PathBuf,
 }
 
 impl TestBox {
     fn start(data: &std::path::Path) -> Self {
+        Self::start_with(data, |_| ())
+    }
+
+    pub(crate) fn start_with(data: &std::path::Path, change: impl FnOnce(&mut sprited::Config)) -> Self {
         let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
         let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
         let addr: SocketAddr = format!("127.0.0.1:{port}").parse().unwrap();
-        let config = sprited::Config {
+        let mut config = sprited::Config {
             advertised: addr.to_string(),
             ..sprited::Config::new(data, addr)
         };
+        change(&mut config);
         rt.spawn(async move { sprited::run(config).await.unwrap() });
         rt.block_on(wait_until_up(addr));
         TestBox {
@@ -112,7 +117,7 @@ impl TestBox {
         }
     }
 
-    fn link(&self) -> String {
+    pub(crate) fn link(&self) -> String {
         std::fs::read_to_string(self.data.join("claim.txt"))
             .unwrap()
             .lines()

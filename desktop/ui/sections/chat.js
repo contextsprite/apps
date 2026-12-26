@@ -88,11 +88,66 @@
   }
 
   function cardNode(c) {
-    const card = el('article', 'card');
+    const card = el('article', 'tile card');
     if (c.title) card.append(el('small', '', c.title));
     if (c.headline) card.append(el('strong', '', c.headline));
-    if (c.text) card.append(el('p', 'card-text', c.text));
+    if (c.text) card.append(el('p', '', c.text));
+    card.append(...sprite.cardParts(c.parts || []));
     return card;
+  }
+
+  // Something the answer left waiting: what it is, whole, and the buttons to
+  // answer it, or what was answered.
+  function waitNode(w) {
+    const card = cardNode({ title: w.title, headline: w.question });
+    if (!w.open) {
+      card.append(el('p', 'answered', w.answer));
+      return card;
+    }
+    card.classList.add('ask');
+    for (const [name, value] of w.facts || []) card.append(el('p', '', name + ': ' + value));
+    if (w.text) card.append(el('p', 'whole', w.text));
+    if (w.note) card.append(el('p', 'aside', w.note));
+    const said = el('p', 'said');
+    said.setAttribute('role', 'status');
+    const answers = el('div', 'answers');
+    w.choices.forEach(([word, label], n) => {
+      const button = el('button', n ? '' : 'main', label[0].toUpperCase() + label.slice(1));
+      button.type = 'button';
+      button.onclick = async () => {
+        const set = (busy, text) => {
+          for (const b of answers.children) b.disabled = busy;
+          said.textContent = text;
+          said.classList.toggle('bad', !busy);
+        };
+        // The keyboard stays on the card while its buttons are off.
+        card.focus({ preventScroll: true });
+        set(true, 'Sending your answer…');
+        try { await call('answer_wait', { kind: w.kind, id: w.id, word }); }
+        catch (e) {
+          set(false, 'Your answer did not get through: ' + e + '. Choose again to try once more.');
+          if (document.activeElement === card) button.focus({ preventScroll: true });
+        }
+        // Answered, here or meanwhile elsewhere: the card is drawn anew.
+        loadChat();
+      };
+      answers.append(button);
+    });
+    // A held Enter presses once: it never answers what comes after.
+    answers.onkeydown = event => { if (event.repeat && event.key === 'Enter') event.preventDefault(); };
+    card.tabIndex = -1;
+    card.append(said, answers);
+    return card;
+  }
+
+  // Put nodes into a box in order, without detaching the ones already there.
+  function place(box, nodes) {
+    for (const child of [...box.children]) if (!nodes.includes(child)) child.remove();
+    let cursor = box.firstElementChild;
+    for (const node of nodes) {
+      if (cursor !== node) box.insertBefore(node, cursor);
+      else cursor = cursor.nextElementSibling;
+    }
   }
 
   function renderBody(node, m) {
@@ -164,7 +219,7 @@
       parts.files = null;
     }
 
-    // Cards (title, headline, text from chat.rs): only rebuild when their data changes.
+    // Cards: only rebuild when their data changes.
     const cards = Array.isArray(m.cards) ? m.cards : [];
     const cardsSig = JSON.stringify(cards);
     if (parts.cardsSig !== cardsSig) {
@@ -179,25 +234,27 @@
       }
     }
 
-    // Waits count from chat.rs: shown as a quiet prompt line to answer elsewhere.
-    const hasWaits = typeof m.waits === 'number' && m.waits > 0;
-    if (hasWaits) {
-      if (!parts.wait) {
-        parts.wait = el('div', 'wait', 'Waits for your yes in the phone app');
-        node.append(parts.wait);
-      }
-    } else if (parts.wait) {
-      parts.wait.remove();
-      parts.wait = null;
+    // What waits for the person. A card stays as it is until what it shows
+    // changes, so an answer on its way and the keyboard's place are kept.
+    const old = parts.waits;
+    parts.waits = new Map((m.waits || []).map(w => {
+      const key = w.kind + ':' + w.id, sig = JSON.stringify(w);
+      const had = old.get(key);
+      if (had && had.sig === sig) return [key, had];
+      return [key, { sig, node: waitNode(w), was: had && had.node }];
+    }));
+    if (parts.waits.size && !parts.wait) parts.wait = el('div', 'cards');
+    if (!parts.waits.size) parts.wait = null;
+    else {
+      const fresh = [...parts.waits.values()];
+      const focused = fresh.find(w => w.was && w.was.contains(document.activeElement));
+      place(parts.wait, fresh.map(w => w.node));
+      if (focused) { focused.node.tabIndex = -1; focused.node.focus({ preventScroll: true }); }
+      for (const w of fresh) delete w.was;
     }
 
-    // Keep child order consistent: status -> body -> files -> cards -> wait.
-    const ordered = [parts.status, parts.body, parts.files, parts.cards, parts.wait].filter(Boolean);
-    let cursor = node.firstElementChild;
-    for (const child of ordered) {
-      if (cursor !== child) node.insertBefore(child, cursor);
-      else cursor = cursor.nextElementSibling;
-    }
+    // In this order: status, body, files, cards, waits.
+    place(node, [parts.status, parts.body, parts.files, parts.cards, parts.wait].filter(Boolean));
   }
 
   function show(messages) {
@@ -217,7 +274,6 @@
       const sig = JSON.stringify(m);
       let node = existing.get(key);
       if (node) {
-        existing.delete(key);
         if (node._sig !== sig) {
           updateMessage(node, m);
           node._sig = sig;
@@ -225,22 +281,14 @@
       } else {
         node = el('div', 'msg');
         node.dataset.msgKey = key;
-        node._parts = { status: null, body: null, files: null, cards: null, cardsSig: '', wait: null };
+        node._parts = { status: null, body: null, files: null, cards: null, cardsSig: '', wait: null, waits: new Map() };
         updateMessage(node, m);
         node._sig = sig;
       }
       nextNodes.push(node);
     }
 
-    // Remove messages no longer present.
-    for (const stale of existing.values()) stale.remove();
-
-    // Place nodes in order without detaching unchanged siblings.
-    let cursor = box.firstElementChild;
-    for (const node of nextNodes) {
-      if (cursor !== node) box.insertBefore(node, cursor);
-      else cursor = cursor.nextElementSibling;
-    }
+    place(box, nextNodes);
 
     if (atEnd) box.scrollTop = box.scrollHeight;
     else box.scrollTop = prevScrollTop;
