@@ -100,21 +100,35 @@
   }
 
   const COLOUR = { start: "#d6247f", end: "#0a8fd0", "hang-start": "#d97a00", "hang-end": "#d97a00" };
+  const LABEL_H = 11; // one row of overlay names (9px/11px font)
 
   keylines.show = function (on) {
     document.getElementById("keylines-overlay")?.remove();
     if (!on) return;
+    // The page's own text, so a name is never placed over it: the overlay must not hide content.
+    const textRects = [];
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const host = node.parentElement;
+      if (!host || host.closest("script, style") || !node.textContent.trim()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      for (const q of range.getClientRects()) if (q.width > 0 && q.height > 0) textRects.push(q);
+    }
     const layer = document.createElement("div");
     layer.id = "keylines-overlay";
     layer.setAttribute("aria-hidden", "true");
     layer.style.cssText = "position:fixed;inset:0;z-index:2147483647;pointer-events:none;overflow:hidden;font:10px/12px system-ui,sans-serif";
+    document.documentElement.appendChild(layer);
+    const stripH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--c-strip")) || 40;
+    const placed = []; // boxes of names already placed
+    const hits = (box, list) => list.some((r) => Math.min(box.right, r.right) - Math.max(box.left, r.left) > 0.5 && Math.min(box.bottom, r.bottom) - Math.max(box.top, r.top) > 0.5);
     for (const pane of keylines()) {
       // The rail has one keyline: its edge.
       const drawn = pane.kind === "rail"
         ? [{ name: "rail", x: pane.width, side: "end" }]
-        : pane.lines.filter((l) => COLOUR[l.side] && !/2 text$/.test(l.name));
+        : pane.lines.filter((l) => COLOUR[l.side]);
       drawn.sort((a, b) => a.x - b.x);
-      let quietRow = 0;
       for (const l of drawn) {
         const quiet = l.step || l.side.startsWith("hang");
         const right = l.side.endsWith("end");
@@ -122,17 +136,35 @@
         const line = document.createElement("div");
         line.style.cssText = `position:absolute;top:${pane.top}px;height:${pane.height}px;left:${x}px;width:0;border-left:1px ${quiet ? "dotted" : "solid"} ${COLOUR[l.side]};opacity:${quiet ? 0.7 : 0.85}`;
         layer.appendChild(line);
-        // Names at the top, on the empty side of the line (left of a start, right of an end) so they
-        // do not cover what sits on it. Named lines in the top row; "text" and "hang" under the strip.
+        // The name sits on the empty side of its line (left of a start, right of an end), in the top
+        // rows over the strip; "text", "2 text" and "hang" names under it. Each name is clamped inside
+        // the window, staggered to a free row when a neighbour would overlap it, and kept off the
+        // page's own text; the overlay is fixed, so no placement shifts the page's layout.
         const label = document.createElement("div");
-        label.textContent = l.name.replace(/^.* \+ text$/, "text").replace(/^.* [+-] hang$/, "hang");
-        const stripH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--c-strip")) || 40;
-        const top = pane.top + (quiet ? stripH + 1 + (quietRow++ % 2) * 11 : right ? 11 : 0); // starts in the first row, ends in the second
-        label.style.cssText = `position:absolute;top:${top}px;${right ? `left:${x + 1}px` : `right:${innerWidth - x}px`};padding:0 2px;font:9px/11px system-ui,sans-serif;white-space:nowrap;color:#fff;background:${COLOUR[l.side]};opacity:${quiet ? 0.8 : 1}`;
+        label.textContent = l.name.replace(/^.* \+ 2 text$/, "2 text").replace(/^.* \+ text$/, "text").replace(/^.* [+-] hang$/, "hang");
+        label.style.cssText = `position:absolute;left:0;top:0;visibility:hidden;padding:0 2px;font:9px/11px system-ui,sans-serif;white-space:nowrap;color:#fff;background:${COLOUR[l.side]};opacity:${quiet ? 0.8 : 1}`;
         layer.appendChild(label);
+        const m = label.getBoundingClientRect();
+        const w = m.width, h = m.height || LABEL_H;
+        // Candidate rows, nearest first: the name's own row, the other top row, then further down.
+        const rows = quiet ? [0, 1, 2, 3] : right ? [1, 0, 2, 3] : [0, 1, 2, 3];
+        const rowTop = (r) => pane.top + (quiet ? stripH + 1 + r * LABEL_H : r * LABEL_H);
+        let box = null;
+        outer: for (const flip of [false, true]) {
+          for (const r of rows) {
+            const extendsRight = right !== flip;
+            const left = Math.max(0, Math.min(extendsRight ? x + 1 : x - w, innerWidth - w));
+            const cand = { left, top: rowTop(r), right: left + w, bottom: rowTop(r) + h };
+            if (!box) box = cand; // fall back to the first candidate if no clean one exists
+            if (cand.right <= innerWidth + 0.5 && !hits(cand, placed) && !hits(cand, textRects)) { box = cand; break outer; }
+          }
+        }
+        placed.push(box);
+        label.style.left = `${box.left}px`;
+        label.style.top = `${box.top}px`;
+        label.style.visibility = "visible";
       }
     }
-    document.documentElement.appendChild(layer);
   };
 
   globalThis.spriteKeylines = keylines;
