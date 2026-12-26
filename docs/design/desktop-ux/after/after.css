@@ -1,17 +1,31 @@
 /* Redrawn desktop screens (variant A, 44 px icon rail): static, for comparison only.
-   Colours and font are the prototype's (desktop/ui/app.css); sizes, spacing,
+   Colours and font are the app's (desktop/ui/app.css); sizes, spacing,
    containment and alignment follow docs/design/desktop-ux/review.md. */
 @font-face { font-family: "Inter Variable"; font-style: normal; font-weight: 100 900; font-display: swap;
   src: url("inter-latin-wght-normal.woff2") format("woff2-variations"); }
+/* Sprite's own colours, the same on every desktop; the system decides only
+   light or dark. Made from the app icon's four: navy #2C3859, amber #FFC23D,
+   sky #9DC4F2, cream #FFF6DC (ios/Sprite/Theme.swift). These blocks are the
+   same in desktop/ui/app.css and docs/design/desktop-ux/after/after.css;
+   docs/design/desktop-ux/contrast-check.mjs checks that and every contrast. */
 :root {
   color-scheme: light dark;
-  --sprite-background: #fbfaf7; --sprite-text: #1d1c1a; --sprite-accent: #2f5fb3; --sprite-danger: #b3261e;
-  --sprite-surface: color-mix(in srgb, var(--sprite-text) 6%, var(--sprite-background));
-  --sprite-muted: color-mix(in srgb, var(--sprite-text) 62%, var(--sprite-background));
-  --sprite-border: color-mix(in srgb, var(--sprite-text) 16%, var(--sprite-background));
-  --sprite-accent-soft: color-mix(in srgb, var(--sprite-accent) 18%, var(--sprite-background));
-  /* One hairline, lighter than the control border. */
-  --hair: color-mix(in srgb, var(--sprite-text) 9%, var(--sprite-background));
+  --sprite-background: #fffbf0;    /* ground: paper with a tint of the cream */
+  --sprite-surface: #fbf0d2;       /* raised surface: badges, hover, cards */
+  --sprite-text: #2c3859;          /* navy */
+  --sprite-muted: #59627a;         /* secondary text */
+  --sprite-accent: #2c3859;        /* links, marks, small fills: navy */
+  --sprite-accent-soft: #d3e2f3;   /* selection: a tint of the sky */
+  --sprite-main: #ffc23d;          /* the main action: amber, */
+  --sprite-on-main: #2c3859;       /* with navy text */
+  --sprite-focus: #2c3859;         /* focus ring */
+  --sprite-control: #767c8d;       /* edge of a field or button */
+  --sprite-warning: #855000;
+  --sprite-danger: #ad2a20;
+  --sprite-shade: #161d30;         /* what a shadow or a veil is made of */
+  /* Lines that only divide: made from the text colour. */
+  --sprite-border: color-mix(in srgb, var(--sprite-text) 18%, var(--sprite-background));
+  --hair: color-mix(in srgb, var(--sprite-text) 10%, var(--sprite-background));
   --r: 6px;
   /* SPACE IS A HIERARCHY (review.md, "Vertical rhythm"). Five levels, named by the relationship
      between the two things the space lies between, all on the 4 px unit. Every vertical gap in
@@ -66,8 +80,19 @@
   --t-line: 23px; --t-line-heading: 23px; --t-line-small: 19px; --t-line-title: 24px; --t-line-note: 26px; --t-line-note-title: 32px;
   --c-strip: 40px; --c-row-pad: 4px;
 }
-@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { --sprite-background: #171614; --sprite-text: #ece9e2; --sprite-accent: #8fb2ee; --sprite-danger: #f2b8b5; } }
-:root[data-theme=dark] { color-scheme: dark; --sprite-background: #171614; --sprite-text: #ece9e2; --sprite-accent: #8fb2ee; --sprite-danger: #f2b8b5; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme=light]) {
+    --sprite-background: #161d30; --sprite-surface: #222c47; --sprite-text: #fff6dc; --sprite-muted: #bdb9ac;
+    --sprite-accent: #9dc4f2; --sprite-accent-soft: #2f4367; --sprite-main: #ffc23d; --sprite-on-main: #2c3859;
+    --sprite-focus: #9dc4f2; --sprite-control: #8d97af; --sprite-warning: #ffc23d; --sprite-danger: #ffb1a6; --sprite-shade: #080b14;
+  }
+}
+:root[data-theme=dark] {
+  color-scheme: dark;
+  --sprite-background: #161d30; --sprite-surface: #222c47; --sprite-text: #fff6dc; --sprite-muted: #bdb9ac;
+  --sprite-accent: #9dc4f2; --sprite-accent-soft: #2f4367; --sprite-main: #ffc23d; --sprite-on-main: #2c3859;
+  --sprite-focus: #9dc4f2; --sprite-control: #8d97af; --sprite-warning: #ffc23d; --sprite-danger: #ffb1a6; --sprite-shade: #080b14;
+}
 :root[data-theme=light] { color-scheme: light; }
 
 /* The horizontal grid: ten named keylines, all on the 4 px unit. Every left and right edge in a
@@ -98,6 +123,7 @@
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; background: var(--sprite-background); color: var(--sprite-text); }
 button, input { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--sprite-focus); outline-offset: 1px; }
 h1, h2, h3, p, ul { margin: 0; padding: 0; }
 ul { list-style: none; }
 
@@ -105,13 +131,13 @@ ul { list-style: none; }
 button {
   display: inline-flex; align-items: center; justify-content: center;
   height: var(--c-control); padding: 0 12px; line-height: 1;
-  border: 1px solid var(--sprite-border); background: var(--sprite-background);
+  border: 1px solid var(--sprite-control); background: var(--sprite-background);
   border-radius: var(--r); cursor: pointer; white-space: nowrap;
 }
-button.main { background: var(--sprite-accent); border-color: var(--sprite-accent); color: var(--sprite-background); }
+button.main { background: var(--sprite-main); border-color: var(--sprite-main); color: var(--sprite-on-main); }
 button.quiet { border-color: transparent; background: none; color: var(--sprite-muted); padding: 0 8px; }
 button.quiet:hover { background: var(--sprite-surface); color: var(--sprite-text); }
-input[type=text] { height: var(--c-control); width: 100%; padding: 0 8px calc(2 * var(--c-nudge)); border: 1px solid var(--sprite-border); background: var(--sprite-background); border-radius: var(--r); }
+input[type=text] { height: var(--c-control); width: 100%; padding: 0 8px calc(2 * var(--c-nudge)); border: 1px solid var(--sprite-control); background: var(--sprite-background); border-radius: var(--r); }
 input[type=checkbox] { accent-color: var(--sprite-accent); margin: 0; width: var(--c-check); height: var(--c-check); flex: none; }
 kbd { display: inline-flex; align-items: center; justify-content: center; font: 12px/1 "Inter Variable", sans-serif; color: var(--sprite-muted); }
 .muted { color: var(--sprite-muted); }

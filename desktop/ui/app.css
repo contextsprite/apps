@@ -3,62 +3,77 @@
   src: url("editor/fonts/inter-latin-wght-normal.woff2") format("woff2-variations"); }
 @font-face { font-family: "Inter Variable"; font-style: italic; font-weight: 100 900; font-display: swap;
   src: url("editor/fonts/inter-latin-wght-italic.woff2") format("woff2-variations"); }
-/* The one set of colours and shapes, used everywhere. The first four follow
-   the system's light or dark setting and its accent colour; on Omarchy
-   theme.js sets them from the theme in use. The rest are made from them. */
+/* Sprite's own colours, the same on every desktop; the system decides only
+   light or dark. Made from the app icon's four: navy #2C3859, amber #FFC23D,
+   sky #9DC4F2, cream #FFF6DC (ios/Sprite/Theme.swift). These blocks are the
+   same in desktop/ui/app.css and docs/design/desktop-ux/after/after.css;
+   docs/design/desktop-ux/contrast-check.mjs checks that and every contrast. */
 :root {
   color-scheme: light dark;
-  --sprite-background: #fbfaf7;
-  --sprite-text: #1d1c1a;
-  --sprite-accent: #2f5fb3;
-  --sprite-danger: #b3261e;
+  --sprite-background: #fffbf0;    /* ground: paper with a tint of the cream */
+  --sprite-surface: #fbf0d2;       /* raised surface: badges, hover, cards */
+  --sprite-text: #2c3859;          /* navy */
+  --sprite-muted: #59627a;         /* secondary text */
+  --sprite-accent: #2c3859;        /* links, marks, small fills: navy */
+  --sprite-accent-soft: #d3e2f3;   /* selection: a tint of the sky */
+  --sprite-main: #ffc23d;          /* the main action: amber, */
+  --sprite-on-main: #2c3859;       /* with navy text */
+  --sprite-focus: #2c3859;         /* focus ring */
+  --sprite-control: #767c8d;       /* edge of a field or button */
+  --sprite-warning: #855000;
+  --sprite-danger: #ad2a20;
+  --sprite-shade: #161d30;         /* what a shadow or a veil is made of */
+  /* Lines that only divide: made from the text colour. */
+  --sprite-border: color-mix(in srgb, var(--sprite-text) 18%, var(--sprite-background));
+  --hair: color-mix(in srgb, var(--sprite-text) 10%, var(--sprite-background));
   --sprite-radius: 6px;
-  --sprite-surface: color-mix(in srgb, var(--sprite-text) 6%, var(--sprite-background));
-  --sprite-muted: color-mix(in srgb, var(--sprite-text) 62%, var(--sprite-background));
-  --sprite-border: color-mix(in srgb, var(--sprite-text) 16%, var(--sprite-background));
-  --sprite-accent-soft: color-mix(in srgb, var(--sprite-accent) 18%, var(--sprite-background));
-  /* One hairline, lighter than the control border. */
-  --hair: color-mix(in srgb, var(--sprite-text) 9%, var(--sprite-background));
   --sprite-font: "Inter Variable", "Inter", system-ui, -apple-system, sans-serif;
   font: 13px/1.45 var(--sprite-font);
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme=light]) { --sprite-background: #171614; --sprite-text: #ece9e2; --sprite-accent: #8fb2ee; --sprite-danger: #f2b8b5; }
+  :root:not([data-theme=light]) {
+    --sprite-background: #161d30; --sprite-surface: #222c47; --sprite-text: #fff6dc; --sprite-muted: #bdb9ac;
+    --sprite-accent: #9dc4f2; --sprite-accent-soft: #2f4367; --sprite-main: #ffc23d; --sprite-on-main: #2c3859;
+    --sprite-focus: #9dc4f2; --sprite-control: #8d97af; --sprite-warning: #ffc23d; --sprite-danger: #ffb1a6; --sprite-shade: #080b14;
+  }
 }
-:root[data-theme=dark] { color-scheme: dark; --sprite-background: #171614; --sprite-text: #ece9e2; --sprite-accent: #8fb2ee; --sprite-danger: #f2b8b5; }
+:root[data-theme=dark] {
+  color-scheme: dark;
+  --sprite-background: #161d30; --sprite-surface: #222c47; --sprite-text: #fff6dc; --sprite-muted: #bdb9ac;
+  --sprite-accent: #9dc4f2; --sprite-accent-soft: #2f4367; --sprite-main: #ffc23d; --sprite-on-main: #2c3859;
+  --sprite-focus: #9dc4f2; --sprite-control: #8d97af; --sprite-warning: #ffc23d; --sprite-danger: #ffb1a6; --sprite-shade: #080b14;
+}
 :root[data-theme=light] { color-scheme: light; }
-/* The system's own accent colour, where the window knows it. */
-@supports (color: AccentColor) {
-  :root:not([data-look=omarchy]) { --sprite-accent: AccentColor; }
-}
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; background: var(--sprite-background); color: var(--sprite-text); }
 [hidden] { display: none !important; }
 button, input, textarea { font: inherit; color: inherit; }
+::placeholder { color: var(--sprite-muted); opacity: 1; }
+::selection { background: var(--sprite-accent-soft); color: var(--sprite-text); }
 
 /* Controls: 26 px high, optically centred text. */
 button {
   display: inline-flex; align-items: center; justify-content: center;
   height: 26px; padding: 0 10px; line-height: 1;
-  border: 1px solid var(--sprite-border); background: var(--sprite-background);
+  border: 1px solid var(--sprite-control); background: var(--sprite-background);
   border-radius: var(--sprite-radius); cursor: pointer; white-space: nowrap;
 }
 button:disabled { opacity: .5; cursor: default; }
-button[type=submit], button.main { background: var(--sprite-accent); border-color: var(--sprite-accent); color: var(--sprite-background); }
+button[type=submit], button.main { background: var(--sprite-main); border-color: var(--sprite-main); color: var(--sprite-on-main); }
 button.quiet { border-color: transparent; background: none; color: var(--sprite-muted); padding: 0 6px; }
 button.quiet:hover { background: var(--sprite-surface); color: var(--sprite-text); }
 input:not([type=checkbox]):not([type=radio]) {
   height: 26px; width: 100%; padding: 0 8px;
-  border: 1px solid var(--sprite-border); background: var(--sprite-background);
+  border: 1px solid var(--sprite-control); background: var(--sprite-background);
   border-radius: var(--sprite-radius);
 }
 textarea {
   width: 100%; min-height: 26px; padding: 4px 8px;
-  border: 1px solid var(--sprite-border); background: var(--sprite-background);
+  border: 1px solid var(--sprite-control); background: var(--sprite-background);
   border-radius: var(--sprite-radius);
 }
 input[type=checkbox] { width: 14px; height: 14px; margin: 0; flex: none; accent-color: var(--sprite-accent); }
-input:focus, textarea:focus, button:focus-visible, .list > li:focus-visible { outline: 2px solid var(--sprite-accent); outline-offset: 1px; }
+input:focus, textarea:focus, button:focus-visible, .list > li:focus-visible { outline: 2px solid var(--sprite-focus); outline-offset: 1px; }
 kbd { display: inline-flex; align-items: center; justify-content: center; font: 11px/1 var(--sprite-font); color: var(--sprite-muted); }
 .muted { color: var(--sprite-muted); }
 .small { font-size: 12px; color: var(--sprite-muted); }
@@ -164,7 +179,7 @@ label.check { display: flex; align-items: center; gap: 8px; margin: 12px 0 4px; 
   position: fixed; inset: 0; z-index: 50;
   display: flex; justify-content: center; align-items: flex-start;
   padding-top: 96px;
-  background: color-mix(in srgb, var(--sprite-text) 18%, transparent);
+  background: color-mix(in srgb, var(--sprite-shade) 40%, transparent);
 }
 .ask-box {
   width: min(480px, calc(100% - 32px));
@@ -172,7 +187,7 @@ label.check { display: flex; align-items: center; gap: 8px; margin: 12px 0 4px; 
   background: var(--sprite-background);
   border: 1px solid var(--sprite-border);
   border-radius: 8px;
-  box-shadow: 0 12px 32px color-mix(in srgb, var(--sprite-text) 14%, transparent);
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--sprite-shade) 30%, transparent);
 }
 .ask-box input { flex: 1; }
 
