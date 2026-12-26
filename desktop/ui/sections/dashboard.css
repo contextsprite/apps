@@ -49,6 +49,10 @@
 .dash .text { flex: 1; }
 .dash li.check { gap: 8px; }
 .dash li.check input { align-self: flex-start; width: 15px; height: 15px; margin: 7px 1px 0 0; }
+/* An open page's bar: its two buttons as high as every other, the words centred by their own ink. */
+.view-page .row button { height: 27px; }
+.view-page .row strong { position: relative; top: 1px; }
+.view-page .row button:first-child { text-indent: -3px; } /* the arrow is drawn with room on its left */
 .dash .goal { width: 56px; height: 5px; border-radius: 3px; background: var(--sprite-surface); overflow: hidden; }
 .dash .goal i { display: block; height: 100%; background: var(--sprite-accent); }
 .dash .goal.over i { background: var(--sprite-danger); }

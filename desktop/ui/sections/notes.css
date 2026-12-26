@@ -38,6 +38,8 @@
 .notes-mark[data-state="saved"]::before { background: var(--sprite-accent); }
 .notes-mark[data-state="offline"] { color: var(--sprite-danger); }
 .notes-mark[data-state="offline"]::before { background: var(--sprite-danger); }
+/* With no note open the line stands where a note would start. */
+.notes-pane:has(> .empty:not([hidden])) > .notes-editor { display: none; }
 .notes-pane > .empty { color: var(--sprite-muted); padding: 16px var(--key-end) 0 var(--key-inset); line-height: 19px; }
 
 /* The editor takes the app's colours: its own variables read the --sprite- ones.
@@ -67,7 +69,10 @@
 .notes-editor input:is(.blx-link-popover-input, .blx-image-url-input, .blx-date-picker-repeat-num):focus { border-color: var(--blx-accent); }
 /* The app's checkbox size (app.css, input[type=checkbox]) outweighs the editor's own rule for a
    task's box and left it 5 px above its text: the editor's size and place are given back. */
-.notes-editor input.blx-checklist-checkbox { width: var(--_check-size); height: var(--_check-size); margin: revert; margin-top: calc((var(--_line) - var(--_check-size)) / 2 + 3px); accent-color: revert; }
+.notes-editor input.blx-checklist-checkbox { --_check-size: 15px; width: 15px; height: 15px; margin: 5px 0 0; accent-color: revert; }
+/* A task's box starts on the reading column and its text one step in; lines are whole pixels, so every box sits alike. */
+.notes-editor { --blx-lh-body: 1.61538462; }
+.notes-editor .blx-checklist-item { gap: 3px; } /* and 6 px of the text's own */
 /* A block the box (the model or an assistant) changed last: a thin, quiet line
    in the gutter. It goes when the person edits the block. */
 .notes-editor [data-block-id].by-box { box-shadow: -10px 0 0 0 var(--sprite-background), -12px 0 0 0 color-mix(in srgb, var(--sprite-accent) 55%, var(--sprite-background)); }

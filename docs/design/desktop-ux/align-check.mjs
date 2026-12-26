@@ -1553,7 +1553,7 @@ async function checkTarget(cdp, target, theme, size, opts) {
     await loaded;
 
     // Set data-theme explicitly if page uses it, wait for fonts, and optionally switch section
-    await cdp.send("Runtime.evaluate", {
+    const settled = await cdp.send("Runtime.evaluate", {
       expression: `(async () => {
         if (document.documentElement.dataset.theme !== undefined || !window.__TAURI__) {
           document.documentElement.dataset.theme = ${JSON.stringify(theme)};
@@ -1562,11 +1562,13 @@ async function checkTarget(cdp, target, theme, size, opts) {
           window.sprite.go(${JSON.stringify(opts.section)});
           await new Promise(r => setTimeout(r, 150));
         }
+        if (window.__settled) await window.__settled; // a stand-in host brings its state into view itself
         await document.fonts.ready;
         await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
       })()`,
       awaitPromise: true,
     }, sessionId);
+    if (settled.exceptionDetails) throw new Error(`Page not ready: ${settled.exceptionDetails.exception?.description || settled.exceptionDetails.text}`);
 
     if (opts.screenshot) {
       const { data } = await cdp.send("Page.captureScreenshot", { format: "png" }, sessionId);

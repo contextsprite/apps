@@ -10,7 +10,9 @@
   --v-note-line: 22px;
 }
 .m-broken small { color: var(--sprite-danger); }
-.m-ask { background: var(--sprite-accent-soft); border-radius: var(--sprite-radius); }
+/* The question's fill hangs outside its text, as a chosen row's does; its buttons go under it when there is no room beside. */
+#s-workflows .list > li.m-ask { flex-wrap: wrap; gap: 4px 12px; margin: 0 calc(-1 * var(--key-hang)); padding: 4px var(--key-hang); background: var(--sprite-accent-soft); border-radius: var(--sprite-radius); border-bottom: 0; }
+.m-ask .text { flex: 1 1 120px; }
 .m-ask-actions { flex: none; display: flex; gap: 8px; align-items: center; }
 .m-ask-actions button { margin-top: 1px; }
 

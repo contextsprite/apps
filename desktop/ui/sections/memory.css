@@ -33,8 +33,9 @@
 #s-memory .m-readonly { margin-top: var(--v-head-gap); }
 #s-memory .m-danger { background: var(--sprite-danger); border-color: var(--sprite-danger); color: var(--sprite-background); }
 #s-memory textarea { resize: vertical; }
+#s-memory .m-pager .note { flex: 1; text-align: center; }
 #s-memory .strip button { margin-top: 1px; }
-#s-memory input:not([type=checkbox]) { padding-bottom: 2px; }
+#s-memory input:not([type=checkbox]) { padding-bottom: 1px; }
 
 /* Control metrics (review rule 8) on this section's screens, until the
    window's own stylesheet sets them everywhere: 27 px buttons, odd controls

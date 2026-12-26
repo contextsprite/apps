@@ -4,6 +4,7 @@
 #capture-form { height: 100%; display: flex; flex-direction: column; gap: 8px; padding: 12px 16px 16px; }
 #capture-form header { display: flex; justify-content: space-between; align-items: baseline; }
 #capture-title { font-size: 13px; font-weight: 600; }
+#capture-hint kbd { position: relative; top: -1px; }
 #capture-hint { color: var(--sprite-muted); font-size: 12px; }
 #capture-text { flex: 1; min-height: 0; resize: none; padding: 8px; font-size: 14px; line-height: 1.5; }
 #capture-text[readonly] { color: var(--sprite-muted); }
