@@ -2,9 +2,9 @@
 // Grid overlay label check for the Sprite desktop mock pages.
 // Measures every overlay name in headless Chromium (zero npm dependencies, the same CDP
 // approach as align-check.mjs): each name inside the window, off every other name, off the
-// page's own text and widget boxes, and painted above every line on an opaque background
+// page's own text, widget and icon boxes, and painted above every line on an opaque background
 // (so no keyline can strike through a name). Refreshes the grid captures in after/shots/
-// (the full capture plus two label-strip crops at 2x) and then checks index.html's
+// (the full capture plus two label-strip crops at 2x, split where no name is cut) and then checks index.html's
 // "Grid guide" section at 850x390 and 1280x800: every visible capture shows its names at
 // at least LEGIBLE_MIN px on screen and every link in the section resolves to a file.
 //
@@ -20,6 +20,8 @@ const HERE = path.dirname(new URL(import.meta.url).pathname);
 const KEYLINES_SRC = fs.readFileSync(path.join(HERE, "after/keylines.js"), "utf8");
 // Read the placement inputs from keylines.js itself so this check cannot drift from it.
 const WIDGETS = (KEYLINES_SRC.match(/const WIDGETS = "([^"]+)"/) || [])[1] || "button, input, select, textarea";
+// Rail links and icons are required here whatever keylines.js lists, so dropping them there fails this check.
+const ICONS = "#sidebar a, svg, img";
 const LABEL_PX = Number((KEYLINES_SRC.match(/const LABEL_FONT = "(\d+)px/) || [])[1] || 11);
 const LEGIBLE_MIN = 9; // smallest on-screen size of an overlay name that counts as legible
 const PAGES = ["dashboard", "notes", "workflows"];
@@ -115,7 +117,7 @@ async function launchChrome(chromeBin) {
 }
 
 // Runs inside the page. Measures the drawn overlay and the page content it must stay off.
-function measureOverlay(widgetsSel) {
+function measureOverlay(widgetsSel, iconsSel) {
   const ov = document.getElementById("keylines-overlay");
   if (!ov) return { error: "overlay not drawn" };
   const box = (r) => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
@@ -137,10 +139,16 @@ function measureOverlay(widgetsSel) {
     }
   }
   for (const el of document.querySelectorAll(widgetsSel)) {
-    if (el.closest("#keylines-overlay")) continue;
+    if (el.closest("#keylines-overlay") || el.matches(iconsSel)) continue;
     const r = el.getBoundingClientRect();
     if (r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden") {
       obstacles.push({ kind: "widget", text: (el.textContent || el.tagName).trim().slice(0, 24), ...box(r) });
+    }
+  }
+  for (const el of document.querySelectorAll(iconsSel)) {
+    const r = el.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden") {
+      obstacles.push({ kind: "icon", text: el.closest("[aria-label]")?.getAttribute("aria-label") || el.tagName, ...box(r) });
     }
   }
   return { labels, lines, order, obstacles, innerWidth: window.innerWidth, innerHeight: window.innerHeight };
@@ -166,6 +174,21 @@ function measureIndex() {
 
 const overlaps = (a, b) =>
   Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
+
+// Where to cut a capture's name strip in two: the whole pixel nearest the middle that touches no
+// name (2 px clear of each). With no such gap in the middle third, the halves overlap instead, so
+// each name crossing the middle is whole in both. Returns [[name, x, width], ...].
+function splitStrip(labels, w) {
+  const mid = w / 2;
+  const clear = (x) => labels.every((l) => x <= l.left - 2 || x >= l.right + 2);
+  for (let d = 0; d <= w / 6; d++) {
+    for (const x of [mid - d, mid + d]) if (clear(x)) return [["left", 0, x], ["right", x, w - x]];
+  }
+  const crossing = labels.filter((l) => l.left - 2 < mid && l.right + 2 > mid);
+  const from = Math.floor(Math.min(...crossing.map((l) => l.left)) - 2);
+  const to = Math.ceil(Math.max(...crossing.map((l) => l.right)) + 2);
+  return [["left", 0, to], ["right", from, w - from]];
+}
 
 async function openTarget(cdp, url, size, theme) {
   const { targetId } = await cdp.send("Target.createTarget", { url: "about:blank" });
@@ -204,7 +227,7 @@ async function main() {
           }, sessionId);
           if (!ready.result.value) { failures.push(`${tag}: overlay not drawn`); continue; }
           const res = await cdp.send("Runtime.evaluate", {
-            expression: `(${measureOverlay.toString()})(${JSON.stringify(WIDGETS)})`,
+            expression: `(${measureOverlay.toString()})(${JSON.stringify(WIDGETS)}, ${JSON.stringify(ICONS)})`,
             returnByValue: true,
           }, sessionId);
           const d = res.result.value;
@@ -226,19 +249,27 @@ async function main() {
           const firstLabel = d.order.indexOf("kl-label");
           if (!(lastLine >= 0 && firstLabel > lastLine)) failures.push(`${tag}: a line paints above a name (order ${d.order.join(",")})`);
 
-          // Full capture, then the label strip in two halves at 2x so the names stay legible
+          // Full capture, then the label strip in two parts at 2x so the names stay legible
           // when index.html shows them narrower than the capture.
           const shot = await cdp.send("Page.captureScreenshot", { format: "png" }, sessionId);
           fs.writeFileSync(path.join(shotsDir, `grid-${tag}.png`), Buffer.from(shot.data, "base64"));
           const band = Math.min(size.h, Math.ceil(Math.max(0, ...d.labels.map((l) => l.bottom)) + 8));
-          for (const [half, x] of [["left", 0], ["right", size.w / 2]]) {
+          const halves = splitStrip(d.labels, size.w);
+          // Judged on the crops actually captured: every name whole in at least one of them.
+          let cut = 0;
+          for (const l of d.labels) {
+            if (!halves.some(([, x, w]) => l.left >= x && l.right <= x + w && l.top >= 0 && l.bottom <= band)) {
+              cut++; failures.push(`${tag}: name "${l.name}" (${l.left.toFixed(1)}..${l.right.toFixed(1)}) is not whole in either name strip`);
+            }
+          }
+          for (const [half, x, width] of halves) {
             const clip = await cdp.send("Page.captureScreenshot", {
               format: "png",
-              clip: { x, y: 0, width: size.w / 2, height: band, scale: 2 },
+              clip: { x, y: 0, width, height: band, scale: 2 },
             }, sessionId);
             fs.writeFileSync(path.join(shotsDir, `grid-${tag}-labels-${half}.png`), Buffer.from(clip.data, "base64"));
           }
-          note(`${tag}: ${d.labels.length} names, ${d.lines.length} lines; clipped ${clipped}, name-overlaps ${nameOverlaps}, over text/widgets ${covered}, line/name geometric crossings ${lineCross} (hidden: names paint above lines, opaque); label strip ${band}px tall, captured in two ${size.w / 2}px halves at 2x`);
+          note(`${tag}: ${d.labels.length} names, ${d.lines.length} lines; clipped ${clipped}, name-overlaps ${nameOverlaps}, over text/widgets/icons ${covered}, line/name geometric crossings ${lineCross} (hidden: names paint above lines, opaque); label strip ${band}px tall, captured at 2x as ${halves.map(([, x, w]) => `${x}..${x + w}`).join(" and ")}, names cut by the split ${cut}`);
         } finally {
           await cdp.send("Target.closeTarget", { targetId }).catch(() => {});
         }
@@ -265,8 +296,8 @@ async function main() {
           worst = Math.min(worst, eff);
           if (eff < LEGIBLE_MIN) failures.push(`index.html ${vp.w}x${vp.h}: ${img.src} shows names at ${eff.toFixed(1)}px, under ${LEGIBLE_MIN}px`);
         }
-        // Every name of every capture must appear in a visible, legible image: the two label
-        // strip halves together cover the full width of each capture's label band.
+        // Every name of every capture must appear in a visible, legible image. Part 1 checked that
+        // each name is whole in one of the two strips, so here both strips must be shown.
         for (const page of PAGES) for (const size of SIZES) {
           for (const half of ["left", "right"]) {
             const src = `after/shots/grid-${page}-light-${size.w}-labels-${half}.png`;
@@ -296,7 +327,7 @@ async function main() {
     for (const f of failures) console.log(`  - ${f}`);
     process.exit(1);
   }
-  console.log(`\nPASS: every overlay name inside the window, off other names and off the page's text and widgets, painted above every line on an opaque background; captures refreshed; index.html's Grid guide legible at 850x390 and 1280x800 with no broken link.`);
+  console.log(`\nPASS: every overlay name inside the window, off other names and off the page's text, widgets and icons, whole in a name strip, painted above every line on an opaque background; captures refreshed; index.html's Grid guide legible at 850x390 and 1280x800 with no broken link.`);
 }
 
 main().catch((err) => {

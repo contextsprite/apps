@@ -102,8 +102,8 @@
   const COLOUR = { start: "#d6247f", end: "#0a8fd0", "hang-start": "#d97a00", "hang-end": "#d97a00" };
   const LABEL_H = 13; // one row of overlay names (11px/13px font)
   const LABEL_FONT = "11px/13px system-ui,sans-serif";
-  // Widget boxes a name must not cover: a border is content too, not only the text inside it.
-  const WIDGETS = "button, input, select, textarea, [role=button], [role=checkbox], [role=tab], [role=switch]";
+  // Boxes a name must not cover besides text: widgets (a border is content too), rail links and icons.
+  const WIDGETS = "button, input, select, textarea, [role=button], [role=checkbox], [role=tab], [role=switch], #sidebar a, svg, img";
 
   keylines.show = function (on) {
     document.getElementById("keylines-overlay")?.remove();
@@ -118,7 +118,7 @@
       range.selectNodeContents(node);
       for (const q of range.getClientRects()) if (q.width > 0 && q.height > 0) textRects.push(q);
     }
-    // Widget boxes too, so a name never covers a control's border.
+    // Widget and icon boxes too, so a name never covers a control's border or a rail icon.
     for (const el of document.querySelectorAll(WIDGETS)) {
       if (!shown(el)) continue;
       const r = el.getBoundingClientRect();
@@ -154,7 +154,7 @@
         // The name sits on the empty side of its line (left of a start, right of an end), in the top
         // rows over the strip; "text", "2 text" and "hang" names under it. Each name is clamped inside
         // the window, staggered to a free row when a neighbour would overlap it, kept off the page's
-        // own text and widget boxes, and painted in the layer above every line; the overlay is fixed,
+        // own text, widget and icon boxes, and painted in the layer above every line; the overlay is fixed,
         // so no placement shifts the page's layout.
         const label = document.createElement("div");
         label.className = "kl-label";

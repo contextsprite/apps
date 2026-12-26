@@ -229,7 +229,7 @@ left of the reading column).
 `#dark-grid` or `#light-grid`. Start lines are pink, end lines blue, the one and two text steps
 dotted pink, hang lines dotted orange, with the names at the top. Every name is clamped inside
 the window and staggered to a free row rather than overlap a neighbour, and no name covers the
-page's own text. It is a fixed layer that takes no clicks and moves nothing. Captures are in
+page's own text, controls or icons (`grid-labels-check.mjs` measures this). It is a fixed layer that takes no clicks and moves nothing. Captures are in
 `index.html` under "Grid guide".
 
 **Proposed for the app (not built here):** `Ctrl Shift G` toggles the same overlay.
