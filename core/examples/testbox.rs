@@ -49,13 +49,18 @@ fn main() {
         ..sprited::Config::new(data.path(), addr)
     };
     let server = rt.spawn(async move { sprited::run(config).await.unwrap() });
-    let hurried = rt.block_on(async {
+    // Getting ready is a task of its own, so the signals are heard while it
+    // runs. Its file reads are on blocking threads: one that never returns
+    // (a workflow that is a FIFO with no writer) holds nothing up, since
+    // neither `shutdown_timeout` nor `exit` waits for it.
+    let claim = data.path().join("claim.txt");
+    let mut setup = rt.spawn(async move {
         wait_until_up(addr).await;
-        let text = std::fs::read_to_string(data.path().join("claim.txt")).unwrap();
+        let text = read(claim.display().to_string()).await.unwrap();
         let link = ClaimLink::parse(text.lines().nth(1).unwrap()).unwrap();
         let phone = Phone::claim(addr, &link, "Sam").await;
         for file in std::env::args().skip(1) {
-            let flow: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+            let flow: Value = serde_json::from_str(&read(file.clone()).await.unwrap()).unwrap();
             let (status, said) = phone.send("POST", "/v1/workflows", Some(flow)).await;
             if status != 200 {
                 eprintln!("{file}: {status} {said}");
@@ -64,10 +69,25 @@ fn main() {
         let made: Value = phone.post("/v1/devices/join", json!({})).await;
         println!("address {addr}");
         println!("code {}", made["code"].as_str().unwrap_or_default());
-        tokio::select! {
-            _ = term.recv() => {}
-            _ = int.recv() => {}
+    });
+    let hurried = rt.block_on(async {
+        let mut ready = false;
+        loop {
+            // Signals first: when one stops sprited underneath the setup,
+            // the setup failing is the signal's doing, not an error.
+            tokio::select! {
+                biased;
+                _ = term.recv() => break,
+                _ = int.recv() => break,
+                done = &mut setup, if !ready => match done {
+                    Ok(()) => ready = true,
+                    // The box could not be made ready and nobody asked it
+                    // to stop: the panic is already on stderr.
+                    Err(_) => std::process::exit(1),
+                },
+            }
         }
+        setup.abort();
         // sprited has its own listener for the same signals: it stops
         // accepting and `run` returns once open connections are done. Give
         // that a moment; a second signal ends the wait.
@@ -84,4 +104,9 @@ fn main() {
     }
     let _ = data.close();
     std::process::exit(0);
+}
+
+/// Read a file without holding up a runtime thread.
+async fn read(path: String) -> std::io::Result<String> {
+    tokio::task::spawn_blocking(move || std::fs::read_to_string(path)).await.unwrap()
 }
