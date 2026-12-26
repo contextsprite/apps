@@ -22,6 +22,7 @@ mod memory;
 mod workflows;
 
 pub use lease::{LeaseOutcome, answer_lease, answer_lease_unwoken, answer_run};
+pub use workflows::{CardPart, WorkflowRow};
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -636,6 +637,9 @@ pub struct ChatNews {
     pub seq: u64,
     /// Something in the conversation changed: read it again.
     pub changed: bool,
+    /// What waits for the person changed: an approval, or a workflow or
+    /// one of its runs. It may have been answered on another device.
+    pub asks: bool,
 }
 
 /// In a few words, what the box is doing with a tool.
@@ -1809,6 +1813,7 @@ impl Sprite {
         Ok(ChatNews {
             seq: feed.seq.max(since),
             changed: feed.changes.iter().any(|c| c.kind == "chat"),
+            asks: feed.changes.iter().any(|c| c.kind == "approval" || c.kind == "workflow"),
         })
     }
 

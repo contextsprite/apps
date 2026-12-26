@@ -87,11 +87,29 @@ const MOCK_HOST = `
   const calls = [];
   let waitResolve = null;
   let seq = 10;
+  // The shapes desktop/src/chat.rs gives: an approval, a yes or no, a choice, and one already answered.
+  const ASKS = {
+    mail: {
+      kind: 'approval', id: 'ask_1', open: true, title: 'Sprite wants to send an email', question: 'Saturday',
+      facts: [['From', 'Home mail'], ['To', 'sam@example.org']], text: 'Shall we say ten?\\n\\nSamira',
+      note: 'This is the whole message. It goes out from your account only if you send it.',
+      choices: [['yes', 'Send it'], ['no', "Don't send"]],
+    },
+    gate: {
+      kind: 'run', id: 'run_1', workflow: 'wf_1', open: true, title: 'Office', question: 'Log the office?', asked: 1700000020, steps: 2,
+      choices: [['yes', 'yes'], ['no', 'no']],
+    },
+    words: {
+      kind: 'run', id: 'run_2', workflow: 'wf_2', open: true, title: 'Bins', question: 'Put the bins out', asked: 1700000020, steps: 1,
+      choices: [['done', 'done'], ['later', 'later'], ['', '']],
+    },
+    answered: { kind: 'approval', id: 'ask_0', open: false, title: 'Home mail', question: 'Friday', answer: 'Sent to kim@example.org.' },
+  };
   let messages = [
     {
       seq: 1, at: 1700000000, mine: true,
       text: 'Can you summarize **bold** and <script>window.__xss=99</script>?',
-      thinking: false, failed: false, stopped: false, doing: '', waits: 0, files: [], cards: [],
+      thinking: false, failed: false, stopped: false, doing: '', waits: [], files: [], cards: [],
     },
     {
       seq: 2, at: 1700000010, mine: false,
@@ -143,34 +161,47 @@ const MOCK_HOST = `
         '| --- | :---: | --- |',
         '| North | x | Shady |',
       ].join('\\n'),
-      thinking: false, failed: false, stopped: false, doing: '', waits: 0, files: [], cards: [],
+      thinking: false, failed: false, stopped: false, doing: '', waits: [], files: [], cards: [],
     },
     {
       seq: 3, at: 1700000020, mine: false,
       text: 'Literal tags: <script>window.__xss=1</script> and <img src=x onerror="window.__xss=2">',
-      thinking: false, failed: false, stopped: false, doing: '', waits: 1, files: [],
+      thinking: false, failed: false, stopped: false, doing: '', files: [],
+      waits: [ASKS.mail, ASKS.gate, ASKS.words, ASKS.answered],
       cards: [
         {
           title: 'Bill reminders',
           headline: '2 bills due this week',
-          text: 'Electricity 84.20 on Fri, Gas 57.10 on Sun.',
+          text: 'Both from the joint account.',
+          parts: [{ title: 'This week', empty: '', lines: [
+            { lead: 'Fri', title: 'Electricity', detail: 'Northgrid', figure: '84.20' },
+            { lead: 'Sun', title: 'Gas', detail: '', figure: '57.10' },
+          ] }, { title: 'Later', empty: 'Nothing yet.', lines: [] }],
         },
         {
           title: 'Weather summary',
           headline: 'Dry until four',
           text: 'Light breeze from the west.',
+          parts: [],
         },
       ],
     },
     {
       seq: 4, at: 1700000030, mine: false,
       text: 'First streaming paragraph.\\n\\nSecond part',
-      thinking: true, failed: false, stopped: false, doing: 'Writing', waits: 0, files: [], cards: [],
+      thinking: true, failed: false, stopped: false, doing: 'Writing', waits: [], files: [], cards: [],
     },
   ];
 
   window.__testHost = {
     calls,
+    fail: '',        // what the next answer runs into
+    hold: null,      // set to a promise to keep an answer on its way
+    // A wait as the box has it now, answered here or on another device.
+    settle(id, now, tell) {
+      messages = messages.map(m => ({ ...m, waits: m.waits.map(w => w.id === id ? now : w) }));
+      if (tell && waitResolve) { const r = waitResolve; waitResolve = null; r({ seq: ++seq, changed: true }); }
+    },
     pushStream(nextText, thinking = true) {
       seq++;
       messages = messages.map(m => m.seq === 4 ? { ...m, text: nextText, thinking } : m);
@@ -193,6 +224,16 @@ const MOCK_HOST = `
         if (cmd === 'chat') return { messages, has_model: true, seq };
         if (cmd === 'wait') return new Promise(resolve => { waitResolve = resolve; });
         if (cmd === 'open_link') return null;
+        if (cmd === 'answer_wait') {
+          const host = window.__testHost;
+          if (host.hold) await host.hold;
+          if (host.fail) { const why = host.fail; host.fail = ''; throw why; }
+          const w = messages.flatMap(m => m.waits).find(w => w.id === args.id);
+          // An answered run gives way to its workflow, under the workflow's own id.
+          const now = w.kind === 'run' ? { kind: 'workflow', id: w.workflow, title: 'Workflow', question: w.title } : { kind: w.kind, id: w.id, title: w.title, question: w.question };
+          host.settle(args.id, { ...now, open: false, answer: 'You said ' + args.word + '.' });
+          return null;
+        }
         throw new Error('unexpected command: ' + cmd);
       },
     },
@@ -201,6 +242,12 @@ const MOCK_HOST = `
   localStorage.setItem('section', 'chat');
 })();
 `;
+
+// The same invented conversation for docs/design/desktop-ux/align-check.mjs --init-script.
+if (process.argv[2] === '--host') {
+  process.stdout.write(MOCK_HOST);
+  process.exit(0);
+}
 
 const chrome = await launchChrome();
 try {
@@ -307,22 +354,66 @@ try {
       check(msgs[2].textContent.includes('<script>window.__xss=1</script>'), 'script tag must show as literal text');
       check(msgs[2].textContent.includes('<img src=x onerror="window.__xss=2">'), 'img tag must show as literal text');
 
-      // 4. Cards from actual chat.rs payload (title, headline, text) and waits count as a quiet line.
-      const cards = [...msgs[2].querySelectorAll('.card')];
+      // 4. Cards: title, headline and text, then parts as the Dashboard draws them.
+      const cards = [...msgs[2].querySelector('.cards').children];
       check(cards.length === 2, 'expected 2 cards, got ' + cards.length);
-      check(getComputedStyle(cards[0]).borderRadius === '8px', 'card radius should be 8px');
       check(getComputedStyle(cards[0]).boxShadow === 'none', 'card should not have a hairline box-shadow');
       check(cards[0].querySelector('small')?.textContent === 'Bill reminders', 'card title mismatch');
       check(cards[0].querySelector('strong')?.textContent === '2 bills due this week', 'card headline mismatch');
-      check(cards[0].querySelector('.card-text')?.textContent === 'Electricity 84.20 on Fri, Gas 57.10 on Sun.', 'card text mismatch');
-      check(cards[0].querySelectorAll('button').length === 0, 'cards should not render unreachable answer buttons');
+      check(cards[0].querySelector('p')?.textContent === 'Both from the joint account.', 'card text mismatch');
+      const lines = [...cards[0].querySelectorAll('.line')].map(l => [...l.children].map(c => c.textContent).join('|'));
+      check(JSON.stringify(lines) === JSON.stringify(['Fri|Electricity · Northgrid|84.20', 'Sun|Gas|57.10']), 'card lines mismatch: ' + JSON.stringify(lines));
+      check(cards[0].querySelector('.empty')?.textContent === 'Nothing yet.', 'an empty part says so');
+      check(cards[0].querySelectorAll('button').length === 0, 'cards have no buttons');
 
-      const waitLine = msgs[2].querySelector('.wait');
-      check(!!waitLine, 'waits count > 0 should render quiet .wait line');
-      check(waitLine.textContent === 'Waits for your yes in the phone app', 'wait line text mismatch: ' + waitLine.textContent);
-      check(msgs[1].querySelector('.wait') === null, 'waits === 0 should not render .wait line');
+      // 5. What waits for the person: shown whole, and answered here.
+      const host = window.__testHost;
+      const asks = () => [...document.querySelectorAll('#messages > .msg')[2].querySelectorAll('.cards')[1].children];
+      const later = ms => new Promise(r => setTimeout(r, ms));
+      const sent = () => host.calls.filter(c => c.cmd === 'answer_wait').map(c => c.args);
+      const labels = card => [...card.querySelectorAll('button')].map(b => b.textContent).join('|');
+      check(asks().length === 4, 'expected 4 waits, got ' + asks().length);
+      check(msgs[1].querySelector('.cards') === null, 'nothing waits under the second message');
+      const [mail, gate, words, done] = asks();
+      check(['Home mail', 'sam@example.org', 'Saturday', 'Shall we say ten?', 'This is the whole message.'].every(t => mail.textContent.includes(t)), 'the whole message is shown: ' + mail.textContent);
+      check(labels(mail) === "Send it|Don't send" && labels(gate) === 'Yes|No' && labels(words) === 'Done|Later|', 'choices mismatch');
+      check(asks().slice(0, 3).every(c => c.querySelectorAll('button.main').length === 1), 'one main action each');
+      check([...mail.querySelectorAll('button')].every(b => b.getBoundingClientRect().height === 27), 'buttons are 27 px high');
+      check(done.textContent.includes('Sent to kim@example.org.') && !done.querySelector('button'), 'an answered wait shows its answer and no buttons');
+      check(sent().length === 0 && !document.activeElement.closest('.ask'), 'nothing is answered or focused by itself');
 
-      // 5. Streaming stability: node identity & scroll position preserved.
+      // On its way: the buttons are off, and a second press sends nothing.
+      let release;
+      host.hold = new Promise(r => { release = r; });
+      host.fail = 'the box is away';
+      const send = mail.querySelector('button');
+      send.focus();
+      send.click();
+      send.click();
+      check([...mail.querySelectorAll('button')].every(b => b.disabled) && mail.textContent.includes('Sending your answer'), 'buttons are off while the answer is sent');
+      check(!gate.querySelector('button').disabled, 'the other waits stay open');
+      host.pushStream('First streaming paragraph.\\n\\nSecond part', true);
+      await later(80);
+      check(asks()[0] === mail && send.disabled, 'news meanwhile leaves the answer on its way');
+      release(); host.hold = null;
+      await later(80);
+      check(asks()[0] === mail && !send.disabled && mail.querySelector('.bad').textContent.includes('the box is away'), 'a failure is said, and the buttons work again');
+      check(document.activeElement === send, 'the keyboard is back on the button');
+      send.click();
+      await later(80);
+      check(asks()[0].textContent.includes('You said yes.') && !asks()[0].querySelector('button'), 'the answer is shown afterwards');
+      check(document.activeElement === asks()[0], 'the keyboard stays on the answered card');
+      check(asks()[1] === gate, 'the other cards are left as they were');
+      check(JSON.stringify(sent()) === JSON.stringify([1, 2].map(() => ({ kind: 'approval', id: 'ask_1', word: 'yes' }))), 'sent: ' + JSON.stringify(sent()));
+
+      // Answered on another device: it updates here by itself.
+      const elsewhere = document.activeElement;
+      host.settle('run_2', { kind: 'workflow', id: 'wf_2', open: false, title: 'Workflow', question: 'Bins', answer: 'You answered “later”.' }, true);
+      await later(80);
+      check(asks()[2].textContent.includes('You answered “later”.') && !asks()[2].querySelector('button'), 'an answer from elsewhere shows here');
+      check(sent().length === 2 && document.activeElement === elsewhere, 'nothing more was sent, and the keyboard did not move');
+
+      // 6. Streaming stability: node identity & scroll position preserved.
       const box = document.getElementById('messages');
       const streamNode = document.querySelectorAll('#messages > .msg')[3];
       const firstPara = streamNode.querySelector('.md > p');
@@ -350,12 +441,37 @@ try {
   if (res.result?.value !== 'PASS') {
     throw new Error('Unexpected test result: ' + JSON.stringify(res.result));
   }
+
+  // The keyboard, as real keys: Tab reaches the buttons from the card before, Enter presses the focused one, once.
+  const look = async expression => (await chrome.cdp.send('Runtime.evaluate', { returnByValue: true, expression }, sessionId)).result.value;
+  const key = (type, name, code, more = {}) => chrome.cdp.send('Input.dispatchKeyEvent', { type, key: name, code: name, windowsVirtualKeyCode: code, ...more }, sessionId);
+  await look("document.querySelectorAll('.ask')[0].focus()");
+  await key('keyDown', 'Tab', 9); await key('keyUp', 'Tab', 9);
+  await key('keyDown', 'Tab', 9); await key('keyUp', 'Tab', 9);
+  const on = await look("document.activeElement.textContent");
+  if (on !== 'No') throw new Error('Tab should reach the second button, got ' + on);
+  if (await look("window.__testHost.calls.filter(c => c.cmd === 'answer_wait').length") !== 2) throw new Error('Tab alone answered something');
+  await look("window.__testHost.fail = 'the box is away'");
+  const enter = { text: '\r' };
+  await key('keyDown', 'Enter', 13, enter);
+  await new Promise(r => setTimeout(r, 150));
+  for (let i = 0; i < 3; i++) await key('keyDown', 'Enter', 13, { ...enter, autoRepeat: true });
+  await key('keyUp', 'Enter', 13);
+  await new Promise(r => setTimeout(r, 150));
+  const pressed = await look("JSON.stringify(window.__testHost.calls.filter(c => c.cmd === 'answer_wait').slice(2).map(c => c.args))");
+  if (pressed !== JSON.stringify([{ kind: 'run', id: 'run_1', word: 'no' }])) throw new Error('Enter should answer once, sent ' + pressed);
+  // Tried again and taken: the run's card gives way to its workflow's, and the keyboard goes along.
+  await key('keyDown', 'Enter', 13, enter); await key('keyUp', 'Enter', 13);
+  await new Promise(r => setTimeout(r, 150));
+  const held = await look("document.activeElement.closest('.card')?.textContent || document.activeElement.tagName");
+  if (held !== 'WorkflowOfficeYou said no.') throw new Error('the keyboard should be on the answered card, is on ' + held);
+
   const { targetInfos } = await chrome.cdp.send('Target.getTargets');
   const pageTargets = targetInfos.filter(t => t.type === 'page' && !t.url.startsWith('about:blank'));
   if (pageTargets.length !== 1) {
     throw new Error('Expected 1 page target (no new window opened), got ' + pageTargets.length + ': ' + JSON.stringify(pageTargets.map(t => t.url)));
   }
-  console.log('PASS chat markdown, injection safety, external links, streaming, and cards');
+  console.log('PASS chat markdown, injection safety, external links, streaming, cards, and answering what waits');
 } finally {
   await chrome.close();
 }

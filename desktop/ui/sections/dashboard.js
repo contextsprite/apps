@@ -13,20 +13,24 @@
   const day = at => at ? new Date(at * 1000).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) : '';
   const goalWords = { met: 'Met', on_track: 'On track', behind: 'Behind', over: 'Over', unknown: '' };
 
+  // The parts of a card, here and under an answer in Chat.
+  sprite.cardParts = parts => parts.flatMap(p => {
+    const nodes = p.title ? [el('b', '', p.title)] : [];
+    if (!p.lines.length) nodes.push(el('p', 'empty', p.empty));
+    for (const l of p.lines) {
+      const line = el('div', 'line');
+      line.append(el('span', 'lead', l.lead), el('span', '', [l.title, l.detail].filter(Boolean).join(' · ')), el('span', 'figure', l.figure));
+      nodes.push(line);
+    }
+    return nodes;
+  });
+
   function card(c) {
     const node = el('article', 'tile' + (c.urgent ? ' urgent' : ''));
     node.append(el('small', '', c.name));
     if (c.headline) node.append(el('strong', '', c.headline));
     if (c.parts.length) {
-      for (const p of c.parts) {
-        if (p.title) node.append(el('b', '', p.title));
-        if (!p.lines.length) node.append(el('p', 'empty', p.empty));
-        for (const l of p.lines) {
-          const line = el('div', 'line');
-          line.append(el('span', 'lead', l.lead), el('span', '', [l.title, l.detail].filter(Boolean).join(' · ')), el('span', 'figure', l.figure));
-          node.append(line);
-        }
-      }
+      node.append(...sprite.cardParts(c.parts));
     } else if (c.text) node.append(el('p', '', c.text));
     if (c.run && c.choices.length) {
       const answers = el('div', 'answers');
