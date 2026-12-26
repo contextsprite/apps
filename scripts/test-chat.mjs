@@ -125,30 +125,12 @@ const MOCK_HOST = `
     {
       seq: 3, at: 1700000020, mine: false,
       text: 'Literal tags: <script>window.__xss=1</script> and <img src=x onerror="window.__xss=2">',
-      thinking: false, failed: false, stopped: false, doing: '', waits: 0, files: [],
+      thinking: false, failed: false, stopped: false, doing: '', waits: 1, files: [],
       cards: [
         {
           title: 'Bill reminders',
           headline: '2 bills due this week',
-          urgent: true,
-          run: 'run-42',
-          choices: ['Paid both', 'Remind me Thursday'],
-          parts: [{
-            title: '',
-            empty: '',
-            lines: [
-              { lead: 'Fri', title: 'Electricity', detail: 'Northgrid', figure: '84.20' },
-              { lead: 'Sun', title: 'Gas', detail: 'Northgrid', figure: '57.10' },
-            ],
-          }],
-        },
-        {
-          kind: 'approval',
-          id: 'appr-7',
-          title: 'Needs your answer',
-          headline: 'Send reply to the plumber',
-          asked_by: 'Inbox triage',
-          source: 'Mail',
+          text: 'Electricity 84.20 on Fri, Gas 57.10 on Sun.',
         },
         {
           title: 'Weather summary',
@@ -187,9 +169,8 @@ const MOCK_HOST = `
         if (cmd === 'threads') return [{ id: 't1', title: 'Garden', last: 'Today', unread: false }];
         if (cmd === 'chat') return { messages, has_model: true, seq };
         if (cmd === 'wait') return new Promise(resolve => { waitResolve = resolve; });
-        if (cmd === 'reply_run') return {};
-        if (cmd === 'answer_approval') return {};
-        return {};
+        if (cmd === 'open_link') return null;
+        throw new Error('unexpected command: ' + cmd);
       },
     },
     event: { listen: async () => () => {} },
@@ -246,9 +227,17 @@ try {
       const links = [...md.querySelectorAll('a')];
       check(links.length === 1, 'expected exactly 1 safe link, got ' + links.length);
       check(links[0].href === 'https://example.com/guide', 'link href mismatch: ' + links[0].href);
-      check(links[0].target === '_blank', 'link target must be _blank');
+      check(!links[0].getAttribute('target'), 'link must not set target="_blank", got ' + links[0].getAttribute('target'));
       check(links[0].rel.includes('noopener') && links[0].rel.includes('noreferrer'), 'link rel must include noopener noreferrer');
       check(md.textContent.includes('[bad](javascript:alert(1))'), 'unsafe link should render as literal text');
+
+      // Clicking a link routes through the desktop host's open_link command without navigating.
+      links[0].click();
+      await new Promise(r => setTimeout(r, 80));
+      check(
+        window.__testHost.calls.some(c => c.cmd === 'open_link' && c.args && c.args.url === 'https://example.com/guide'),
+        'link click did not invoke open_link with https://example.com/guide'
+      );
 
       check(md.querySelectorAll('ul > li').length === 2, 'bulleted list should have 2 items');
       check(md.querySelectorAll('ol > li').length === 2, 'numbered list should have 2 items');
@@ -256,13 +245,14 @@ try {
       check(bq && bq.textContent.includes('Keep the tray out of frost.'), 'blockquote missing');
       const pre = md.querySelector('pre > code');
       check(pre && pre.textContent.includes('const x = 1 < 2 && "<script>";'), 'code block missing or mangled');
+      check(getComputedStyle(md.querySelector('pre')).boxShadow === 'none', 'code block should not have a hairline box-shadow');
 
       const table = md.querySelector('table');
       check(!!table, 'table missing');
       check(table.querySelectorAll('thead th').length === 2, 'table should have 2 header cells');
       check(table.querySelectorAll('tbody tr').length === 2, 'table should have 2 body rows');
       const trBorder = getComputedStyle(table.querySelector('thead tr')).borderBottomWidth;
-      check(parseFloat(trBorder) >= 1, 'table row should have hairline border, got ' + trBorder);
+      check(parseFloat(trBorder) === 0, 'table row should group by whitespace without hairline border, got ' + trBorder);
 
       // 3. Injection cases in msg[2].
       check(window.__xss === undefined, 'XSS executed: ' + window.__xss);
@@ -270,36 +260,20 @@ try {
       check(msgs[2].textContent.includes('<script>window.__xss=1</script>'), 'script tag must show as literal text');
       check(msgs[2].textContent.includes('<img src=x onerror="window.__xss=2">'), 'img tag must show as literal text');
 
-      // 4. Cards in conversation (urgent, choices, approval Yes/No, result).
+      // 4. Cards from actual chat.rs payload (title, headline, text) and waits count as a quiet line.
       const cards = [...msgs[2].querySelectorAll('.card')];
-      check(cards.length === 3, 'expected 3 cards, got ' + cards.length);
-      check(cards[0].classList.contains('urgent'), 'first card should be urgent');
+      check(cards.length === 2, 'expected 2 cards, got ' + cards.length);
       check(getComputedStyle(cards[0]).borderRadius === '8px', 'card radius should be 8px');
-      const choiceBtns = [...cards[0].querySelectorAll('button')];
-      check(choiceBtns.length === 2, 'expected 2 choice buttons');
-      for (const b of choiceBtns) {
-        const h = Math.round(b.getBoundingClientRect().height);
-        check(h === 27, 'choice button height should be 27px, got ' + h);
-      }
-      choiceBtns[0].click();
-      await new Promise(r => setTimeout(r, 100));
-      check(window.__testHost.calls.some(c => c.cmd === 'reply_run' && c.args.run === 'run-42' && c.args.word === 'Paid both'), 'choice click did not invoke reply_run');
+      check(getComputedStyle(cards[0]).boxShadow === 'none', 'card should not have a hairline box-shadow');
+      check(cards[0].querySelector('small')?.textContent === 'Bill reminders', 'card title mismatch');
+      check(cards[0].querySelector('strong')?.textContent === '2 bills due this week', 'card headline mismatch');
+      check(cards[0].querySelector('.card-text')?.textContent === 'Electricity 84.20 on Fri, Gas 57.10 on Sun.', 'card text mismatch');
+      check(cards[0].querySelectorAll('button').length === 0, 'cards should not render unreachable answer buttons');
 
-      const approvalBtns = [...cards[1].querySelectorAll('button')];
-      check(approvalBtns.length === 2, 'expected Yes and No buttons');
-      for (const b of approvalBtns) {
-        const h = Math.round(b.getBoundingClientRect().height);
-        check(h === 27, 'approval button height should be 27px, got ' + h);
-      }
-      approvalBtns[0].click();
-      await new Promise(r => setTimeout(r, 100));
-      check(window.__testHost.calls.some(c => c.cmd === 'answer_approval' && c.args.id === 'appr-7' && c.args.approve === true), 'Yes click did not invoke answer_approval(true)');
-
-      // Re-click No on a fresh render (loadChat re-enabled / kept cards).
-      const approvalBtns2 = [...document.querySelectorAll('#messages > .msg')[2].querySelectorAll('.card')[1].querySelectorAll('button')];
-      approvalBtns2[1].click();
-      await new Promise(r => setTimeout(r, 100));
-      check(window.__testHost.calls.some(c => c.cmd === 'answer_approval' && c.args.id === 'appr-7' && c.args.approve === false), 'No click did not invoke answer_approval(false)');
+      const waitLine = msgs[2].querySelector('.wait');
+      check(!!waitLine, 'waits count > 0 should render quiet .wait line');
+      check(waitLine.textContent === 'Waits for your yes in the phone app', 'wait line text mismatch: ' + waitLine.textContent);
+      check(msgs[1].querySelector('.wait') === null, 'waits === 0 should not render .wait line');
 
       // 5. Streaming stability: node identity & scroll position preserved.
       const box = document.getElementById('messages');
@@ -329,7 +303,12 @@ try {
   if (res.result?.value !== 'PASS') {
     throw new Error('Unexpected test result: ' + JSON.stringify(res.result));
   }
-  console.log('PASS chat markdown, injection safety, streaming, and cards');
+  const { targetInfos } = await chrome.cdp.send('Target.getTargets');
+  const pageTargets = targetInfos.filter(t => t.type === 'page' && !t.url.startsWith('about:blank'));
+  if (pageTargets.length !== 1) {
+    throw new Error('Expected 1 page target (no new window opened), got ' + pageTargets.length + ': ' + JSON.stringify(pageTargets.map(t => t.url)));
+  }
+  console.log('PASS chat markdown, injection safety, external links, streaming, and cards');
 } finally {
   await chrome.close();
 }

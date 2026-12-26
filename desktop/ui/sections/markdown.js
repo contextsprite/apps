@@ -157,7 +157,6 @@
             if (href) {
               const a = doc.createElement('a');
               a.href = href;
-              a.target = '_blank';
               a.rel = 'noopener noreferrer';
               renderInline(a, label, doc, true);
               parent.appendChild(a);

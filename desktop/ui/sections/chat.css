@@ -56,7 +56,7 @@
 .msg .md code { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
 .msg .md pre {
   margin: 8px 0 0; padding: 8px var(--key-text);
-  background: var(--sprite-surface); box-shadow: inset 0 0 0 1px var(--hair);
+  background: var(--sprite-surface);
   border-radius: var(--sprite-radius); overflow-x: auto;
   font-size: 12px; line-height: 18px;
 }
@@ -73,39 +73,23 @@
 .msg .md blockquote > * + * { margin-top: 4px; }
 .msg .md table { width: 100%; border-collapse: collapse; margin: 8px 0 0; font-variant-numeric: tabular-nums; }
 .msg .md > table:first-child { margin-top: 0; }
-.msg .md thead tr, .msg .md tbody tr { border-bottom: 1px solid var(--hair); }
-.msg .md tbody tr:last-child { border-bottom: 0; }
 .msg .md th, .msg .md td { padding: 4px 12px 4px 0; text-align: left; vertical-align: baseline; font-weight: 400; }
-.msg .md th { font-size: 12px; font-weight: 600; line-height: 16px; color: var(--sprite-muted); }
+.msg .md th { padding-bottom: 6px; font-size: 12px; font-weight: 600; line-height: 16px; color: var(--sprite-muted); }
 .msg .md th:last-child, .msg .md td:last-child { padding-right: 0; text-align: right; }
 .msg .md .align-right { text-align: right; }
 .msg .md .align-center { text-align: center; }
 
-/* Cards in a conversation: the Dashboard's one card style (radius, hairline, padding, 27 px buttons, urgent dot). */
+/* Cards in a conversation: tinted ground, 8 px radius, quiet typography (no hairline box). */
 .msg .cards { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
 .msg .card {
-  box-shadow: inset 0 0 0 1px var(--sprite-border); border-radius: 8px;
+  border-radius: 8px;
   background: var(--sprite-surface); padding: 8px var(--key-text);
   min-width: 0; overflow-wrap: anywhere; line-height: 20px;
 }
 .msg .card small { display: block; font-size: 12px; line-height: 16px; color: var(--sprite-muted); }
-.msg .card.urgent small { display: inline-flex; align-items: center; gap: 8px; }
-.msg .card.urgent small::after {
-  content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--sprite-accent);
-  flex: none; align-self: flex-start; margin-top: 4px;
-}
 .msg .card strong { display: block; font-size: 14px; font-weight: 600; line-height: 20px; margin: 4px 0; }
-.msg .card b { display: block; margin-top: 4px; font-size: 12px; line-height: 16px; color: var(--sprite-muted); font-weight: 600; }
 .msg .card .card-text { margin: 4px 0 0; white-space: pre-wrap; }
-.msg .card .card-meta { margin: 4px 0 0; font-size: 12px; line-height: 16px; color: var(--sprite-muted); }
-.msg .card .empty { margin: 4px 0 0; }
-.msg .card .line {
-  display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px;
-  padding: 4px 0; font-variant-numeric: tabular-nums;
-}
-.msg .card .lead, .msg .card .figure { color: var(--sprite-muted); }
-.msg .card .answers { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-.msg .card button { height: 27px; padding: 0 10px; line-height: 1; }
+.msg .wait { margin-top: 8px; font-size: 12px; line-height: 16px; color: var(--sprite-muted); }
 
 .files { color: var(--sprite-muted); font-size: 12px; line-height: 16px; margin-top: 4px; }
 #composer { flex: none; display: flex; gap: 8px; align-items: flex-end; padding: 8px var(--chat-side) 16px; }

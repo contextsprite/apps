@@ -23,6 +23,21 @@
   $('thread-col').dataset.pane = 'list';
   $('chat-pane').dataset.pane = 'main';
 
+  // Route external links in replies to the desktop host's system browser opener,
+  // never navigating the app window or opening a new webview window.
+  function openExternalLink(event) {
+    const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
+    if (!link) return;
+    event.preventDefault();
+    if (event.type === 'auxclick' && event.button !== 1) return;
+    const raw = link.getAttribute('href');
+    const url = globalThis.spriteMarkdown ? globalThis.spriteMarkdown.safeUrl(raw) : link.href;
+    if (!url) return;
+    call('open_link', { url }).catch(e => sprite.banner(String(e)));
+  }
+  $('messages').addEventListener('click', openExternalLink);
+  $('messages').addEventListener('auxclick', openExternalLink);
+
   function updateTitle() {
     const t = threads.find(x => x.id === thread);
     $('chat-title').textContent = thread ? ((t && t.title) || 'New thread') : 'Sprite';
@@ -73,77 +88,10 @@
   }
 
   function cardNode(c) {
-    const urgent = !!c.urgent || c.kind === 'approval' || !!c.approval;
-    const card = el('article', 'card' + (urgent ? ' urgent' : ''));
-    const label = c.title || c.name || (c.kind === 'approval' || c.approval ? 'Needs your answer' : '');
-    if (label) card.append(el('small', '', label));
+    const card = el('article', 'card');
+    if (c.title) card.append(el('small', '', c.title));
     if (c.headline) card.append(el('strong', '', c.headline));
-    const parts = Array.isArray(c.parts) ? c.parts : [];
-    if (parts.length) {
-      for (const p of parts) {
-        if (p.title) card.append(el('b', '', p.title));
-        const lines = Array.isArray(p.lines) ? p.lines : [];
-        if (!lines.length && p.empty) card.append(el('p', 'empty', p.empty));
-        for (const l of lines) {
-          const line = el('div', 'line');
-          line.append(
-            el('span', 'lead', l.lead || ''),
-            el('span', 'line-main', [l.title, l.detail].filter(Boolean).join(' · ')),
-            el('span', 'figure', l.figure || ''),
-          );
-          card.append(line);
-        }
-      }
-    } else if (c.text) {
-      card.append(el('p', 'card-text', c.text));
-    }
-    const meta = [c.asked_by, c.source].filter(Boolean).join(' · ');
-    if (meta) card.append(el('p', 'card-meta', meta));
-
-    const choices = Array.isArray(c.choices) ? c.choices : [];
-    const isApproval = c.kind === 'approval' || !!c.approval || c.yes != null || c.no != null;
-    if (choices.length) {
-      const answers = el('div', 'answers');
-      for (const word of choices) {
-        const button = el('button', '', word);
-        button.type = 'button';
-        button.onclick = async () => {
-          for (const b of answers.children) b.disabled = true;
-          try { await call('reply_run', { run: c.run, word }); }
-          catch (e) { for (const b of answers.children) b.disabled = false; return sprite.banner(String(e)); }
-          await loadChat();
-          if (answers.isConnected) for (const b of answers.children) b.disabled = false;
-        };
-        answers.append(button);
-      }
-      card.append(answers);
-    } else if (isApproval) {
-      const answers = el('div', 'answers');
-      const approvalId = c.id || (c.approval && c.approval.id) || '';
-      const yesLabel = typeof c.yes === 'string' && c.yes ? c.yes : 'Yes';
-      const noLabel = typeof c.no === 'string' && c.no ? c.no : 'No';
-      const answer = async (allow, word) => {
-        for (const b of answers.children) b.disabled = true;
-        try {
-          if (c.run && c.kind === 'machine') await call('machine_answer', { run: c.run, allow });
-          else if (c.run) await call('reply_run', { run: c.run, word });
-          else await call('answer_approval', { id: approvalId, approve: allow });
-        } catch (e) {
-          for (const b of answers.children) b.disabled = false;
-          return sprite.banner(String(e));
-        }
-        await loadChat();
-        if (answers.isConnected) for (const b of answers.children) b.disabled = false;
-      };
-      const yesBtn = el('button', 'main', yesLabel);
-      yesBtn.type = 'button';
-      yesBtn.onclick = () => answer(true, yesLabel);
-      const noBtn = el('button', '', noLabel);
-      noBtn.type = 'button';
-      noBtn.onclick = () => answer(false, noLabel);
-      answers.append(yesBtn, noBtn);
-      card.append(answers);
-    }
+    if (c.text) card.append(el('p', 'card-text', c.text));
     return card;
   }
 
@@ -216,38 +164,14 @@
       parts.files = null;
     }
 
-    // Cards and waits: only rebuild when their data actually changes.
+    // Cards (title, headline, text from chat.rs): only rebuild when their data changes.
     const cards = Array.isArray(m.cards) ? m.cards : [];
-    const waits = m.waits;
-    const cardsSig = JSON.stringify({ cards, waits });
+    const cardsSig = JSON.stringify(cards);
     if (parts.cardsSig !== cardsSig) {
       parts.cardsSig = cardsSig;
-      const items = cards.map(cardNode);
-      if (Array.isArray(waits) && waits.length) {
-        for (const w of waits) {
-          items.push(cardNode({
-            kind: w.kind || 'approval',
-            id: w.id,
-            run: w.run,
-            title: w.title || 'Needs your answer',
-            headline: w.headline || w.about || w.action || '',
-            text: w.text || '',
-            asked_by: w.asked_by,
-            source: w.source,
-            choices: w.choices,
-            urgent: w.urgent !== false,
-          }));
-        }
-      } else if (typeof waits === 'number' && waits > 0) {
-        items.push(cardNode({
-          title: 'Needs your answer',
-          text: 'Waits for your yes in the phone app.',
-          urgent: true,
-        }));
-      }
-      if (items.length) {
+      if (cards.length) {
         if (!parts.cards) parts.cards = el('div', 'cards');
-        parts.cards.replaceChildren(...items);
+        parts.cards.replaceChildren(...cards.map(cardNode));
         node.append(parts.cards);
       } else if (parts.cards) {
         parts.cards.remove();
@@ -255,8 +179,20 @@
       }
     }
 
-    // Keep child order consistent: status -> body -> files -> cards.
-    const ordered = [parts.status, parts.body, parts.files, parts.cards].filter(Boolean);
+    // Waits count from chat.rs: shown as a quiet prompt line to answer elsewhere.
+    const hasWaits = typeof m.waits === 'number' && m.waits > 0;
+    if (hasWaits) {
+      if (!parts.wait) {
+        parts.wait = el('div', 'wait', 'Waits for your yes in the phone app');
+        node.append(parts.wait);
+      }
+    } else if (parts.wait) {
+      parts.wait.remove();
+      parts.wait = null;
+    }
+
+    // Keep child order consistent: status -> body -> files -> cards -> wait.
+    const ordered = [parts.status, parts.body, parts.files, parts.cards, parts.wait].filter(Boolean);
     let cursor = node.firstElementChild;
     for (const child of ordered) {
       if (cursor !== child) node.insertBefore(child, cursor);
@@ -289,7 +225,7 @@
       } else {
         node = el('div', 'msg');
         node.dataset.msgKey = key;
-        node._parts = { status: null, body: null, files: null, cards: null, cardsSig: '' };
+        node._parts = { status: null, body: null, files: null, cards: null, cardsSig: '', wait: null };
         updateMessage(node, m);
         node._sig = sig;
       }

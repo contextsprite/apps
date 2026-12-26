@@ -61,3 +61,93 @@ pub async fn wait(app: tauri::State<'_, App>, since: u64) -> Result<Value, Strin
     })
     .await
 }
+
+fn validate_external_url(url: &str) -> Result<&str, String> {
+    let trimmed = url.trim();
+    if trimmed.is_empty() || trimmed.chars().any(|c| c.is_control()) {
+        return Err("invalid link".into());
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    if !(lower.starts_with("http://") || lower.starts_with("https://") || lower.starts_with("mailto:")) {
+        return Err("unsupported link scheme".into());
+    }
+    Ok(trimmed)
+}
+
+fn spawn_opener(program: &str, args: &[&str], url: &str) -> Result<(), String> {
+    let clean = validate_external_url(url)?;
+    std::process::Command::new(program)
+        .args(args)
+        .arg(clean)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("could not open link: {e}"))
+}
+
+/// Open an external http(s) or mailto link in the system browser/handler,
+/// never inside the app or in a new webview window.
+#[tauri::command]
+pub fn open_link(url: String) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        spawn_opener("open", &[], &url)
+    }
+    #[cfg(target_os = "windows")]
+    {
+        spawn_opener("cmd", &["/C", "start", ""], &url)
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        spawn_opener("xdg-open", &[], &url)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validates_external_url_schemes() {
+        assert_eq!(validate_external_url("https://example.com/guide"), Ok("https://example.com/guide"));
+        assert_eq!(validate_external_url("http://example.com"), Ok("http://example.com"));
+        assert_eq!(validate_external_url("mailto:test@example.com"), Ok("mailto:test@example.com"));
+        assert_eq!(validate_external_url("  HTTPS://EXAMPLE.COM/x  "), Ok("HTTPS://EXAMPLE.COM/x"));
+
+        assert!(validate_external_url("").is_err());
+        assert!(validate_external_url("javascript:alert(1)").is_err());
+        assert!(validate_external_url("file:///etc/passwd").is_err());
+        assert!(validate_external_url("data:text/html,hi").is_err());
+        assert!(validate_external_url("https://example.com\nfoo").is_err());
+        assert!(validate_external_url("--help").is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn spawn_opener_passes_url_to_system_handler() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempfile::tempdir().unwrap();
+        let out = dir.path().join("opened.txt");
+        let stub = dir.path().join("xdg-open");
+        std::fs::write(&stub, format!("#!/bin/sh\nprintf '%s' \"$1\" > {}\n", out.display())).unwrap();
+        std::fs::set_permissions(&stub, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        spawn_opener(stub.to_str().unwrap(), &[], "https://example.com/guide").unwrap();
+
+        let mut got = String::new();
+        for _ in 0..40 {
+            if let Ok(text) = std::fs::read_to_string(&out) {
+                if !text.is_empty() {
+                    got = text;
+                    break;
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_millis(25));
+        }
+        assert_eq!(got, "https://example.com/guide");
+        assert!(spawn_opener(stub.to_str().unwrap(), &[], "javascript:alert(1)").is_err());
+    }
+}
