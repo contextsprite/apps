@@ -87,6 +87,11 @@ const MOCK_HOST = `
   const now = Math.floor(Date.now() / 1000);
   window.__calls = [];
   window.__scale = 1.25;
+  window.__pendingDashboard = [];
+  window.__holdDashboard = false;
+  window.__dashboardOverride = null;
+  window.__pendingViewPage = [];
+  window.__holdViewPage = false;
   const pages = {
     v1: "<!doctype html><html><body><h1>Household money</h1><p>All square.</p></body></html>",
     v2: "<!doctype html><html><body><h1>Lisbon trip</h1><p>Flight at 08:15.</p></body></html>",
@@ -120,9 +125,26 @@ const MOCK_HOST = `
         window.__calls.push({ cmd, args });
         if (cmd === "zoom_get") return window.__scale;
         if (cmd === "zoom_set") { window.__scale = args.level; return window.__scale; }
+        if (cmd === "dashboard") {
+          const payload = window.__dashboardOverride || responses.dashboard;
+          if (window.__holdDashboard) {
+            return new Promise((resolve, reject) => {
+              window.__pendingDashboard.push({ resolve: (v) => resolve(v ?? payload), reject });
+            });
+          }
+          return payload;
+        }
         if (cmd === "view_page") {
-          if (pages[args.id]) return pages[args.id];
-          throw new Error("no such view");
+          const resolvePage = () => {
+            if (pages[args.id]) return pages[args.id];
+            throw new Error("no such view");
+          };
+          if (window.__holdViewPage) {
+            return new Promise((resolve, reject) => {
+              window.__pendingViewPage.push({ id: args.id, resolve, reject });
+            });
+          }
+          return resolvePage();
         }
         return responses[cmd] ?? {};
       },
@@ -247,7 +269,65 @@ try {
       await wait(50);
       assert(document.querySelector('#s-dashboard .dash'), 'Escape should close page view');
 
-      // 4. Rail Dashboard icon is Sprite mark inline SVG, 16x16, centered
+      // 4. Stale/delayed dashboard IPC must not overwrite an open page view or fresh reload
+      window.__holdDashboard = true;
+      sprite.go('dashboard'); // triggers a pending dashboard refresh
+      await wait(20);
+      assert(window.__pendingDashboard.length === 1, 'expected 1 pending dashboard IPC');
+      const staleDash = window.__pendingDashboard.shift();
+
+      // Open a page while the dashboard refresh is still in flight
+      const rowsForRace = [...document.querySelectorAll('#s-dashboard aside section.group:last-of-type li')];
+      rowsForRace[0].click();
+      await wait(50);
+      assert(document.querySelector('#s-dashboard .view-page'), 'page view should be open');
+      assert(document.querySelector('#s-dashboard .view-page button'), 'Back button should be present');
+
+      // Now resolve the stale in-flight dashboard response
+      staleDash.resolve();
+      await wait(50);
+      assert(document.querySelector('#s-dashboard .view-page'), 'stale dashboard response must not overwrite open page');
+      assert(document.querySelector('#s-dashboard .view-page button'), 'Back button must still be present');
+      assert(!document.querySelector('#s-dashboard .dash'), 'dashboard must not replace open page');
+
+      // Clicking Back closes the page and loads a fresh dashboard
+      window.__holdDashboard = false;
+      document.querySelector('#s-dashboard .view-page button').click();
+      await wait(50);
+      assert(document.querySelector('#s-dashboard .dash'), 'Back should restore dashboard');
+
+      // Verify switching away and back still refreshes dashboard (openPage not stuck)
+      const beforeCalls = window.__calls.filter(c => c.cmd === 'dashboard').length;
+      sprite.go('notes');
+      await wait(20);
+      sprite.go('dashboard');
+      await wait(50);
+      const afterCalls = window.__calls.filter(c => c.cmd === 'dashboard').length;
+      assert(afterCalls > beforeCalls, 'dashboard should refresh on show() after closing page');
+
+      // Also verify stale view_page response does not overwrite a newer Draw again response
+      window.__holdViewPage = true;
+      const rowsForPageRace = [...document.querySelectorAll('#s-dashboard aside section.group:last-of-type li')];
+      rowsForPageRace[0].click();
+      await wait(20);
+      assert(window.__pendingViewPage.length === 1, 'expected 1 pending view_page');
+      const firstFetch = window.__pendingViewPage.shift();
+      // Click "Draw again" (second button in .view-page bar)
+      document.querySelectorAll('#s-dashboard .view-page button')[1].click();
+      await wait(20);
+      assert(window.__pendingViewPage.length === 1, 'expected 2nd pending view_page');
+      const secondFetch = window.__pendingViewPage.shift();
+      secondFetch.resolve('<!doctype html><html><body><h1>Fresh page</h1></body></html>');
+      await wait(30);
+      firstFetch.resolve('<!doctype html><html><body><h1>Stale page</h1></body></html>');
+      await wait(30);
+      frame = document.querySelector('#s-dashboard iframe.view-frame');
+      assert(frame && frame.srcdoc.includes('Fresh page'), 'stale view_page must not overwrite fresh draw');
+      window.__holdViewPage = false;
+      document.querySelector('#s-dashboard .view-page button').click();
+      await wait(50);
+
+      // 5. Rail Dashboard icon is Sprite mark inline SVG, 16x16, centered
       const dashBtn = document.querySelector('#sections button[data-section="dashboard"]');
       const svg = dashBtn.querySelector('svg');
       const br = dashBtn.getBoundingClientRect();

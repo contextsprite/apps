@@ -6,6 +6,8 @@
   root.dataset.pane = 'main';
   let timer = 0;
   let openPage = null; // { id, title } when a page view is open
+  let loadGen = 0;
+  let pageGen = 0;
 
   const day = at => at ? new Date(at * 1000).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) : '';
   const goalWords = { met: 'Met', on_track: 'On track', behind: 'Behind', over: 'Over', unknown: '' };
@@ -59,8 +61,14 @@
   }
 
   async function load() {
+    if (openPage) return;
+    const gen = ++loadGen;
     let d;
-    try { d = await call('dashboard'); } catch (e) { return sprite.banner(String(e)); }
+    try { d = await call('dashboard'); } catch (e) {
+      if (gen !== loadGen || openPage) return;
+      return sprite.banner(String(e));
+    }
+    if (gen !== loadGen || openPage) return;
     const dash = el('div', 'dash');
     const main = el('div'), side = el('aside');
     dash.append(main, side);
@@ -122,6 +130,8 @@
   }
 
   async function openView(v) {
+    loadGen++;
+    pageGen++;
     openPage = { id: v.id, title: v.title };
     clearInterval(timer);
     sprite.banner('');
@@ -155,18 +165,19 @@
   }
 
   async function fetchPage(v, frame, status) {
+    const gen = ++pageGen;
     status.hidden = false;
     status.className = 'empty';
     status.textContent = 'Loading…';
     frame.hidden = true;
     try {
       const html = await call('view_page', { id: v.id });
-      if (!openPage || openPage.id !== v.id) return;
+      if (gen !== pageGen || !openPage || openPage.id !== v.id) return;
       frame.srcdoc = typeof html === 'string' ? html : '';
       status.hidden = true;
       frame.hidden = false;
     } catch (e) {
-      if (!openPage || openPage.id !== v.id) return;
+      if (gen !== pageGen || !openPage || openPage.id !== v.id) return;
       status.className = 'error';
       status.textContent = String(e);
     }
@@ -175,6 +186,7 @@
   function closeView() {
     if (!openPage) return;
     openPage = null;
+    pageGen++;
     load();
     clearInterval(timer);
     timer = setInterval(() => { if (!openPage) load(); }, 30000);
