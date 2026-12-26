@@ -2,7 +2,11 @@
 //! starts it, reads its "address" and "code" lines, and then kills it does
 //! not hang, and nothing of the box is left behind.
 
-use std::io::{BufRead, BufReader};
+// The ring provider is what this crate already uses; "deprecated" is about
+// post-quantum key exchange, which a local test has no need of.
+#![allow(deprecated)]
+
+use std::io::{BufRead, BufReader, Write};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
@@ -38,6 +42,44 @@ fn example() -> &'static Path {
             .find_map(|msg| msg["executable"].as_str().map(PathBuf::from))
             .expect("cargo did not name the testbox binary")
     })
+}
+
+type Held = rustls::StreamOwned<rustls::ClientConnection, TcpStream>;
+
+/// The box signs its own certificate; this test is not about who it is.
+#[derive(Debug)]
+struct AnyBox;
+
+impl rustls::client::danger::ServerCertVerifier for AnyBox {
+    fn verify_server_cert(
+        &self,
+        _: &rustls::pki_types::CertificateDer<'_>,
+        _: &[rustls::pki_types::CertificateDer<'_>],
+        _: &rustls::pki_types::ServerName<'_>,
+        _: &[u8],
+        _: rustls::pki_types::UnixTime,
+    ) -> Result<rustls::client::danger::ServerCertVerified, rustls::Error> {
+        Ok(rustls::client::danger::ServerCertVerified::assertion())
+    }
+    fn verify_tls12_signature(
+        &self,
+        _: &[u8],
+        _: &rustls::pki_types::CertificateDer<'_>,
+        _: &rustls::DigitallySignedStruct,
+    ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+        Ok(rustls::client::danger::HandshakeSignatureValid::assertion())
+    }
+    fn verify_tls13_signature(
+        &self,
+        _: &[u8],
+        _: &rustls::pki_types::CertificateDer<'_>,
+        _: &rustls::DigitallySignedStruct,
+    ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+        Ok(rustls::client::danger::HandshakeSignatureValid::assertion())
+    }
+    fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
+        rustls::crypto::ring::default_provider().signature_verification_algorithms.supported_schemes()
+    }
 }
 
 /// A running test box. Dropping it kills and reaps the process, so a
@@ -111,9 +153,28 @@ impl TestBox {
         while self.line("that it is stopping") != "sprited: stopping" {}
     }
 
-    /// Connect, and give the box a moment to take the connection up.
-    fn connect(&self) -> TcpStream {
-        let held = TcpStream::connect(&self.address).expect("connect to the testbox");
+    /// A connection the box is in the middle of serving: the handshake
+    /// is done and half a request has been sent. The box answers no data
+    /// before the request ends, so the reply to the handshake having come
+    /// back is the proof that the box took the connection up.
+    fn connect(&self) -> Held {
+        let config = rustls::ClientConfig::builder_with_provider(rustls::crypto::ring::default_provider().into())
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .dangerous()
+            .with_custom_certificate_verifier(std::sync::Arc::new(AnyBox))
+            .with_no_client_auth();
+        let name = rustls::pki_types::ServerName::try_from("localhost").unwrap();
+        let session = rustls::ClientConnection::new(config.into(), name).unwrap();
+        let socket = TcpStream::connect(&self.address).expect("connect to the testbox");
+        socket.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+        let mut held = rustls::StreamOwned::new(session, socket);
+        while held.conn.is_handshaking() {
+            held.conn.complete_io(&mut held.sock).expect("handshake with the testbox");
+        }
+        held.write_all(b"GET /v1/status HTTP/1.1\r\nHost: localhost\r\n").expect("send half a request");
+        held.flush().unwrap();
+        // Time for the box to read what was sent.
         std::thread::sleep(Duration::from_millis(200));
         held
     }

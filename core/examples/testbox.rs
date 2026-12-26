@@ -59,7 +59,7 @@ fn main() {
         let text = read(claim.display().to_string()).await.unwrap();
         let link = ClaimLink::parse(text.lines().nth(1).unwrap()).unwrap();
         let phone = Phone::claim(addr, &link, "Sam").await;
-        for file in std::env::args().skip(1) {
+        for file in std::env::args().skip(1).collect::<Vec<_>>() {
             let flow: Value = serde_json::from_str(&read(file.clone()).await.unwrap()).unwrap();
             let (status, said) = phone.send("POST", "/v1/workflows", Some(flow)).await;
             if status != 200 {
