@@ -1,4 +1,68 @@
-#workflows-root .words { display: grid; gap: 4px; }
-#workflows-root .list input[type=checkbox] { width: 15px; height: 15px; margin-top: 1px; }
-#workflows-root .note { margin-top: 8px; }
-#machine-root:empty { min-height: 24px; }
+/* Workflows: two panes. The list on the left (300 px at 1280, 200 under 1000),
+   the open workflow on the right. Keylines: list, list-inset, hang, inset, text, end, read.
+   The vertical rhythm variables are defined here, on this section, until the
+   window's own stylesheet defines them for every section. */
+#s-workflows { display: flex; }
+#s-workflows {
+  --v-line: 19px;
+  --v-line-small: 16px;
+  --v-row-pad: 4px;
+  --v-group: 24px;
+  --v-head-gap: 8px;
+  --v-tight: 4px;
+  --v-pane-top: 16px;
+  --v-pane-bottom: 32px;
+  --v-dash-top: 12px;
+  --v-note-line: 22px;
+  --key-read: 620px;
+}
+#workflows-root {
+  --key-list: 300px;
+  flex: 1; min-width: 0; min-height: 0; display: flex;
+}
+.wf-panes { flex: 1; min-width: 0; min-height: 0; display: grid; grid-template-columns: var(--key-list) minmax(0, 1fr); }
+
+/* The list pane. Its hairline is inside its width, so the open pane starts on the list keyline. */
+.wf-list { display: flex; flex-direction: column; min-width: 0; min-height: 0; box-shadow: inset -1px 0 0 var(--hair); }
+.wf-list > header.strip.side { padding: 0 var(--key-list-inset); }
+.wf-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 var(--key-list-inset) var(--v-head-gap); }
+#s-workflows .wf-scroll h2 {
+  font-size: 12px; font-weight: 600; line-height: var(--v-line-small); color: var(--sprite-muted);
+  padding: var(--v-dash-top) 0 var(--v-tight); margin: 0;
+}
+#s-workflows .wf-scroll h2:first-child { padding-top: var(--v-head-gap); }
+
+/* The open pane. */
+.wf-one { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.wf-one > header.strip { padding: 0 var(--key-end) 0 var(--key-inset); }
+.wf-flow { flex: 1; min-height: 0; overflow-y: auto; padding: var(--v-pane-top) var(--key-end) var(--v-pane-bottom) var(--key-inset); }
+.wf-flow > * { max-width: var(--key-read); }
+
+/* Groups inside the open workflow: heading, then content, separated by space. */
+.wf-flow .group + .group { margin-top: var(--v-group); }
+#s-workflows .wf-flow .group > h2 {
+  font-size: 12px; font-weight: 600; line-height: var(--v-line-small); color: var(--sprite-muted);
+  padding-bottom: var(--v-head-gap); border-bottom: 1px solid var(--hair); margin: 0 0 var(--v-head-gap);
+  display: flex; justify-content: space-between; align-items: baseline;
+}
+#s-workflows .wf-flow .group > h2 span { font-weight: 400; font-variant-numeric: tabular-nums; }
+
+/* "In words": the workflow's prose; nested lines step in from the script,
+   and the line that says what starts it is muted. */
+#s-workflows .words { line-height: var(--v-note-line); }
+#s-workflows .words > div { padding: var(--v-tight) 0; }
+#s-workflows .words .k-start { color: var(--sprite-muted); }
+
+/* Control metrics (review rule 8) on this section's screens, until the
+   window's own stylesheet sets them everywhere: 27 px buttons, 19 px badges
+   with 12 px text, and odd controls 1 px down inside a title strip. */
+#s-workflows button { height: 27px; }
+#s-workflows .badge, #s-workflows .pill { height: 19px; font-size: 12px; }
+#s-workflows .strip > button, #s-workflows .strip > .badge, #s-workflows .strip > .pill { margin-top: 1px; }
+#s-workflows input[type=checkbox] { width: 15px; height: 15px; }
+#s-workflows .list > li.two > .end input[type=checkbox] { margin-top: 1px; }
+
+@media (max-width: 1000px) {
+  #workflows-root { --key-list: 200px; }
+  .wf-flow > * { max-width: none; }
+}

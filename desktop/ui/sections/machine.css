@@ -1,14 +1,37 @@
-#machine-root { display: grid; gap: 10px; }
-#machine-root .m-broken small { color: var(--sprite-danger); }
-#machine-root .m-ask { background: var(--sprite-accent-soft); }
-#machine-root .m-steps { display: grid; justify-items: start; gap: 2px; }
-#machine-root .m-step { padding: 7px 12px; border: 1px solid var(--sprite-border); border-radius: var(--sprite-radius); background: var(--sprite-surface); white-space: pre-wrap; overflow-wrap: anywhere; }
-#machine-root .m-trigger { border-style: dashed; }
-#machine-root .m-here { border-color: var(--sprite-accent); }
-#machine-root .m-arrow { padding-left: 16px; color: var(--sprite-muted); }
-#machine-root .m-runs > li.m-run { display: block; }
-#machine-root .m-run-head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
-#machine-root .m-line { margin-top: 6px; font-size: 13px; overflow-wrap: anywhere; }
-#machine-root .m-bad { color: var(--sprite-danger); }
-#machine-root .m-wait { color: var(--sprite-muted); }
-#machine-root .m-out { margin: 2px 0 0 16px; padding: 6px 8px; max-height: 180px; overflow: auto; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; border-radius: var(--sprite-radius); background: var(--sprite-bg, transparent); border: 1px solid var(--sprite-border); }
+/* Machine workflows: steps and runs as lines on the background, no boxes.
+   Keylines: inset, text (one step per indent), end, read.
+   The vertical rhythm variables come from workflows.css, which defines them
+   on #s-workflows; they are repeated here so this file stands on its own. */
+#s-workflows {
+  --v-line: 19px;
+  --v-line-small: 16px;
+  --v-row-pad: 4px;
+  --v-tight: 4px;
+  --v-note-line: 22px;
+}
+.m-broken small { color: var(--sprite-danger); }
+.m-ask { background: var(--sprite-accent-soft); border-radius: var(--sprite-radius); }
+.m-ask-actions { flex: none; display: flex; gap: 8px; align-items: center; }
+.m-ask-actions button { margin-top: 1px; }
+
+/* Steps: plain lines, the trigger muted, the current step marked by its text colour. */
+.m-steps { line-height: var(--v-note-line); }
+.m-step { padding: var(--v-tight) 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.m-trigger { color: var(--sprite-muted); }
+.m-here { color: var(--sprite-accent); font-weight: 600; }
+
+/* Runs: each a row of lines under a hairline, output indented on the text keyline. */
+.m-runs > li.m-run { display: block; padding: var(--v-row-pad) 0; }
+.m-run-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; line-height: var(--v-line); }
+.m-run-head strong { font-weight: 600; }
+.m-run-head small { font-size: 12px; line-height: var(--v-line-small); color: var(--sprite-muted); font-variant-numeric: tabular-nums; }
+.m-line { margin-top: var(--v-tight); font-size: 13px; line-height: var(--v-line); overflow-wrap: anywhere; }
+.m-bad { color: var(--sprite-danger); }
+.m-wait { color: var(--sprite-muted); }
+.m-out {
+  margin: var(--v-tight) 0 0 var(--key-text); padding: 0;
+  max-height: 180px; overflow: auto;
+  font: 12px/var(--v-line-small) ui-monospace, monospace;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+  color: var(--sprite-muted);
+}
