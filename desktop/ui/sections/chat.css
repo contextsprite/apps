@@ -92,7 +92,7 @@
 .files { color: var(--sprite-muted); font-size: 12px; line-height: 16px; margin-top: 4px; }
 #composer { flex: none; display: flex; gap: 8px; align-items: flex-end; padding: 8px var(--chat-side) 16px; }
 /* One line of the field is as tall as the buttons beside it: 27 px. */
-#text { flex: 1; min-width: 0; resize: none; min-height: 27px; max-height: 180px; padding: 3px 8px; line-height: 19px; }
+#text { flex: 1; min-width: 0; resize: none; overflow-x: hidden; min-height: 27px; max-height: 180px; padding: 3px 8px; line-height: 19px; }
 #composer button { flex: none; height: 27px; }
 
 /* A small window: the list gives way, and the column runs from the inset to the right inset. */

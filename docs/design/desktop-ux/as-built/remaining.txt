@@ -1,0 +1,145 @@
+What align-check.mjs still reports on desktop/ui, 122 renders, 428 violations.
+Each line: rule | selector | offset in px | what was measured | the renders it is in.
+Reasons are in review.md, "As built". Made from the reports of as-built/capture.sh.
+
+== ask: 8 text-widget-center, 102 space-hierarchy
+text-widget-center | input#ask | 382 | [beside] text "Today" optical centre off widget centre (dy=382px; limit 0.5px) (after the text: middle of 31-line block) | dark 1024, dark 900, light 1024, light 900
+space-hierarchy | :root | - | [scale] the page declares no space levels (--s-inside, --s-sibling, --s-heading, --s-group, --s-section): the scale below is the commonest measured gap of each relationship | dark 1024, dark 1280, dark 900, light 1024, light 1280, light 900
+space-hierarchy | --s-heading | - | [scale] heading is 9px: not on the 4 px unit | dark 1024, dark 1280, dark 900, light 1024, light 1280, light 900
+space-hierarchy | --s-heading | -3 | [scale] heading (9px) is less than 1.5 x sibling (8px) | dark 1024, dark 1280, dark 900, light 1024, light 1280, light 900
+space-hierarchy | --s-heading | 1 | [scale] heading (9px) is within 4 px of sibling (8px) | dark 1024, dark 1280, dark 900, light 1024, light 1280, light 900
+space-hierarchy | --s-section | -12 | [scale] section (24px) is less than 1.5 x group (24px) | dark 1024, dark 900, light 1024, light 900
+space-hierarchy | --s-section | 0 | [scale] section (24px) is within 4 px of group (24px) | dark 1024, dark 900, light 1024, light 900
+space-hierarchy | strong "Dry until four, then showers" | -2 | [same-level] a tile's label or headline to what follows it: 2px between small "Morning report" and strong "Dry until four, then showers"; the inside level is 4px | dark 1024, dark 1280, dark 900, light 1024, light 1280, light 900
+space-hierarchy | strong "2 bills this week" | -2 | [same-level] a tile's label or headline to what follows it: 2px between small "Bill reminders" and strong "2 bills this week"; the inside level is 4px | dark 1024, dark 1280, dark 900, light 1024, light 1280, light 900
+space-hierarchy | strong "Seed order arrives tomorrow" | -2 | [same-level] a tile's label or headline to what follows it: 2px between small "Parcel tracking" and strong "Seed order arrives tomorrow"; the inside level is 4px | dark 1024, dark 1280, dark 900, light 1024, light 1280, light 900
+space-hierarchy | ul.list.asks "Send the reply to the roofer" | 8 | [same-level] a heading to its content: 17px between h2 "Needs your answer2" and ul.list.asks "Send the reply to the roofer"; the heading level is 9px | dark 1024, dark 1280, dark 900, light 1024, light 1280, light 900
+space-hierarchy | article.tile "Morning reportDry until four" | 12 | [same-level] a heading to its content: 21px between h2 "From your workflows" and article.tile "Morning reportDry until four"; the heading level is 9px | dark 1024, dark 1280, dark 900, light 1024, light 1280, light 900
+space-hierarchy | article.tile "Parcel trackingSeed order ar" | 7 | [same-level] a tile to the tile under it: 16px between article.tile "Morning reportDry until four" and article.tile "Parcel trackingSeed order ar"; the heading level is 9px | dark 1024, dark 1280, dark 900, light 1024, light 1280, light 900
+space-hierarchy | article.tile "Weekly reviewLast weekNothin" | 7 | [same-level] a tile to the tile under it: 16px between article.tile.urgent "Bill reminders2 bills this w" and article.tile "Weekly reviewLast weekNothin"; the heading level is 9px | dark 1024, dark 1280, dark 900, light 1024, light 1280, light 900
+space-hierarchy | h2 "Needs your answer2" | -8 | [same-level] the pane's strip to its first content: 16px between header.strip "TodaySaturday, December 26" and h2 "Needs your answer2"; the group level is 24px | dark 1024, dark 1280, dark 900, light 1024, light 1280, light 900
+space-hierarchy | section.section.page "Needs your answer2Send the r" | 8 | [same-level] the last content to the pane's bottom edge: 32px between ul.list "Household money4 hours agoLi" and section.section.page "Needs your answer2Send the r"; the section level is 24px | dark 1024, dark 900, light 1024, light 900
+space-hierarchy | h2 "Needs your answer2" | -18 | [heading] 16px above the heading (the pane's strip to its first content), 17px below it (a heading to its content): above must be at least 2 x below | dark 1024, dark 1280, dark 900, light 1024, light 1280, light 900
+space-hierarchy | h2 "From your workflows" | -18 | [heading] 24px above the heading (a group to the next group), 21px below it (a heading to its content): above must be at least 2 x below | dark 1024, dark 1280, dark 900, light 1024, light 1280, light 900
+space-hierarchy | section.group "Needs your answer2Send the r" | -1 | [related] 17px inside it (a heading to its content), but only 16px to something outside it (the pane's strip to its first content: header.strip "TodaySaturday, December 26" / h2 "Needs your answer2") | dark 1024, dark 1280, dark 900, light 1024, light 1280, light 900
+text-widget-center | form#ask-form > kbd | 158.4 | [beside] text "Today" optical centre off widget centre (dy=158.4px; limit 0.5px) (after the text: middle of 29-line block) | dark 1280, light 1280
+text-widget-center | input#ask | 158.4 | [beside] text "Today" optical centre off widget centre (dy=158.4px; limit 0.5px) (after the text: middle of 29-line block) | dark 1280, light 1280
+
+== capture: passes in all 2 renders
+
+== chat-ask: passes in all 6 renders
+
+== chat: passes in all 6 renders
+
+== claim: passes in all 6 renders
+
+== dashboard: 102 space-hierarchy
+space-hierarchy | :root | - | [scale] the page declares no space levels (--s-inside, --s-sibling, --s-heading, --s-group, --s-section): the scale below is the commonest measured gap of each relationship | dark 1024, dark 1280, dark 900, light 1024, light 1280, light 900
+space-hierarchy | --s-heading | - | [scale] heading is 9px: not on the 4 px unit | dark 1024, dark 1280, dark 900, light 1024, light 1280, light 900
+space-hierarchy | --s-heading | -3 | [scale] heading (9px) is less than 1.5 x sibling (8px) | dark 1024, dark 1280, dark 900, light 1024, light 1280, light 900
+space-hierarchy | --s-heading | 1 | [scale] heading (9px) is within 4 px of sibling (8px) | dark 1024, dark 1280, dark 900, light 1024, light 1280, light 900
+space-hierarchy | --s-section | -12 | [scale] section (24px) is less than 1.5 x group (24px) | dark 1024, dark 900, light 1024, light 900
+space-hierarchy | --s-section | 0 | [scale] section (24px) is within 4 px of group (24px) | dark 1024, dark 900, light 1024, light 900
+space-hierarchy | strong "Dry until four, then showers" | -2 | [same-level] a tile's label or headline to what follows it: 2px between small "Morning report" and strong "Dry until four, then showers"; the inside level is 4px | dark 1024, dark 1280, dark 900, light 1024, light 1280, light 900
+space-hierarchy | strong "2 bills this week" | -2 | [same-level] a tile's label or headline to what follows it: 2px between small "Bill reminders" and strong "2 bills this week"; the inside level is 4px | dark 1024, dark 1280, dark 900, light 1024, light 1280, light 900
+space-hierarchy | strong "Seed order arrives tomorrow" | -2 | [same-level] a tile's label or headline to what follows it: 2px between small "Parcel tracking" and strong "Seed order arrives tomorrow"; the inside level is 4px | dark 1024, dark 1280, dark 900, light 1024, light 1280, light 900
+space-hierarchy | ul.list.asks "Send the reply to the roofer" | 8 | [same-level] a heading to its content: 17px between h2 "Needs your answer2" and ul.list.asks "Send the reply to the roofer"; the heading level is 9px | dark 1024, dark 1280, dark 900, light 1024, light 1280, light 900
+space-hierarchy | article.tile "Morning reportDry until four" | 12 | [same-level] a heading to its content: 21px between h2 "From your workflows" and article.tile "Morning reportDry until four"; the heading level is 9px | dark 1024, dark 1280, dark 900, light 1024, light 1280, light 900
+space-hierarchy | article.tile "Parcel trackingSeed order ar" | 7 | [same-level] a tile to the tile under it: 16px between article.tile "Morning reportDry until four" and article.tile "Parcel trackingSeed order ar"; the heading level is 9px | dark 1024, dark 1280, dark 900, light 1024, light 1280, light 900
+space-hierarchy | article.tile "Weekly reviewLast weekNothin" | 7 | [same-level] a tile to the tile under it: 16px between article.tile.urgent "Bill reminders2 bills this w" and article.tile "Weekly reviewLast weekNothin"; the heading level is 9px | dark 1024, dark 1280, dark 900, light 1024, light 1280, light 900
+space-hierarchy | h2 "Needs your answer2" | -8 | [same-level] the pane's strip to its first content: 16px between header.strip "TodaySaturday, December 26" and h2 "Needs your answer2"; the group level is 24px | dark 1024, dark 1280, dark 900, light 1024, light 1280, light 900
+space-hierarchy | section.section.page "Needs your answer2Send the r" | 8 | [same-level] the last content to the pane's bottom edge: 32px between ul.list "Household money4 hours agoLi" and section.section.page "Needs your answer2Send the r"; the section level is 24px | dark 1024, dark 900, light 1024, light 900
+space-hierarchy | h2 "Needs your answer2" | -18 | [heading] 16px above the heading (the pane's strip to its first content), 17px below it (a heading to its content): above must be at least 2 x below | dark 1024, dark 1280, dark 900, light 1024, light 1280, light 900
+space-hierarchy | h2 "From your workflows" | -18 | [heading] 24px above the heading (a group to the next group), 21px below it (a heading to its content): above must be at least 2 x below | dark 1024, dark 1280, dark 900, light 1024, light 1280, light 900
+space-hierarchy | section.group "Needs your answer2Send the r" | -1 | [related] 17px inside it (a heading to its content), but only 16px to something outside it (the pane's strip to its first content: header.strip "TodaySaturday, December 26" / h2 "Needs your answer2") | dark 1024, dark 1280, dark 900, light 1024, light 1280, light 900
+
+== empty-chat: passes in all 6 renders
+
+== empty-dashboard: 6 space-hierarchy
+space-hierarchy | :root | - | [scale] the page declares no space levels (--s-inside, --s-sibling, --s-heading, --s-group, --s-section): the scale below is the commonest measured gap of each relationship | dark 1024, dark 1280, dark 900, light 1024, light 1280, light 900
+
+== empty-memory: passes in all 6 renders
+
+== empty-notes: passes in all 6 renders
+
+== empty-sources: passes in all 6 renders
+
+== empty-workflows: passes in all 6 renders
+
+== join: passes in all 6 renders
+
+== machine: 24 space-hierarchy
+space-hierarchy | :root | - | [scale] the page declares no space levels (--s-inside, --s-sibling, --s-heading, --s-group, --s-section): the scale below is the commonest measured gap of each relationship | dark 1024, dark 1280, dark 900, light 1024, light 1280, light 900
+space-hierarchy | --s-heading | - | [scale] heading is 17px: not on the 4 px unit | dark 1024, dark 1280, dark 900, light 1024, light 1280, light 900
+space-hierarchy | --s-group | -1.5 | [scale] group (24px) is less than 1.5 x heading (17px) | dark 1024, dark 1280, dark 900, light 1024, light 1280, light 900
+space-hierarchy | h2 "Runs2" | -10 | [heading] 24px above the heading (a group to the next group), 17px below it (a heading to its content): above must be at least 2 x below | dark 1024, dark 1280, dark 900, light 1024, light 1280, light 900
+
+== memory: passes in all 6 renders
+
+== memory-edit: passes in all 6 renders
+
+== notes: 6 text-widget-center, 12 control-height, 66 grid-keyline
+text-widget-center | div.notes-editor.blx-editor > div.blx-toc:nth-of-type(6) > div.blx-toc-track > button.blx-toc-entry.blx-toc-entry-2:nth-of-type(2) | -36.06 | [beside] text "Allotment plan for spring" optical centre off widget centre (dy=-36.06px; limit 0.5px) (after the text: middle of 11-line block) | dark 1024, light 1024
+control-height | div.notes-editor.blx-editor > div.blx-toc:nth-of-type(6) > div.blx-toc-track > button.blx-toc-entry.blx-toc-entry-1:nth-of-type(1) | -13 | button height is 14px, expected 27px | dark 1024, dark 1280, light 1024, light 1280
+control-height | div.notes-editor.blx-editor > div.blx-toc:nth-of-type(6) > div.blx-toc-track > button.blx-toc-entry.blx-toc-entry-2:nth-of-type(2) | -13 | button height is 14px, expected 27px | dark 1024, dark 1280, light 1024, light 1280
+control-height | div.notes-editor.blx-editor > div.blx-toc:nth-of-type(6) > div.blx-toc-track > button.blx-toc-entry.blx-toc-entry-2:nth-of-type(3) | -13 | button height is 14px, expected 27px | dark 1024, dark 1280, light 1024, light 1280
+grid-keyline | div.blx-content:nth-of-type(1) > div.blx-gutter:nth-of-type(1) > div.blx-drag-handle:nth-of-type(1) > svg | 9 | [main pane, widget] on no keyline: left edge 33 is +9 from "inset" (24); right edge 47 is -597 from "inset + read" (644); nearest keyline "inset" | dark 1024, light 1024
+grid-keyline | div.blx-content:nth-of-type(1) > div.blx-gutter:nth-of-type(1) > div.blx-action-btn:nth-of-type(2) > svg | -17 | [main pane, widget] on no keyline: left edge 7 is -17 from "inset" (24); right edge 21 is -623 from "inset + read" (644); nearest keyline "inset" | dark 1024, light 1024
+grid-keyline | div.notes-editor.blx-editor > div.blx-content:nth-of-type(1) > div.blx-blocks:nth-of-type(2) > div.blx-block.by-box:nth-of-type(8) | -5.5 | [main pane, hairline] left edge 58 is -5.5 from "read" (63.5); nearest keyline "read" | dark 1024, light 1024
+grid-keyline | div.notes-editor.blx-editor > div.blx-content:nth-of-type(1) > div.blx-blocks:nth-of-type(2) > div.blx-block.by-box:nth-of-type(8) | -2.5 | [main pane, hairline] right edge 689 is -2.5 from "read end + hang" (691.5); nearest keyline "read end + hang" | dark 1024, light 1024
+grid-keyline | div.blx-content:nth-of-type(1) > div.blx-blocks:nth-of-type(2) > div.blx-block:nth-of-type(9) > p.blx-paragraph | -5.5 | [main pane, fill] left edge 58 is -5.5 from "read" (63.5); nearest keyline "read" | dark 1024, light 1024
+grid-keyline | div.blx-content:nth-of-type(1) > div.blx-blocks:nth-of-type(2) > div.blx-block:nth-of-type(9) > p.blx-paragraph | -2.5 | [main pane, fill] right edge 689 is -2.5 from "read end + hang" (691.5); nearest keyline "read end + hang" | dark 1024, light 1024
+grid-keyline | div#notes-root > div.notes-pane:nth-of-type(2) > div.notes-editor.blx-editor > div.blx-caret:nth-of-type(2) | -238.41 | [main pane, fill] left edge 508.59 is -238.41 from "pane edge" (747); nearest keyline "pane edge" | dark 1024, light 1024
+grid-keyline | div#notes-root > div.notes-pane:nth-of-type(2) > div.notes-editor.blx-editor > div.blx-caret:nth-of-type(2) | -133.41 | [main pane, fill] right edge 510.59 is -133.41 from "inset + read" (644); nearest keyline "inset + read" | dark 1024, light 1024
+grid-keyline | div.notes-editor.blx-editor > div.blx-toc:nth-of-type(6) > div.blx-toc-track > button.blx-toc-entry.blx-toc-entry-1:nth-of-type(1) | 16 | [main pane, widget] on no keyline: left edge 723 is +611.5 from "read + 2 text" (111.5); right edge 739 is +16 from "end" (723); nearest keyline "end" | dark 1024, light 1024
+grid-keyline | div.notes-editor.blx-editor > div.blx-toc:nth-of-type(6) > div.blx-toc-track > button.blx-toc-entry.blx-toc-entry-2:nth-of-type(2) | 16 | [main pane, widget] on no keyline: left edge 727 is +615.5 from "read + 2 text" (111.5); right edge 739 is +16 from "end" (723); nearest keyline "end" | dark 1024, light 1024
+grid-keyline | div.notes-editor.blx-editor > div.blx-toc:nth-of-type(6) > div.blx-toc-track > button.blx-toc-entry.blx-toc-entry-2:nth-of-type(3) | 16 | [main pane, widget] on no keyline: left edge 727 is +615.5 from "read + 2 text" (111.5); right edge 739 is +16 from "end" (723); nearest keyline "end" | dark 1024, light 1024
+text-widget-center | div.notes-editor.blx-editor > div.blx-toc:nth-of-type(6) > div.blx-toc-track > button.blx-toc-entry.blx-toc-entry-2:nth-of-type(3) | -130.06 | [beside] text "Allotment plan for spring" optical centre off widget centre (dy=-130.06px; limit 0.5px) (after the text: middle of 11-line block) | dark 1280, light 1280
+text-widget-center | div.notes-editor.blx-editor > div.blx-toc:nth-of-type(6) > div.blx-toc-track > button.blx-toc-entry.blx-toc-entry-1:nth-of-type(1) | -102.06 | [beside] text "Allotment plan for spring" optical centre off widget centre (dy=-102.06px; limit 0.5px) (after the text: middle of 11-line block) | dark 1280, light 1280
+grid-keyline | div.blx-content:nth-of-type(1) > div.blx-gutter:nth-of-type(1) > div.blx-drag-handle:nth-of-type(1) > svg | -31 | [main pane, widget] on no keyline: left edge 160.5 is -31 from "read" (191.5); right edge 174.5 is -469.5 from "inset + read" (644); nearest keyline "read" | dark 1280, light 1280
+grid-keyline | div.blx-content:nth-of-type(1) > div.blx-gutter:nth-of-type(1) > div.blx-action-btn:nth-of-type(2) > svg | -57 | [main pane, widget] on no keyline: left edge 134.5 is -57 from "read" (191.5); right edge 148.5 is -495.5 from "inset + read" (644); nearest keyline "read" | dark 1280, light 1280
+grid-keyline | div.notes-editor.blx-editor > div.blx-content:nth-of-type(1) > div.blx-blocks:nth-of-type(2) > div.blx-block.by-box:nth-of-type(8) | -6 | [main pane, hairline] left edge 185.5 is -6 from "read" (191.5); nearest keyline "read" | dark 1280, light 1280
+grid-keyline | div.notes-editor.blx-editor > div.blx-content:nth-of-type(1) > div.blx-blocks:nth-of-type(2) > div.blx-block.by-box:nth-of-type(8) | -2 | [main pane, hairline] right edge 817.5 is -2 from "read end + hang" (819.5); nearest keyline "read end + hang" | dark 1280, light 1280
+grid-keyline | div.blx-content:nth-of-type(1) > div.blx-blocks:nth-of-type(2) > div.blx-block:nth-of-type(9) > p.blx-paragraph | -6 | [main pane, fill] left edge 185.5 is -6 from "read" (191.5); nearest keyline "read" | dark 1280, light 1280
+grid-keyline | div.blx-content:nth-of-type(1) > div.blx-blocks:nth-of-type(2) > div.blx-block:nth-of-type(9) > p.blx-paragraph | -2 | [main pane, fill] right edge 817.5 is -2 from "read end + hang" (819.5); nearest keyline "read end + hang" | dark 1280, light 1280
+grid-keyline | div#notes-root > div.notes-pane:nth-of-type(2) > div.notes-editor.blx-editor > div.blx-caret:nth-of-type(2) | -366.91 | [main pane, fill] left edge 636.09 is -366.91 from "pane edge" (1003); nearest keyline "pane edge" | dark 1280, light 1280
+grid-keyline | div#notes-root > div.notes-pane:nth-of-type(2) > div.notes-editor.blx-editor > div.blx-caret:nth-of-type(2) | -5.91 | [main pane, fill] right edge 638.09 is -5.91 from "inset + read" (644); nearest keyline "inset + read" | dark 1280, light 1280
+grid-keyline | div.notes-editor.blx-editor > div.blx-toc:nth-of-type(6) > div.blx-toc-track > button.blx-toc-entry.blx-toc-entry-1:nth-of-type(1) | 16 | [main pane, widget] on no keyline: left edge 979 is +739.5 from "read + 2 text" (239.5); right edge 995 is +16 from "end" (979); nearest keyline "end" | dark 1280, light 1280
+grid-keyline | div.notes-editor.blx-editor > div.blx-toc:nth-of-type(6) > div.blx-toc-track > button.blx-toc-entry.blx-toc-entry-2:nth-of-type(2) | 16 | [main pane, widget] on no keyline: left edge 983 is +743.5 from "read + 2 text" (239.5); right edge 995 is +16 from "end" (979); nearest keyline "end" | dark 1280, light 1280
+grid-keyline | div.notes-editor.blx-editor > div.blx-toc:nth-of-type(6) > div.blx-toc-track > button.blx-toc-entry.blx-toc-entry-2:nth-of-type(3) | 16 | [main pane, widget] on no keyline: left edge 983 is +743.5 from "read + 2 text" (239.5); right edge 995 is +16 from "end" (979); nearest keyline "end" | dark 1280, light 1280
+grid-keyline | div.blx-content:nth-of-type(1) > div.blx-gutter:nth-of-type(1) > div.blx-drag-handle:nth-of-type(1) > svg | -7 | [main pane, widget] on no keyline: left edge 33 is -7 from "inset + text" (40); right edge 47 is -592 from "end" (639); nearest keyline "inset + text" | dark 900, light 900
+grid-keyline | div.blx-content:nth-of-type(1) > div.blx-gutter:nth-of-type(1) > div.blx-action-btn:nth-of-type(2) > svg | -9 | [main pane, widget] on no keyline: left edge 7 is -9 from "inset" (16); right edge 21 is -618 from "end" (639); nearest keyline "inset" | dark 900, light 900
+grid-keyline | div.notes-editor.blx-editor > div.blx-content:nth-of-type(1) > div.blx-blocks:nth-of-type(2) > div.blx-block.by-box:nth-of-type(8) | -6 | [main pane, hairline] left edge 58 is -6 from "inset + 2 text" (64); nearest keyline "inset + 2 text" | dark 900, light 900
+grid-keyline | div.notes-editor.blx-editor > div.blx-content:nth-of-type(1) > div.blx-blocks:nth-of-type(2) > div.blx-block.by-box:nth-of-type(8) | -42 | [main pane, hairline] right edge 597 is -42 from "end" (639); nearest keyline "end" | dark 900, light 900
+grid-keyline | div.blx-content:nth-of-type(1) > div.blx-blocks:nth-of-type(2) > div.blx-block:nth-of-type(9) > p.blx-paragraph | -6 | [main pane, fill] left edge 58 is -6 from "inset + 2 text" (64); nearest keyline "inset + 2 text" | dark 900, light 900
+grid-keyline | div.blx-content:nth-of-type(1) > div.blx-blocks:nth-of-type(2) > div.blx-block:nth-of-type(9) > p.blx-paragraph | -42 | [main pane, fill] right edge 597 is -42 from "end" (639); nearest keyline "end" | dark 900, light 900
+grid-keyline | div#notes-root > div.notes-pane:nth-of-type(2) > div.notes-editor.blx-editor > div.blx-caret:nth-of-type(2) | -146.41 | [main pane, fill] left edge 508.59 is -146.41 from "pane edge" (655); nearest keyline "pane edge" | dark 900, light 900
+grid-keyline | div#notes-root > div.notes-pane:nth-of-type(2) > div.notes-editor.blx-editor > div.blx-caret:nth-of-type(2) | -128.41 | [main pane, fill] right edge 510.59 is -128.41 from "end" (639); nearest keyline "end" | dark 900, light 900
+grid-keyline | ul.blx-checklist > li.blx-checklist-item.blx-checklist-checked > span.blx-checklist-content > span "Broad beans, two rows al" | 24 | [main pane, text] on no keyline: left edge 88 is +24 from "inset + 2 text" (64); right edge 319.48 is -319.52 from "end" (639); nearest keyline "inset + 2 text" | dark 900, light 900
+grid-keyline | ul.blx-checklist > li.blx-checklist-item > span.blx-checklist-content > span "First early potatoes, ch" | 24 | [main pane, text] on no keyline: left edge 88 is +24 from "inset + 2 text" (64); right edge 340.94 is -298.06 from "end" (639); nearest keyline "inset + 2 text" | dark 900, light 900
+grid-keyline | ul.blx-checklist > li.blx-checklist-item > span.blx-checklist-content > span "Onion sets between the r" | 24 | [main pane, text] on no keyline: left edge 88 is +24 from "inset + 2 text" (64); right edge 356.77 is -282.23 from "end" (639); nearest keyline "inset + 2 text" | dark 900, light 900
+
+== page: 6 space-hierarchy
+space-hierarchy | :root | - | [scale] the page declares no space levels (--s-inside, --s-sibling, --s-heading, --s-group, --s-section): the scale below is the commonest measured gap of each relationship | dark 1024, dark 1280, dark 900, light 1024, light 1280, light 900
+
+== settings: 72 space-hierarchy
+space-hierarchy | :root | - | [scale] the page declares no space levels (--s-inside, --s-sibling, --s-heading, --s-group, --s-section): the scale below is the commonest measured gap of each relationship | dark 1024, dark 1280, dark 900, light 1024, light 1280, light 900
+space-hierarchy | --s-heading | - | [scale] heading is 17px: not on the 4 px unit | dark 1024, dark 1280, dark 900, light 1024, light 1280, light 900
+space-hierarchy | --s-section | - | [scale] section is 32.16px: not on the 4 px unit | dark 1024, dark 1280, dark 900, light 1024, light 1280, light 900
+space-hierarchy | --s-group | -1.5 | [scale] group (24px) is less than 1.5 x heading (17px) | dark 1024, dark 1280, dark 900, light 1024, light 1280, light 900
+space-hierarchy | --s-section | -3.8400000000000034 | [scale] section (32.16px) is less than 1.5 x group (24px) | dark 1024, dark 1280, dark 900, light 1024, light 1280, light 900
+space-hierarchy | div "Your boxNameSamVersion0.9.4U" | -8 | [same-level] the pane's strip to its first content: 16px between header.strip "Settings" and div "Your boxNameSamVersion0.9.4U"; the group level is 24px | dark 1024, dark 1280, dark 900, light 1024, light 1280, light 900
+space-hierarchy | h2 "Your box" | -18 | [heading] 16px above the heading (the pane's strip to its first content), 17px below it (a heading to its content): above must be at least 2 x below | dark 1024, dark 1280, dark 900, light 1024, light 1280, light 900
+space-hierarchy | h2 "Model" | -10 | [heading] 24px above the heading (a group to the next group), 17px below it (a heading to its content): above must be at least 2 x below | dark 1024, dark 1280, dark 900, light 1024, light 1280, light 900
+space-hierarchy | h2 "Machine" | -10 | [heading] 24px above the heading (a group to the next group), 17px below it (a heading to its content): above must be at least 2 x below | dark 1024, dark 1280, dark 900, light 1024, light 1280, light 900
+space-hierarchy | h2 "On its own" | -10 | [heading] 24px above the heading (a group to the next group), 17px below it (a heading to its content): above must be at least 2 x below | dark 1024, dark 1280, dark 900, light 1024, light 1280, light 900
+space-hierarchy | h2 "Assistants2" | -10 | [heading] 24px above the heading (a group to the next group), 17px below it (a heading to its content): above must be at least 2 x below | dark 1024, dark 1280, dark 900, light 1024, light 1280, light 900
+space-hierarchy | h2 "Devices3" | -10 | [heading] 24px above the heading (a group to the next group), 17px below it (a heading to its content): above must be at least 2 x below | dark 1024, dark 1280, dark 900, light 1024, light 1280, light 900
+
+== sources: passes in all 6 renders
+
+== workflows: 24 space-hierarchy
+space-hierarchy | :root | - | [scale] the page declares no space levels (--s-inside, --s-sibling, --s-heading, --s-group, --s-section): the scale below is the commonest measured gap of each relationship | dark 1024, dark 1280, dark 900, light 1024, light 1280, light 900
+space-hierarchy | --s-heading | - | [scale] heading is 17px: not on the 4 px unit | dark 1024, dark 1280, dark 900, light 1024, light 1280, light 900
+space-hierarchy | div.k-start "Every day at 08:00" | 4 | [same-level] a heading to its content: 21px between h2 "In words" and div.k-start "Every day at 08:00"; the heading level is 17px | dark 1024, dark 1280, dark 900, light 1024, light 1280, light 900
+space-hierarchy | h2 "Runs3" | -6 | [heading] 28px above the heading (a group to the next group), 17px below it (a heading to its content): above must be at least 2 x below | dark 1024, dark 1280, dark 900, light 1024, light 1280, light 900

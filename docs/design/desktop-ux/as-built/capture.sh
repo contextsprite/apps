@@ -9,7 +9,7 @@ mkdir -p "$OUT"
 
 if [ "$2" = one ]; then
   state=$3 theme=$4 size=$5
-  name=$state-$theme-${size%x*}
+  name=$(echo "$state" | tr + -)-$theme-${size%x*}
   page=desktop/ui/index.html
   [ "$state" = capture ] && page=desktop/ui/capture.html
   node $UX/align-check.mjs --init-script $UX/as-built/host.js --theme "$theme" --size "$size" --json \
@@ -19,7 +19,11 @@ fi
 
 for theme in light dark; do
   echo capture $theme 520x230
-  for size in 1280x800 900x600; do
+  [ $theme = light ] && for state in dashboard chat notes memory workflows machine sources settings; do
+    echo $state+grid light 1280x800
+  done
+  # 1024x640 is what a 1280x800 window shows at the app's own scale of 1.25.
+  for size in 1280x800 1024x640 900x600; do
     for state in dashboard page chat chat-ask notes memory memory-edit workflows machine sources settings \
       join claim ask empty-dashboard empty-chat empty-notes empty-memory empty-sources empty-workflows; do
       echo $state $theme $size

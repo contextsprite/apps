@@ -32,6 +32,9 @@
   table.figures th { font-weight: 600; opacity: .8; }
   .icons svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; vertical-align: middle; margin-right: 20px; }
   #colours { overflow-x: auto; }
+  details { margin: 12px 0 0; }
+  summary { cursor: pointer; padding: 8px 0; }
+  details .stack { margin-top: 8px; }
   @media (max-width: 960px) {
     body { padding: 12px; }
     .stack { gap: 16px; }
@@ -46,7 +49,790 @@
 <h1>Sprite desktop: final design (44 px icon rail)</h1>
 <p>Owner decision (2026-12-25): variant A (44 px icon rail) is final, with alignment rules and automated checks in <a href="review.md">review.md</a> and <a href="align-check.mjs">align-check.mjs</a>. Variants B and C and the earlier 184 px sidebar are archived under <code>after/old/</code> below.</p>
 <p>Open live pages: <a href="after/dashboard.html#light">Dashboard (light)</a> · <a href="after/dashboard.html#dark">Dashboard (dark)</a> · <a href="after/notes.html#light">Notes (light)</a> · <a href="after/notes.html#dark">Notes (dark)</a> · <a href="after/workflows.html#light">Workflows (light)</a> · <a href="after/workflows.html#dark">Workflows (dark)</a>. Each capture below is full-width for landscape phone viewing; tap any image to open the full-size PNG.</p>
-<p>One thing these images cannot show: on this workstation the real window draws everything 1.36 times larger than the prototype captures (finding 1 in the review). The last section has captures of the real window.</p>
+<p>Before the new look, the real window on this workstation drew everything 1.36 times larger than the captures (finding 1 in the review). That is fixed: "As built" has the real window as it is now, and the last section has it as it was.</p>
+
+<section class="block" id="as-built">
+<h2>As built</h2>
+<p>Every screen of the prototype as it is now, under it the same screen before the new look. The content is invented. Screens with content are the app's own files drawn in a browser at interface scale 1.0; the real window, at its default scale of 1.25, comes after them. Tap a picture for the full-size PNG.</p>
+<p><strong>In short:</strong> the boxes are gone and the sizes are right in the real window. Buttons, badges and text are centred on every screen the check can judge. What is not there yet is the chosen spacing and text size: the app still uses 13 px text and its older, tighter gaps, which is nearly everything the check still reports.</p>
+<h3>Figures</h3>
+<div style="overflow-x:auto"><table class="figures">
+<thead><tr><th></th><th>Before</th><th>As built</th></tr></thead><tbody>
+<tr><td>Real window, 1.36 system text size: sizes against the stylesheet</td><td>1.36 times too large</td><td>right: rail 44, buttons 27, list text 13 CSS px, drawn at the interface scale (measured at the default, 1.25)</td></tr>
+<tr><td>Containers in view, 1280×800: Dashboard / Workflows / Machine</td><td>11 / 5 / 9</td><td>3 / 5 / 5 (buttons and chosen rows; no group boxes)</td></tr>
+<tr><td>Containers in view, 1280×800: Chat / Sources / Settings</td><td>7 / 6 / 5</td><td>3 / 2 / 0</td></tr>
+<tr><td>Dashboard items wholly in view, 1280×800</td><td>8 of 18, page 1554 px</td><td>18 of 18, page 764 px</td></tr>
+<tr><td>Dashboard items wholly in view, 900×600</td><td>4 of 18</td><td>8 of 18</td></tr>
+<tr><td>Dashboard in a real 1280×800 window at the default scale (1024×640 CSS px)</td><td>not measured</td><td>9 of 18: the side column goes under the rest</td></tr>
+<tr><td>Navigation share, Notes, 1280 / 900</td><td>35% / 50%</td><td>21.6% / 27.2%</td></tr>
+<tr><td>Navigation share, Workflows, 1280 / 900</td><td>16% / 23%, detail under the list</td><td>27.0% / 27.2%, detail beside the list</td></tr>
+<tr><td>Navigation share, real 1280 window at the default scale: Notes / Workflows, Memory, Sources</td><td>not measured</td><td>27.1% / 33.7% (the rule is at most a third)</td></tr>
+<tr><td>Alignment check, the same 82 renders at the start and end of this card</td><td>336 reports at the start</td><td>280. With the 1024×640 size added, 428 in 122 renders: 336 are the spacing levels, 84 are Notes, 8 are Ask</td></tr>
+</tbody></table></div>
+<h3>What is still off</h3>
+<ul>
+<li><strong>Spacing and type (Dashboard, an open page, Workflows, Machine, Settings).</strong> The app has not taken the five space levels or the 15 px type of the roomy design below. For example, a Settings heading has 24 px above it and 17 px below; the rule is at least twice as much above. This is a change to every screen, not a small fix.</li>
+<li><strong>Notes.</strong> The editor's own parts are off the grid: the fill of the line being written hangs 6 px, not 8; the handles, the caret and the contents marks at the right float where the editor puts them. In a 900 px window a task's text starts one step beyond the last named line. Note text is 12.7 px; the design says 16.</li>
+<li><strong>Ask (Ctrl K).</strong> The check compares the field with the page behind the veil, so its reports mean nothing here. The field and its key hint were looked at, not measured.</li>
+<li><strong>Seen, not reported by the check.</strong> Workflows has two strips, which leaves an empty band above its list. Lines still divide rows and sit under headings and strips; the design has none.</li>
+</ul>
+<p>Every remaining report, with its selector and offset: <a href="as-built/remaining.txt">remaining.txt</a>. How it was captured and measured: <a href="review.md">review.md</a>, "As built".</p>
+<h3>Dashboard</h3>
+<div class="stack">
+  <figure>
+    <figcaption><span><strong>As built</strong> <span class="meta">— light, 1280 by 800</span></span><span class="links"><a href="as-built/dashboard-light-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/dashboard-light-1280.png"><img src="as-built/dashboard-light-1280.png" alt="As built: dashboard-light-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Before</strong> <span class="meta">— light, 1280 by 800</span></span><span class="links"><a href="before/dashboard-light-1280.png">full-size PNG</a></span></figcaption>
+    <a href="before/dashboard-light-1280.png"><img src="before/dashboard-light-1280.png" alt="Before: dashboard-light-1280" loading="lazy"></a>
+  </figure>
+</div>
+<details><summary>Dashboard: dark, and the small window</summary>
+<div class="stack">
+  <figure>
+    <figcaption><span><strong>As built</strong> <span class="meta">— dark, 1280 by 800</span></span><span class="links"><a href="as-built/dashboard-dark-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/dashboard-dark-1280.png"><img src="as-built/dashboard-dark-1280.png" alt="As built: dashboard-dark-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Before</strong> <span class="meta">— dark, 1280 by 800</span></span><span class="links"><a href="before/dashboard-dark-1280.png">full-size PNG</a></span></figcaption>
+    <a href="before/dashboard-dark-1280.png"><img src="before/dashboard-dark-1280.png" alt="Before: dashboard-dark-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>As built</strong> <span class="meta">— light, 900 by 600</span></span><span class="links"><a href="as-built/dashboard-light-900.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/dashboard-light-900.png"><img src="as-built/dashboard-light-900.png" alt="As built: dashboard-light-900" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Before</strong> <span class="meta">— light, 900 by 600</span></span><span class="links"><a href="before/dashboard-light-900.png">full-size PNG</a></span></figcaption>
+    <a href="before/dashboard-light-900.png"><img src="before/dashboard-light-900.png" alt="Before: dashboard-light-900" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>As built</strong> <span class="meta">— dark, 900 by 600</span></span><span class="links"><a href="as-built/dashboard-dark-900.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/dashboard-dark-900.png"><img src="as-built/dashboard-dark-900.png" alt="As built: dashboard-dark-900" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Before</strong> <span class="meta">— dark, 900 by 600</span></span><span class="links"><a href="before/dashboard-dark-900.png">full-size PNG</a></span></figcaption>
+    <a href="before/dashboard-dark-900.png"><img src="before/dashboard-dark-900.png" alt="Before: dashboard-dark-900" loading="lazy"></a>
+  </figure>
+</div>
+</details>
+<h3>Chat</h3>
+<div class="stack">
+  <figure>
+    <figcaption><span><strong>As built</strong> <span class="meta">— light, 1280 by 800</span></span><span class="links"><a href="as-built/chat-light-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/chat-light-1280.png"><img src="as-built/chat-light-1280.png" alt="As built: chat-light-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Before</strong> <span class="meta">— light, 1280 by 800</span></span><span class="links"><a href="before/chat-light-1280.png">full-size PNG</a></span></figcaption>
+    <a href="before/chat-light-1280.png"><img src="before/chat-light-1280.png" alt="Before: chat-light-1280" loading="lazy"></a>
+  </figure>
+</div>
+<details><summary>Chat: dark, and the small window</summary>
+<div class="stack">
+  <figure>
+    <figcaption><span><strong>As built</strong> <span class="meta">— dark, 1280 by 800</span></span><span class="links"><a href="as-built/chat-dark-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/chat-dark-1280.png"><img src="as-built/chat-dark-1280.png" alt="As built: chat-dark-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Before</strong> <span class="meta">— dark, 1280 by 800</span></span><span class="links"><a href="before/chat-dark-1280.png">full-size PNG</a></span></figcaption>
+    <a href="before/chat-dark-1280.png"><img src="before/chat-dark-1280.png" alt="Before: chat-dark-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>As built</strong> <span class="meta">— light, 900 by 600</span></span><span class="links"><a href="as-built/chat-light-900.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/chat-light-900.png"><img src="as-built/chat-light-900.png" alt="As built: chat-light-900" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Before</strong> <span class="meta">— light, 900 by 600</span></span><span class="links"><a href="before/chat-light-900.png">full-size PNG</a></span></figcaption>
+    <a href="before/chat-light-900.png"><img src="before/chat-light-900.png" alt="Before: chat-light-900" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>As built</strong> <span class="meta">— dark, 900 by 600</span></span><span class="links"><a href="as-built/chat-dark-900.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/chat-dark-900.png"><img src="as-built/chat-dark-900.png" alt="As built: chat-dark-900" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Before</strong> <span class="meta">— dark, 900 by 600</span></span><span class="links"><a href="before/chat-dark-900.png">full-size PNG</a></span></figcaption>
+    <a href="before/chat-dark-900.png"><img src="before/chat-dark-900.png" alt="Before: chat-dark-900" loading="lazy"></a>
+  </figure>
+</div>
+</details>
+<h3>Notes, the list and an open note</h3>
+<div class="stack">
+  <figure>
+    <figcaption><span><strong>As built</strong> <span class="meta">— light, 1280 by 800</span></span><span class="links"><a href="as-built/notes-light-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/notes-light-1280.png"><img src="as-built/notes-light-1280.png" alt="As built: notes-light-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Before</strong> <span class="meta">— light, 1280 by 800</span></span><span class="links"><a href="before/notes-light-1280.png">full-size PNG</a></span></figcaption>
+    <a href="before/notes-light-1280.png"><img src="before/notes-light-1280.png" alt="Before: notes-light-1280" loading="lazy"></a>
+  </figure>
+</div>
+<details><summary>Notes, the list and an open note: dark, and the small window</summary>
+<div class="stack">
+  <figure>
+    <figcaption><span><strong>As built</strong> <span class="meta">— dark, 1280 by 800</span></span><span class="links"><a href="as-built/notes-dark-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/notes-dark-1280.png"><img src="as-built/notes-dark-1280.png" alt="As built: notes-dark-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Before</strong> <span class="meta">— dark, 1280 by 800</span></span><span class="links"><a href="before/notes-dark-1280.png">full-size PNG</a></span></figcaption>
+    <a href="before/notes-dark-1280.png"><img src="before/notes-dark-1280.png" alt="Before: notes-dark-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>As built</strong> <span class="meta">— light, 900 by 600</span></span><span class="links"><a href="as-built/notes-light-900.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/notes-light-900.png"><img src="as-built/notes-light-900.png" alt="As built: notes-light-900" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Before</strong> <span class="meta">— light, 900 by 600</span></span><span class="links"><a href="before/notes-light-900.png">full-size PNG</a></span></figcaption>
+    <a href="before/notes-light-900.png"><img src="before/notes-light-900.png" alt="Before: notes-light-900" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>As built</strong> <span class="meta">— dark, 900 by 600</span></span><span class="links"><a href="as-built/notes-dark-900.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/notes-dark-900.png"><img src="as-built/notes-dark-900.png" alt="As built: notes-dark-900" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Before</strong> <span class="meta">— dark, 900 by 600</span></span><span class="links"><a href="before/notes-dark-900.png">full-size PNG</a></span></figcaption>
+    <a href="before/notes-dark-900.png"><img src="before/notes-dark-900.png" alt="Before: notes-dark-900" loading="lazy"></a>
+  </figure>
+</div>
+</details>
+<h3>Memory</h3>
+<div class="stack">
+  <figure>
+    <figcaption><span><strong>As built</strong> <span class="meta">— light, 1280 by 800</span></span><span class="links"><a href="as-built/memory-light-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/memory-light-1280.png"><img src="as-built/memory-light-1280.png" alt="As built: memory-light-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Before</strong> <span class="meta">— light, 1280 by 800</span></span><span class="links"><a href="before/memory-light-1280.png">full-size PNG</a></span></figcaption>
+    <a href="before/memory-light-1280.png"><img src="before/memory-light-1280.png" alt="Before: memory-light-1280" loading="lazy"></a>
+  </figure>
+</div>
+<details><summary>Memory: dark, and the small window</summary>
+<div class="stack">
+  <figure>
+    <figcaption><span><strong>As built</strong> <span class="meta">— dark, 1280 by 800</span></span><span class="links"><a href="as-built/memory-dark-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/memory-dark-1280.png"><img src="as-built/memory-dark-1280.png" alt="As built: memory-dark-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Before</strong> <span class="meta">— dark, 1280 by 800</span></span><span class="links"><a href="before/memory-dark-1280.png">full-size PNG</a></span></figcaption>
+    <a href="before/memory-dark-1280.png"><img src="before/memory-dark-1280.png" alt="Before: memory-dark-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>As built</strong> <span class="meta">— light, 900 by 600</span></span><span class="links"><a href="as-built/memory-light-900.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/memory-light-900.png"><img src="as-built/memory-light-900.png" alt="As built: memory-light-900" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Before</strong> <span class="meta">— light, 900 by 600</span></span><span class="links"><a href="before/memory-light-900.png">full-size PNG</a></span></figcaption>
+    <a href="before/memory-light-900.png"><img src="before/memory-light-900.png" alt="Before: memory-light-900" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>As built</strong> <span class="meta">— dark, 900 by 600</span></span><span class="links"><a href="as-built/memory-dark-900.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/memory-dark-900.png"><img src="as-built/memory-dark-900.png" alt="As built: memory-dark-900" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Before</strong> <span class="meta">— dark, 900 by 600</span></span><span class="links"><a href="before/memory-dark-900.png">full-size PNG</a></span></figcaption>
+    <a href="before/memory-dark-900.png"><img src="before/memory-dark-900.png" alt="Before: memory-dark-900" loading="lazy"></a>
+  </figure>
+</div>
+</details>
+<h3>Workflows, one from the box</h3>
+<div class="stack">
+  <figure>
+    <figcaption><span><strong>As built</strong> <span class="meta">— light, 1280 by 800</span></span><span class="links"><a href="as-built/workflows-light-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/workflows-light-1280.png"><img src="as-built/workflows-light-1280.png" alt="As built: workflows-light-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Before</strong> <span class="meta">— light, 1280 by 800</span></span><span class="links"><a href="before/workflows-light-1280.png">full-size PNG</a></span></figcaption>
+    <a href="before/workflows-light-1280.png"><img src="before/workflows-light-1280.png" alt="Before: workflows-light-1280" loading="lazy"></a>
+  </figure>
+</div>
+<details><summary>Workflows, one from the box: dark, and the small window</summary>
+<div class="stack">
+  <figure>
+    <figcaption><span><strong>As built</strong> <span class="meta">— dark, 1280 by 800</span></span><span class="links"><a href="as-built/workflows-dark-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/workflows-dark-1280.png"><img src="as-built/workflows-dark-1280.png" alt="As built: workflows-dark-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Before</strong> <span class="meta">— dark, 1280 by 800</span></span><span class="links"><a href="before/workflows-dark-1280.png">full-size PNG</a></span></figcaption>
+    <a href="before/workflows-dark-1280.png"><img src="before/workflows-dark-1280.png" alt="Before: workflows-dark-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>As built</strong> <span class="meta">— light, 900 by 600</span></span><span class="links"><a href="as-built/workflows-light-900.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/workflows-light-900.png"><img src="as-built/workflows-light-900.png" alt="As built: workflows-light-900" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Before</strong> <span class="meta">— light, 900 by 600</span></span><span class="links"><a href="before/workflows-light-900.png">full-size PNG</a></span></figcaption>
+    <a href="before/workflows-light-900.png"><img src="before/workflows-light-900.png" alt="Before: workflows-light-900" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>As built</strong> <span class="meta">— dark, 900 by 600</span></span><span class="links"><a href="as-built/workflows-dark-900.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/workflows-dark-900.png"><img src="as-built/workflows-dark-900.png" alt="As built: workflows-dark-900" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Before</strong> <span class="meta">— dark, 900 by 600</span></span><span class="links"><a href="before/workflows-dark-900.png">full-size PNG</a></span></figcaption>
+    <a href="before/workflows-dark-900.png"><img src="before/workflows-dark-900.png" alt="Before: workflows-dark-900" loading="lazy"></a>
+  </figure>
+</div>
+</details>
+<h3>Workflows, one from this machine</h3>
+<div class="stack">
+  <figure>
+    <figcaption><span><strong>As built</strong> <span class="meta">— light, 1280 by 800</span></span><span class="links"><a href="as-built/machine-light-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/machine-light-1280.png"><img src="as-built/machine-light-1280.png" alt="As built: machine-light-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Before</strong> <span class="meta">— light, 1280 by 800</span></span><span class="links"><a href="before/machine-light-1280.png">full-size PNG</a></span></figcaption>
+    <a href="before/machine-light-1280.png"><img src="before/machine-light-1280.png" alt="Before: machine-light-1280" loading="lazy"></a>
+  </figure>
+</div>
+<details><summary>Workflows, one from this machine: dark, and the small window</summary>
+<div class="stack">
+  <figure>
+    <figcaption><span><strong>As built</strong> <span class="meta">— dark, 1280 by 800</span></span><span class="links"><a href="as-built/machine-dark-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/machine-dark-1280.png"><img src="as-built/machine-dark-1280.png" alt="As built: machine-dark-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Before</strong> <span class="meta">— dark, 1280 by 800</span></span><span class="links"><a href="before/machine-dark-1280.png">full-size PNG</a></span></figcaption>
+    <a href="before/machine-dark-1280.png"><img src="before/machine-dark-1280.png" alt="Before: machine-dark-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>As built</strong> <span class="meta">— light, 900 by 600</span></span><span class="links"><a href="as-built/machine-light-900.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/machine-light-900.png"><img src="as-built/machine-light-900.png" alt="As built: machine-light-900" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Before</strong> <span class="meta">— light, 900 by 600</span></span><span class="links"><a href="before/machine-light-900.png">full-size PNG</a></span></figcaption>
+    <a href="before/machine-light-900.png"><img src="before/machine-light-900.png" alt="Before: machine-light-900" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>As built</strong> <span class="meta">— dark, 900 by 600</span></span><span class="links"><a href="as-built/machine-dark-900.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/machine-dark-900.png"><img src="as-built/machine-dark-900.png" alt="As built: machine-dark-900" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Before</strong> <span class="meta">— dark, 900 by 600</span></span><span class="links"><a href="before/machine-dark-900.png">full-size PNG</a></span></figcaption>
+    <a href="before/machine-dark-900.png"><img src="before/machine-dark-900.png" alt="Before: machine-dark-900" loading="lazy"></a>
+  </figure>
+</div>
+</details>
+<h3>Sources</h3>
+<div class="stack">
+  <figure>
+    <figcaption><span><strong>As built</strong> <span class="meta">— light, 1280 by 800</span></span><span class="links"><a href="as-built/sources-light-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/sources-light-1280.png"><img src="as-built/sources-light-1280.png" alt="As built: sources-light-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Before</strong> <span class="meta">— light, 1280 by 800</span></span><span class="links"><a href="before/sources-light-1280.png">full-size PNG</a></span></figcaption>
+    <a href="before/sources-light-1280.png"><img src="before/sources-light-1280.png" alt="Before: sources-light-1280" loading="lazy"></a>
+  </figure>
+</div>
+<details><summary>Sources: dark, and the small window</summary>
+<div class="stack">
+  <figure>
+    <figcaption><span><strong>As built</strong> <span class="meta">— dark, 1280 by 800</span></span><span class="links"><a href="as-built/sources-dark-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/sources-dark-1280.png"><img src="as-built/sources-dark-1280.png" alt="As built: sources-dark-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Before</strong> <span class="meta">— dark, 1280 by 800</span></span><span class="links"><a href="before/sources-dark-1280.png">full-size PNG</a></span></figcaption>
+    <a href="before/sources-dark-1280.png"><img src="before/sources-dark-1280.png" alt="Before: sources-dark-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>As built</strong> <span class="meta">— light, 900 by 600</span></span><span class="links"><a href="as-built/sources-light-900.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/sources-light-900.png"><img src="as-built/sources-light-900.png" alt="As built: sources-light-900" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Before</strong> <span class="meta">— light, 900 by 600</span></span><span class="links"><a href="before/sources-light-900.png">full-size PNG</a></span></figcaption>
+    <a href="before/sources-light-900.png"><img src="before/sources-light-900.png" alt="Before: sources-light-900" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>As built</strong> <span class="meta">— dark, 900 by 600</span></span><span class="links"><a href="as-built/sources-dark-900.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/sources-dark-900.png"><img src="as-built/sources-dark-900.png" alt="As built: sources-dark-900" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Before</strong> <span class="meta">— dark, 900 by 600</span></span><span class="links"><a href="before/sources-dark-900.png">full-size PNG</a></span></figcaption>
+    <a href="before/sources-dark-900.png"><img src="before/sources-dark-900.png" alt="Before: sources-dark-900" loading="lazy"></a>
+  </figure>
+</div>
+</details>
+<h3>Settings</h3>
+<div class="stack">
+  <figure>
+    <figcaption><span><strong>As built</strong> <span class="meta">— light, 1280 by 800</span></span><span class="links"><a href="as-built/settings-light-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/settings-light-1280.png"><img src="as-built/settings-light-1280.png" alt="As built: settings-light-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Before</strong> <span class="meta">— light, 1280 by 800</span></span><span class="links"><a href="before/settings-light-1280.png">full-size PNG</a></span></figcaption>
+    <a href="before/settings-light-1280.png"><img src="before/settings-light-1280.png" alt="Before: settings-light-1280" loading="lazy"></a>
+  </figure>
+</div>
+<details><summary>Settings: dark, and the small window</summary>
+<div class="stack">
+  <figure>
+    <figcaption><span><strong>As built</strong> <span class="meta">— dark, 1280 by 800</span></span><span class="links"><a href="as-built/settings-dark-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/settings-dark-1280.png"><img src="as-built/settings-dark-1280.png" alt="As built: settings-dark-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Before</strong> <span class="meta">— dark, 1280 by 800</span></span><span class="links"><a href="before/settings-dark-1280.png">full-size PNG</a></span></figcaption>
+    <a href="before/settings-dark-1280.png"><img src="before/settings-dark-1280.png" alt="Before: settings-dark-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>As built</strong> <span class="meta">— light, 900 by 600</span></span><span class="links"><a href="as-built/settings-light-900.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/settings-light-900.png"><img src="as-built/settings-light-900.png" alt="As built: settings-light-900" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Before</strong> <span class="meta">— light, 900 by 600</span></span><span class="links"><a href="before/settings-light-900.png">full-size PNG</a></span></figcaption>
+    <a href="before/settings-light-900.png"><img src="before/settings-light-900.png" alt="Before: settings-light-900" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>As built</strong> <span class="meta">— dark, 900 by 600</span></span><span class="links"><a href="as-built/settings-dark-900.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/settings-dark-900.png"><img src="as-built/settings-dark-900.png" alt="As built: settings-dark-900" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Before</strong> <span class="meta">— dark, 900 by 600</span></span><span class="links"><a href="before/settings-dark-900.png">full-size PNG</a></span></figcaption>
+    <a href="before/settings-dark-900.png"><img src="before/settings-dark-900.png" alt="Before: settings-dark-900" loading="lazy"></a>
+  </figure>
+</div>
+</details>
+<h3>Joining</h3>
+<div class="stack">
+  <figure>
+    <figcaption><span><strong>As built</strong> <span class="meta">— light, 1280 by 800</span></span><span class="links"><a href="as-built/join-light-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/join-light-1280.png"><img src="as-built/join-light-1280.png" alt="As built: join-light-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Before</strong> <span class="meta">— light, 1280 by 800</span></span><span class="links"><a href="before/join-light-1280.png">full-size PNG</a></span></figcaption>
+    <a href="before/join-light-1280.png"><img src="before/join-light-1280.png" alt="Before: join-light-1280" loading="lazy"></a>
+  </figure>
+</div>
+<details><summary>Joining: dark, and the small window</summary>
+<div class="stack">
+  <figure>
+    <figcaption><span><strong>As built</strong> <span class="meta">— dark, 1280 by 800</span></span><span class="links"><a href="as-built/join-dark-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/join-dark-1280.png"><img src="as-built/join-dark-1280.png" alt="As built: join-dark-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Before</strong> <span class="meta">— dark, 1280 by 800</span></span><span class="links"><a href="before/join-dark-1280.png">full-size PNG</a></span></figcaption>
+    <a href="before/join-dark-1280.png"><img src="before/join-dark-1280.png" alt="Before: join-dark-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>As built</strong> <span class="meta">— light, 900 by 600</span></span><span class="links"><a href="as-built/join-light-900.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/join-light-900.png"><img src="as-built/join-light-900.png" alt="As built: join-light-900" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Before</strong> <span class="meta">— light, 900 by 600</span></span><span class="links"><a href="before/join-light-900.png">full-size PNG</a></span></figcaption>
+    <a href="before/join-light-900.png"><img src="before/join-light-900.png" alt="Before: join-light-900" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>As built</strong> <span class="meta">— dark, 900 by 600</span></span><span class="links"><a href="as-built/join-dark-900.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/join-dark-900.png"><img src="as-built/join-dark-900.png" alt="As built: join-dark-900" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Before</strong> <span class="meta">— dark, 900 by 600</span></span><span class="links"><a href="before/join-dark-900.png">full-size PNG</a></span></figcaption>
+    <a href="before/join-dark-900.png"><img src="before/join-dark-900.png" alt="Before: join-dark-900" loading="lazy"></a>
+  </figure>
+</div>
+</details>
+<h3>Capture window</h3>
+<div class="stack small">
+  <figure>
+    <figcaption><span><strong>As built</strong> <span class="meta">— light</span></span><span class="links"><a href="as-built/capture-light-520.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/capture-light-520.png"><img src="as-built/capture-light-520.png" alt="As built: capture-light-520" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Before</strong> <span class="meta">— light</span></span><span class="links"><a href="before/capture-light-520.png">full-size PNG</a></span></figcaption>
+    <a href="before/capture-light-520.png"><img src="before/capture-light-520.png" alt="Before: capture-light-520" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>As built</strong> <span class="meta">— dark</span></span><span class="links"><a href="as-built/capture-dark-520.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/capture-dark-520.png"><img src="as-built/capture-dark-520.png" alt="As built: capture-dark-520" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Before</strong> <span class="meta">— dark</span></span><span class="links"><a href="before/capture-dark-520.png">full-size PNG</a></span></figcaption>
+    <a href="before/capture-dark-520.png"><img src="before/capture-dark-520.png" alt="Before: capture-dark-520" loading="lazy"></a>
+  </figure>
+</div>
+<h3>Screens with no picture from before</h3>
+<div class="stack">
+  <figure>
+    <figcaption><span><strong>Ask, Ctrl K</strong> <span class="meta">— light</span></span><span class="links"><a href="as-built/ask-light-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/ask-light-1280.png"><img src="as-built/ask-light-1280.png" alt="Ask, Ctrl K: ask-light-1280" loading="lazy"></a>
+  </figure>
+</div>
+<details><summary>Ask, Ctrl K: dark, and the small window</summary>
+<div class="stack">
+  <figure>
+    <figcaption><span><strong>Ask, Ctrl K</strong> <span class="meta">— dark, 1280 wide</span></span><span class="links"><a href="as-built/ask-dark-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/ask-dark-1280.png"><img src="as-built/ask-dark-1280.png" alt="Ask, Ctrl K: ask-dark-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Ask, Ctrl K</strong> <span class="meta">— light, 900 wide</span></span><span class="links"><a href="as-built/ask-light-900.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/ask-light-900.png"><img src="as-built/ask-light-900.png" alt="Ask, Ctrl K: ask-light-900" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Ask, Ctrl K</strong> <span class="meta">— dark, 900 wide</span></span><span class="links"><a href="as-built/ask-dark-900.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/ask-dark-900.png"><img src="as-built/ask-dark-900.png" alt="Ask, Ctrl K: ask-dark-900" loading="lazy"></a>
+  </figure>
+</div>
+</details>
+<div class="stack">
+  <figure>
+    <figcaption><span><strong>Chat, something waiting for an answer</strong> <span class="meta">— light</span></span><span class="links"><a href="as-built/chat-ask-light-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/chat-ask-light-1280.png"><img src="as-built/chat-ask-light-1280.png" alt="Chat, something waiting for an answer: chat-ask-light-1280" loading="lazy"></a>
+  </figure>
+</div>
+<details><summary>Chat, something waiting for an answer: dark, and the small window</summary>
+<div class="stack">
+  <figure>
+    <figcaption><span><strong>Chat, something waiting for an answer</strong> <span class="meta">— dark, 1280 wide</span></span><span class="links"><a href="as-built/chat-ask-dark-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/chat-ask-dark-1280.png"><img src="as-built/chat-ask-dark-1280.png" alt="Chat, something waiting for an answer: chat-ask-dark-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Chat, something waiting for an answer</strong> <span class="meta">— light, 900 wide</span></span><span class="links"><a href="as-built/chat-ask-light-900.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/chat-ask-light-900.png"><img src="as-built/chat-ask-light-900.png" alt="Chat, something waiting for an answer: chat-ask-light-900" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Chat, something waiting for an answer</strong> <span class="meta">— dark, 900 wide</span></span><span class="links"><a href="as-built/chat-ask-dark-900.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/chat-ask-dark-900.png"><img src="as-built/chat-ask-dark-900.png" alt="Chat, something waiting for an answer: chat-ask-dark-900" loading="lazy"></a>
+  </figure>
+</div>
+</details>
+<div class="stack">
+  <figure>
+    <figcaption><span><strong>A page opened from the Dashboard</strong> <span class="meta">— light</span></span><span class="links"><a href="as-built/page-light-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/page-light-1280.png"><img src="as-built/page-light-1280.png" alt="A page opened from the Dashboard: page-light-1280" loading="lazy"></a>
+  </figure>
+</div>
+<details><summary>A page opened from the Dashboard: dark, and the small window</summary>
+<div class="stack">
+  <figure>
+    <figcaption><span><strong>A page opened from the Dashboard</strong> <span class="meta">— dark, 1280 wide</span></span><span class="links"><a href="as-built/page-dark-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/page-dark-1280.png"><img src="as-built/page-dark-1280.png" alt="A page opened from the Dashboard: page-dark-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>A page opened from the Dashboard</strong> <span class="meta">— light, 900 wide</span></span><span class="links"><a href="as-built/page-light-900.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/page-light-900.png"><img src="as-built/page-light-900.png" alt="A page opened from the Dashboard: page-light-900" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>A page opened from the Dashboard</strong> <span class="meta">— dark, 900 wide</span></span><span class="links"><a href="as-built/page-dark-900.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/page-dark-900.png"><img src="as-built/page-dark-900.png" alt="A page opened from the Dashboard: page-dark-900" loading="lazy"></a>
+  </figure>
+</div>
+</details>
+<div class="stack">
+  <figure>
+    <figcaption><span><strong>Memory, changing a record</strong> <span class="meta">— light</span></span><span class="links"><a href="as-built/memory-edit-light-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/memory-edit-light-1280.png"><img src="as-built/memory-edit-light-1280.png" alt="Memory, changing a record: memory-edit-light-1280" loading="lazy"></a>
+  </figure>
+</div>
+<details><summary>Memory, changing a record: dark, and the small window</summary>
+<div class="stack">
+  <figure>
+    <figcaption><span><strong>Memory, changing a record</strong> <span class="meta">— dark, 1280 wide</span></span><span class="links"><a href="as-built/memory-edit-dark-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/memory-edit-dark-1280.png"><img src="as-built/memory-edit-dark-1280.png" alt="Memory, changing a record: memory-edit-dark-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Memory, changing a record</strong> <span class="meta">— light, 900 wide</span></span><span class="links"><a href="as-built/memory-edit-light-900.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/memory-edit-light-900.png"><img src="as-built/memory-edit-light-900.png" alt="Memory, changing a record: memory-edit-light-900" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Memory, changing a record</strong> <span class="meta">— dark, 900 wide</span></span><span class="links"><a href="as-built/memory-edit-dark-900.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/memory-edit-dark-900.png"><img src="as-built/memory-edit-dark-900.png" alt="Memory, changing a record: memory-edit-dark-900" loading="lazy"></a>
+  </figure>
+</div>
+</details>
+<div class="stack">
+  <figure>
+    <figcaption><span><strong>Setting up a new box</strong> <span class="meta">— light</span></span><span class="links"><a href="as-built/claim-light-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/claim-light-1280.png"><img src="as-built/claim-light-1280.png" alt="Setting up a new box: claim-light-1280" loading="lazy"></a>
+  </figure>
+</div>
+<details><summary>Setting up a new box: dark, and the small window</summary>
+<div class="stack">
+  <figure>
+    <figcaption><span><strong>Setting up a new box</strong> <span class="meta">— dark, 1280 wide</span></span><span class="links"><a href="as-built/claim-dark-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/claim-dark-1280.png"><img src="as-built/claim-dark-1280.png" alt="Setting up a new box: claim-dark-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Setting up a new box</strong> <span class="meta">— light, 900 wide</span></span><span class="links"><a href="as-built/claim-light-900.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/claim-light-900.png"><img src="as-built/claim-light-900.png" alt="Setting up a new box: claim-light-900" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Setting up a new box</strong> <span class="meta">— dark, 900 wide</span></span><span class="links"><a href="as-built/claim-dark-900.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/claim-dark-900.png"><img src="as-built/claim-dark-900.png" alt="Setting up a new box: claim-dark-900" loading="lazy"></a>
+  </figure>
+</div>
+</details>
+<details><summary>Every section with nothing in it</summary>
+<div class="stack">
+  <figure>
+    <figcaption><span><strong>Dashboard, empty</strong> <span class="meta">— light</span></span><span class="links"><a href="as-built/empty-dashboard-light-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/empty-dashboard-light-1280.png"><img src="as-built/empty-dashboard-light-1280.png" alt="Dashboard, empty: empty-dashboard-light-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Dashboard, empty</strong> <span class="meta">— dark</span></span><span class="links"><a href="as-built/empty-dashboard-dark-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/empty-dashboard-dark-1280.png"><img src="as-built/empty-dashboard-dark-1280.png" alt="Dashboard, empty: empty-dashboard-dark-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Chat, empty</strong> <span class="meta">— light</span></span><span class="links"><a href="as-built/empty-chat-light-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/empty-chat-light-1280.png"><img src="as-built/empty-chat-light-1280.png" alt="Chat, empty: empty-chat-light-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Chat, empty</strong> <span class="meta">— dark</span></span><span class="links"><a href="as-built/empty-chat-dark-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/empty-chat-dark-1280.png"><img src="as-built/empty-chat-dark-1280.png" alt="Chat, empty: empty-chat-dark-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Notes, empty</strong> <span class="meta">— light</span></span><span class="links"><a href="as-built/empty-notes-light-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/empty-notes-light-1280.png"><img src="as-built/empty-notes-light-1280.png" alt="Notes, empty: empty-notes-light-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Notes, empty</strong> <span class="meta">— dark</span></span><span class="links"><a href="as-built/empty-notes-dark-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/empty-notes-dark-1280.png"><img src="as-built/empty-notes-dark-1280.png" alt="Notes, empty: empty-notes-dark-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Memory, empty</strong> <span class="meta">— light</span></span><span class="links"><a href="as-built/empty-memory-light-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/empty-memory-light-1280.png"><img src="as-built/empty-memory-light-1280.png" alt="Memory, empty: empty-memory-light-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Memory, empty</strong> <span class="meta">— dark</span></span><span class="links"><a href="as-built/empty-memory-dark-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/empty-memory-dark-1280.png"><img src="as-built/empty-memory-dark-1280.png" alt="Memory, empty: empty-memory-dark-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Sources, empty</strong> <span class="meta">— light</span></span><span class="links"><a href="as-built/empty-sources-light-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/empty-sources-light-1280.png"><img src="as-built/empty-sources-light-1280.png" alt="Sources, empty: empty-sources-light-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Sources, empty</strong> <span class="meta">— dark</span></span><span class="links"><a href="as-built/empty-sources-dark-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/empty-sources-dark-1280.png"><img src="as-built/empty-sources-dark-1280.png" alt="Sources, empty: empty-sources-dark-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Workflows, empty</strong> <span class="meta">— light</span></span><span class="links"><a href="as-built/empty-workflows-light-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/empty-workflows-light-1280.png"><img src="as-built/empty-workflows-light-1280.png" alt="Workflows, empty: empty-workflows-light-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Workflows, empty</strong> <span class="meta">— dark</span></span><span class="links"><a href="as-built/empty-workflows-dark-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/empty-workflows-dark-1280.png"><img src="as-built/empty-workflows-dark-1280.png" alt="Workflows, empty: empty-workflows-dark-1280" loading="lazy"></a>
+  </figure>
+</div>
+</details>
+<h3>The real window</h3>
+<p>The app itself, run without a screen against a throwaway box, with the system text size at 1.36 as on the owner's desktop and the interface scale at its default, 1.25. The box can hold notes and workflows, but no to-dos, tiles or sources. Settings is left out because it shows this workstation's hardware.</p>
+<div class="stack">
+  <figure>
+    <figcaption><span><strong>Dashboard, as built</strong> <span class="meta">— dark, 1280 by 800</span></span><span class="links"><a href="as-built/real-dashboard-dark-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/real-dashboard-dark-1280.png"><img src="as-built/real-dashboard-dark-1280.png" alt="Dashboard, as built: real-dashboard-dark-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Dashboard, before</strong> <span class="meta">— dark, 1280 by 800, everything 1.36 times too large</span></span><span class="links"><a href="before/real-app-dashboard-empty-1280.png">full-size PNG</a></span></figcaption>
+    <a href="before/real-app-dashboard-empty-1280.png"><img src="before/real-app-dashboard-empty-1280.png" alt="Dashboard, before: real-app-dashboard-empty-1280" loading="lazy"></a>
+  </figure>
+</div>
+<div class="stack">
+  <figure>
+    <figcaption><span><strong>Notes, as built</strong> <span class="meta">— dark, 1280 by 800</span></span><span class="links"><a href="as-built/real-notes-dark-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/real-notes-dark-1280.png"><img src="as-built/real-notes-dark-1280.png" alt="Notes, as built: real-notes-dark-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Notes, before</strong> <span class="meta">— dark, 1280 by 800, everything 1.36 times too large</span></span><span class="links"><a href="before/real-app-notes-empty-1280.png">full-size PNG</a></span></figcaption>
+    <a href="before/real-app-notes-empty-1280.png"><img src="before/real-app-notes-empty-1280.png" alt="Notes, before: real-app-notes-empty-1280" loading="lazy"></a>
+  </figure>
+</div>
+<div class="stack">
+  <figure>
+    <figcaption><span><strong>Chat, as built</strong> <span class="meta">— dark, 1280 by 800</span></span><span class="links"><a href="as-built/real-chat-dark-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/real-chat-dark-1280.png"><img src="as-built/real-chat-dark-1280.png" alt="Chat, as built: real-chat-dark-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Chat, before</strong> <span class="meta">— dark, 1280 by 800, everything 1.36 times too large</span></span><span class="links"><a href="before/real-app-chat-empty-1280.png">full-size PNG</a></span></figcaption>
+    <a href="before/real-app-chat-empty-1280.png"><img src="before/real-app-chat-empty-1280.png" alt="Chat, before: real-app-chat-empty-1280" loading="lazy"></a>
+  </figure>
+</div>
+<div class="stack">
+  <figure>
+    <figcaption><span><strong>Memory, as built</strong> <span class="meta">— dark, 1280 by 800</span></span><span class="links"><a href="as-built/real-memory-dark-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/real-memory-dark-1280.png"><img src="as-built/real-memory-dark-1280.png" alt="Memory, as built: real-memory-dark-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Memory, before</strong> <span class="meta">— dark, 1280 by 800, everything 1.36 times too large</span></span><span class="links"><a href="before/real-app-memory-empty-1280.png">full-size PNG</a></span></figcaption>
+    <a href="before/real-app-memory-empty-1280.png"><img src="before/real-app-memory-empty-1280.png" alt="Memory, before: real-app-memory-empty-1280" loading="lazy"></a>
+  </figure>
+</div>
+<div class="stack">
+  <figure>
+    <figcaption><span><strong>Sources, as built</strong> <span class="meta">— dark, 1280 by 800</span></span><span class="links"><a href="as-built/real-sources-dark-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/real-sources-dark-1280.png"><img src="as-built/real-sources-dark-1280.png" alt="Sources, as built: real-sources-dark-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Sources, before</strong> <span class="meta">— dark, 1280 by 800, everything 1.36 times too large</span></span><span class="links"><a href="before/real-app-sources-empty-1280.png">full-size PNG</a></span></figcaption>
+    <a href="before/real-app-sources-empty-1280.png"><img src="before/real-app-sources-empty-1280.png" alt="Sources, before: real-app-sources-empty-1280" loading="lazy"></a>
+  </figure>
+</div>
+<div class="stack">
+  <figure>
+    <figcaption><span><strong>Workflows, as built</strong> <span class="meta">— dark, 1280 by 800; no picture from before</span></span><span class="links"><a href="as-built/real-workflows-dark-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/real-workflows-dark-1280.png"><img src="as-built/real-workflows-dark-1280.png" alt="Workflows, as built: real-workflows-dark-1280" loading="lazy"></a>
+  </figure>
+</div>
+<details><summary>The real window, light, and 900 by 600</summary>
+<div class="stack">
+  <figure>
+    <figcaption><span><strong>Dashboard</strong> <span class="meta">— light, 1280 wide</span></span><span class="links"><a href="as-built/real-dashboard-light-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/real-dashboard-light-1280.png"><img src="as-built/real-dashboard-light-1280.png" alt="Dashboard: real-dashboard-light-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Dashboard</strong> <span class="meta">— light, 900 wide</span></span><span class="links"><a href="as-built/real-dashboard-light-900.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/real-dashboard-light-900.png"><img src="as-built/real-dashboard-light-900.png" alt="Dashboard: real-dashboard-light-900" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Notes</strong> <span class="meta">— light, 1280 wide</span></span><span class="links"><a href="as-built/real-notes-light-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/real-notes-light-1280.png"><img src="as-built/real-notes-light-1280.png" alt="Notes: real-notes-light-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Notes</strong> <span class="meta">— light, 900 wide</span></span><span class="links"><a href="as-built/real-notes-light-900.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/real-notes-light-900.png"><img src="as-built/real-notes-light-900.png" alt="Notes: real-notes-light-900" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Chat</strong> <span class="meta">— light, 1280 wide</span></span><span class="links"><a href="as-built/real-chat-light-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/real-chat-light-1280.png"><img src="as-built/real-chat-light-1280.png" alt="Chat: real-chat-light-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Chat</strong> <span class="meta">— light, 900 wide</span></span><span class="links"><a href="as-built/real-chat-light-900.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/real-chat-light-900.png"><img src="as-built/real-chat-light-900.png" alt="Chat: real-chat-light-900" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Memory</strong> <span class="meta">— light, 1280 wide</span></span><span class="links"><a href="as-built/real-memory-light-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/real-memory-light-1280.png"><img src="as-built/real-memory-light-1280.png" alt="Memory: real-memory-light-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Memory</strong> <span class="meta">— light, 900 wide</span></span><span class="links"><a href="as-built/real-memory-light-900.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/real-memory-light-900.png"><img src="as-built/real-memory-light-900.png" alt="Memory: real-memory-light-900" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Sources</strong> <span class="meta">— light, 1280 wide</span></span><span class="links"><a href="as-built/real-sources-light-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/real-sources-light-1280.png"><img src="as-built/real-sources-light-1280.png" alt="Sources: real-sources-light-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Sources</strong> <span class="meta">— light, 900 wide</span></span><span class="links"><a href="as-built/real-sources-light-900.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/real-sources-light-900.png"><img src="as-built/real-sources-light-900.png" alt="Sources: real-sources-light-900" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Workflows</strong> <span class="meta">— light, 1280 wide</span></span><span class="links"><a href="as-built/real-workflows-light-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/real-workflows-light-1280.png"><img src="as-built/real-workflows-light-1280.png" alt="Workflows: real-workflows-light-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Workflows</strong> <span class="meta">— light, 900 wide</span></span><span class="links"><a href="as-built/real-workflows-light-900.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/real-workflows-light-900.png"><img src="as-built/real-workflows-light-900.png" alt="Workflows: real-workflows-light-900" loading="lazy"></a>
+  </figure>
+</div>
+</details>
+<details><summary>Each section with its grid lines drawn</summary>
+<div class="stack">
+  <figure>
+    <figcaption><span><strong>Dashboard</strong> <span class="meta">— grid lines</span></span><span class="links"><a href="as-built/dashboard-grid-light-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/dashboard-grid-light-1280.png"><img src="as-built/dashboard-grid-light-1280.png" alt="Dashboard: dashboard-grid-light-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Chat</strong> <span class="meta">— grid lines</span></span><span class="links"><a href="as-built/chat-grid-light-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/chat-grid-light-1280.png"><img src="as-built/chat-grid-light-1280.png" alt="Chat: chat-grid-light-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Notes, the list and an open note</strong> <span class="meta">— grid lines</span></span><span class="links"><a href="as-built/notes-grid-light-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/notes-grid-light-1280.png"><img src="as-built/notes-grid-light-1280.png" alt="Notes, the list and an open note: notes-grid-light-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Memory</strong> <span class="meta">— grid lines</span></span><span class="links"><a href="as-built/memory-grid-light-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/memory-grid-light-1280.png"><img src="as-built/memory-grid-light-1280.png" alt="Memory: memory-grid-light-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Workflows, one from the box</strong> <span class="meta">— grid lines</span></span><span class="links"><a href="as-built/workflows-grid-light-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/workflows-grid-light-1280.png"><img src="as-built/workflows-grid-light-1280.png" alt="Workflows, one from the box: workflows-grid-light-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Workflows, one from this machine</strong> <span class="meta">— grid lines</span></span><span class="links"><a href="as-built/machine-grid-light-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/machine-grid-light-1280.png"><img src="as-built/machine-grid-light-1280.png" alt="Workflows, one from this machine: machine-grid-light-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Sources</strong> <span class="meta">— grid lines</span></span><span class="links"><a href="as-built/sources-grid-light-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/sources-grid-light-1280.png"><img src="as-built/sources-grid-light-1280.png" alt="Sources: sources-grid-light-1280" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Settings</strong> <span class="meta">— grid lines</span></span><span class="links"><a href="as-built/settings-grid-light-1280.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/settings-grid-light-1280.png"><img src="as-built/settings-grid-light-1280.png" alt="Settings: settings-grid-light-1280" loading="lazy"></a>
+  </figure>
+</div>
+</details>
+<details><summary>Each section at 1024 by 640, which is what a 1280 by 800 window shows at the default scale</summary>
+<div class="stack">
+  <figure>
+    <figcaption><span><strong>Dashboard</strong> <span class="meta">— light</span></span><span class="links"><a href="as-built/dashboard-light-1024.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/dashboard-light-1024.png"><img src="as-built/dashboard-light-1024.png" alt="Dashboard: dashboard-light-1024" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Dashboard</strong> <span class="meta">— dark</span></span><span class="links"><a href="as-built/dashboard-dark-1024.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/dashboard-dark-1024.png"><img src="as-built/dashboard-dark-1024.png" alt="Dashboard: dashboard-dark-1024" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Chat</strong> <span class="meta">— light</span></span><span class="links"><a href="as-built/chat-light-1024.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/chat-light-1024.png"><img src="as-built/chat-light-1024.png" alt="Chat: chat-light-1024" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Chat</strong> <span class="meta">— dark</span></span><span class="links"><a href="as-built/chat-dark-1024.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/chat-dark-1024.png"><img src="as-built/chat-dark-1024.png" alt="Chat: chat-dark-1024" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Notes, the list and an open note</strong> <span class="meta">— light</span></span><span class="links"><a href="as-built/notes-light-1024.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/notes-light-1024.png"><img src="as-built/notes-light-1024.png" alt="Notes, the list and an open note: notes-light-1024" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Notes, the list and an open note</strong> <span class="meta">— dark</span></span><span class="links"><a href="as-built/notes-dark-1024.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/notes-dark-1024.png"><img src="as-built/notes-dark-1024.png" alt="Notes, the list and an open note: notes-dark-1024" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Memory</strong> <span class="meta">— light</span></span><span class="links"><a href="as-built/memory-light-1024.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/memory-light-1024.png"><img src="as-built/memory-light-1024.png" alt="Memory: memory-light-1024" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Memory</strong> <span class="meta">— dark</span></span><span class="links"><a href="as-built/memory-dark-1024.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/memory-dark-1024.png"><img src="as-built/memory-dark-1024.png" alt="Memory: memory-dark-1024" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Workflows, one from the box</strong> <span class="meta">— light</span></span><span class="links"><a href="as-built/workflows-light-1024.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/workflows-light-1024.png"><img src="as-built/workflows-light-1024.png" alt="Workflows, one from the box: workflows-light-1024" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Workflows, one from the box</strong> <span class="meta">— dark</span></span><span class="links"><a href="as-built/workflows-dark-1024.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/workflows-dark-1024.png"><img src="as-built/workflows-dark-1024.png" alt="Workflows, one from the box: workflows-dark-1024" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Workflows, one from this machine</strong> <span class="meta">— light</span></span><span class="links"><a href="as-built/machine-light-1024.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/machine-light-1024.png"><img src="as-built/machine-light-1024.png" alt="Workflows, one from this machine: machine-light-1024" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Workflows, one from this machine</strong> <span class="meta">— dark</span></span><span class="links"><a href="as-built/machine-dark-1024.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/machine-dark-1024.png"><img src="as-built/machine-dark-1024.png" alt="Workflows, one from this machine: machine-dark-1024" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Sources</strong> <span class="meta">— light</span></span><span class="links"><a href="as-built/sources-light-1024.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/sources-light-1024.png"><img src="as-built/sources-light-1024.png" alt="Sources: sources-light-1024" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Sources</strong> <span class="meta">— dark</span></span><span class="links"><a href="as-built/sources-dark-1024.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/sources-dark-1024.png"><img src="as-built/sources-dark-1024.png" alt="Sources: sources-dark-1024" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Settings</strong> <span class="meta">— light</span></span><span class="links"><a href="as-built/settings-light-1024.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/settings-light-1024.png"><img src="as-built/settings-light-1024.png" alt="Settings: settings-light-1024" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Settings</strong> <span class="meta">— dark</span></span><span class="links"><a href="as-built/settings-dark-1024.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/settings-dark-1024.png"><img src="as-built/settings-dark-1024.png" alt="Settings: settings-dark-1024" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Joining</strong> <span class="meta">— light</span></span><span class="links"><a href="as-built/join-light-1024.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/join-light-1024.png"><img src="as-built/join-light-1024.png" alt="Joining: join-light-1024" loading="lazy"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Joining</strong> <span class="meta">— dark</span></span><span class="links"><a href="as-built/join-dark-1024.png">full-size PNG</a></span></figcaption>
+    <a href="as-built/join-dark-1024.png"><img src="as-built/join-dark-1024.png" alt="Joining: join-dark-1024" loading="lazy"></a>
+  </figure>
+</div>
+</details>
+</section>
 
 <section class="block">
 <h2>Vertical room: three densities</h2>

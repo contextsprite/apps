@@ -3,7 +3,7 @@
 // It sets window.__settled, which align-check.mjs waits for. Nothing here is anyone's.
 (() => {
   if (window.top !== window) return;
-  const state = location.hash.slice(1) || 'dashboard';
+  const [state, overlay] = (location.hash.slice(1) || 'dashboard').split('+');   // '+grid' draws the keylines over it
   const now = Math.floor(Date.now() / 1000), H = 3600, D = 86400;
   const empty = state.startsWith('empty-');
   const section = { join: '', claim: '', capture: '', ask: 'dashboard', page: 'dashboard', machine: 'workflows', 'chat-ask': 'chat', 'memory-edit': 'memory' }[state] ?? state.replace('empty-', '');
@@ -156,5 +156,12 @@
     if (state === 'memory') { (await until('types', () => row('Bill'))).click(); (await until('records', () => row('Electricity, March'))).click(); }
     if (state === 'memory-edit') { (await until('records', () => row('Electricity, March'))).click(); (await until('Edit', () => [...document.querySelectorAll('button')].find(b => b.textContent === 'Edit'))).click(); }
     await wait(350);
+    if (overlay === 'grid') {
+      const script = document.createElement('script');
+      script.src = '../../docs/design/desktop-ux/after/keylines.js';
+      document.head.append(script);
+      await new Promise(done => { script.onload = done; });
+      spriteKeylines.show(true);
+    }
   });
 })();

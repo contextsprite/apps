@@ -461,6 +461,46 @@ redraw, are dropped and archived under `after/old/` (links kept working in `inde
 - **Key hints (`1`–`7`, `Ctrl K`):** shortcuts still work; shown in hover tooltips and Settings
   rather than printed beside every item.
 
+## As built (2026-12-26)
+
+Every screen captured and measured again, in `as-built/`; `index.html` opens with the comparison.
+
+- **With content:** `sh docs/design/desktop-ux/as-built/capture.sh <report folder>` draws the real `desktop/ui`
+  files in Chromium with the invented content of `as-built/host.js` (21 states, light and dark, at 1280x800,
+  900x600 and 1024x640; the capture window at 520x230) and runs `align-check.mjs` on each: 122 renders.
+  1024x640 is what a 1280x800 window shows at the app's default scale of 1.25. `as-built/measure.mjs` counts
+  containers, Dashboard items in view and the navigation share. The Notes list with no note open is only
+  captured empty: the section opens a note by itself as soon as there is one.
+- **The real window:** the app on a throwaway test box (`core/examples/testbox.rs`), with its own compositor,
+  session bus, home, state and config folders, text size setting 1.36. It joined, wrote three notes through its
+  own commands, and stepped through the sections by a throwaway script that is not in the repository.
+  Settings was not opened: it shows this workstation's hardware.
+
+Measured in the real window (CSS px, WebKitGTK, zoom 1.25): window 1024x640 for 1280x800, rail 43.99, rail button
+31.99, strip 35.99, "+" and Send 26.99, chosen note row 42.95, list text 13, second line 12, note text 12.675,
+task box 14.99. All match the stylesheet, so finding 1 is fixed.
+
+**Fixed here** (CSS only): a waiting question in the Workflows list broke its text into two-letter lines at 200 px
+and its fill did not hang; the "No note is open" line stood at the foot of the pane; task boxes in a note sat 1 px
+high, 4 px right of the column and their text 11 px off its line; note lines were a fraction of a pixel; the note
+column was 608 px, not 620, in a 1280 window at the default scale; key hints in the capture window were 1 px low; an
+open page's buttons were 26 px high and its title 1 px off them; the pager's page number was off the grid; the last
+field of a record's form read 0.87 px off; the Chat field showed a sideways scrollbar in WebKitGTK.
+
+**Left, with reasons** (every one is in `as-built/remaining.txt`: rule, selector, offset, renders):
+
+| Screens | Reports | Why it is left |
+|---|---:|---|
+| Dashboard (and behind Ask), open page, Workflows, Machine, Settings: rule 3 | 336 | `app.css` declares no `--s-*` levels, so gaps are uneven (Dashboard: 17 and 21 px under two headings; Settings: 24 above a heading, 17 below). Needs the levels, the `--t-*` type and the removal of row lines on every screen: a card of its own. |
+| Notes: editor parts | 84 | Drag handles, caret, contents marks and the 6 px fill of the current line belong to the editor bundle. At 900 wide a task's text is one step past the last named keyline ("inset + 2 text"). |
+| Ask overlay: rule 1 | 8 | The check pairs the field and key hint with the page behind the veil. Not a real offset; the overlay itself was only looked at. |
+
+Off the rules, but not reported by the check: body text is 13 px and note text 12.675 (rule 4 says 15 and 16);
+strips are 36 px (rule 8: 44); hairlines remain between rows, under headings and under strips (rule 2); Workflows
+has a window strip and a pane strip, so its list starts under an empty 36 px band; Workflows, Memory and Sources
+give 33.7% to navigation in a 1280 window at the default scale (rule 7: a third); at that scale the Dashboard's side
+column goes under the rest, because it needs 1117 CSS px beside it.
+
 ## Build cards, in order
 
 Each is an hour or less. Paths are under `desktop/`. Every visual card must pass
