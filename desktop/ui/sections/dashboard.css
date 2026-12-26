@@ -7,7 +7,7 @@
   display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px var(--key-gutter);
 }
 .dash > div { grid-column: span 2; }
-@media (max-width: 999px) {
+@media (max-width: 1116px) {
   .dash { max-width: calc(2 * var(--key-col) + var(--key-gutter)); grid-template-columns: minmax(0, 1fr); }
   .dash > div { grid-column: auto; }
 }
@@ -26,7 +26,7 @@
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px var(--key-gutter); padding-top: 12px;
 }
-@media (max-width: 680px) { .today { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 748px) { .today { grid-template-columns: minmax(0, 1fr); } }
 .tile { min-width: 0; overflow-wrap: anywhere; line-height: 20px; }
 .tile small { display: block; font-size: 12px; line-height: 16px; color: var(--sprite-muted); }
 .tile.urgent small { display: flex; gap: 8px; }

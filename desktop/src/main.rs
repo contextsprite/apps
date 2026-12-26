@@ -211,16 +211,17 @@ async fn off<T: Send + 'static>(app: &tauri::State<'_, App>, call: impl FnOnce(A
 }
 
 /// Web view zoom: cancels the desktop's text-scaling factor so CSS pixels match
-/// screen pixels at the default scale, while letting the person zoom the whole
-/// UI with Ctrl+ / Ctrl- / Ctrl+0 (remembered in the app's state folder).
+/// screen pixels at scale 1.0, while applying the person's interface scale
+/// (default 1.25, stepped with Ctrl+ / Ctrl- / Ctrl+0 and remembered in the
+/// app's config folder).
 struct Zoom {
     dir: PathBuf,
     system_scale: f64,
     level: Mutex<f64>,
 }
 
-const ZOOM_MIN: f64 = 0.5;
-const ZOOM_MAX: f64 = 2.5;
+const SCALE_STEPS: [f64; 5] = [1.0, 1.1, 1.25, 1.4, 1.6];
+const SCALE_DEFAULT: f64 = 1.25;
 
 /// The system text-scaling factor WebKitGTK multiplies the entire web view by
 /// on Linux (for example 1.3636 on a 1.36 text-scale desktop). Returns 1.0
@@ -243,9 +244,14 @@ fn system_text_scale() -> f64 {
     1.0
 }
 
-fn clamp_zoom(level: f64) -> f64 {
-    let v = if level.is_finite() { level } else { 1.0 };
-    (v.clamp(ZOOM_MIN, ZOOM_MAX) * 100.0).round() / 100.0
+fn snap_scale(level: f64) -> f64 {
+    if !level.is_finite() {
+        return SCALE_DEFAULT;
+    }
+    SCALE_STEPS
+        .into_iter()
+        .min_by(|a, b| (a - level).abs().total_cmp(&(b - level).abs()))
+        .unwrap_or(SCALE_DEFAULT)
 }
 
 impl Zoom {
@@ -254,11 +260,11 @@ impl Zoom {
     }
 
     fn with_system_scale(dir: PathBuf, system_scale: f64) -> Self {
-        let saved = std::fs::read_to_string(dir.join("zoom"))
+        let saved = std::fs::read_to_string(dir.join("scale"))
             .ok()
             .and_then(|s| s.trim().parse::<f64>().ok())
-            .map(clamp_zoom)
-            .unwrap_or(1.0);
+            .map(snap_scale)
+            .unwrap_or(SCALE_DEFAULT);
         Self {
             dir,
             system_scale: if system_scale.is_finite() && system_scale > 0.0 { system_scale } else { 1.0 },
@@ -275,10 +281,11 @@ impl Zoom {
     }
 
     fn set(&self, level: f64) -> f64 {
-        let clamped = clamp_zoom(level);
-        *self.level.lock().unwrap() = clamped;
-        let _ = std::fs::write(self.dir.join("zoom"), format!("{clamped:.2}\n"));
-        clamped
+        let snapped = snap_scale(level);
+        *self.level.lock().unwrap() = snapped;
+        let _ = std::fs::create_dir_all(&self.dir);
+        let _ = std::fs::write(self.dir.join("scale"), format!("{snapped:.2}\n"));
+        snapped
     }
 
     fn apply(&self, window: &tauri::WebviewWindow) {
@@ -319,7 +326,8 @@ fn main() {
         }
     };
     let leftover = (!kept).then(|| dir.clone());
-    let machine = machine::Engine::new(machine::config_dir(), dir.clone(), Box::new(sprite.clone()));
+    let config = machine::config_dir();
+    let machine = machine::Engine::new(config.clone(), dir.clone(), Box::new(sprite.clone()));
     machine.watch();
 
     tauri::Builder::default()
@@ -333,8 +341,12 @@ fn main() {
                 renewed: Mutex::new(None),
             }),
         })
-        .manage(Zoom::load(dir.clone()))
+        .manage(Zoom::load(config))
         .manage(notes::Open::default())
+        .manage(dashboard::Pages::default())
+        .register_uri_scheme_protocol(dashboard::PAGE_SCHEME, |ctx, request| {
+            ctx.app_handle().state::<dashboard::Pages>().answer(request.uri().path())
+        })
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Focused(true)) {
                 if let Some(wv) = window.app_handle().get_webview_window(window.label()) {
@@ -362,6 +374,7 @@ fn main() {
             dashboard::dashboard,
             dashboard::todo_done,
             dashboard::reply_run,
+            dashboard::view_page,
             notes::notes_list,
             notes::notes_create,
             notes::notes_open,
@@ -400,7 +413,6 @@ fn main() {
             if let Some(main) = app.get_webview_window("main") {
                 app.state::<Zoom>().apply(&main);
             }
-            theme::watch(app.handle().clone());
             capture::setup(app.handle(), started);
             Ok(())
         })
@@ -421,13 +433,13 @@ mod zoom_tests {
     fn zoom_cancels_system_scale_and_remembers_level() {
         let dir = tempfile::tempdir().unwrap();
         let z = Zoom::with_system_scale(dir.path().to_path_buf(), 1.3636);
-        assert_eq!(z.level(), 1.0);
-        assert!((z.effective() - (1.0 / 1.3636)).abs() < 1e-6);
+        assert_eq!(z.level(), SCALE_DEFAULT);
+        assert!((z.effective() - (SCALE_DEFAULT / 1.3636)).abs() < 1e-6);
 
-        assert_eq!(z.set(1.2), 1.2);
-        assert_eq!(z.set(9.0), ZOOM_MAX);
-        assert_eq!(z.set(0.1), ZOOM_MIN);
-        assert_eq!(z.set(1.1), 1.1);
+        assert_eq!(z.set(1.4), 1.4);
+        assert_eq!(z.set(9.0), 1.6);
+        assert_eq!(z.set(0.1), 1.0);
+        assert_eq!(z.set(1.12), 1.1);
 
         let reloaded = Zoom::with_system_scale(dir.path().to_path_buf(), 1.3636);
         assert_eq!(reloaded.level(), 1.1);

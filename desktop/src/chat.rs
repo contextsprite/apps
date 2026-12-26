@@ -21,7 +21,8 @@ fn row(m: &ChatRow, waits: Vec<Value>) -> Value {
 //
 // Each is `kind` (`approval`, `workflow` or `run`) and `id`, what is asked
 // (`title`, `question`, `facts`, `text`, `note`), the `choices` as word and
-// label, whether it is still `open`, and once it is not, the `answer`.
+// label, whether it is still `open`, and once it is not, the `answer`. A `run`
+// names its `workflow`, which is what takes its place once it is answered.
 
 /// Something to be done outside the box: all of it is shown, as on the phone.
 fn approval(a: &ApprovalRow) -> Value {
@@ -75,7 +76,7 @@ fn workflow(w: &WorkflowRow) -> Vec<Value> {
             // Words to choose from come with something it told, not a question.
             let told = r.steps.iter().rev().find_map(|s| s.text.strip_prefix("Told you: ")).unwrap_or(&r.started_by);
             json!({
-                "kind": "run", "id": r.id, "open": true, "title": w.name,
+                "kind": "run", "id": r.id, "workflow": w.id, "open": true, "title": w.name,
                 "question": if r.question.is_empty() { told } else { &r.question },
                 // The same question asked again is another one.
                 "asked": r.steps.last().map(|s| s.at), "steps": r.steps.len(),
@@ -95,6 +96,16 @@ fn workflow(w: &WorkflowRow) -> Vec<Value> {
     })]
 }
 
+/// The workflow as it is now, or none if it was removed since it was listed.
+fn still_there(sprite: &Sprite, id: &str) -> Result<Option<WorkflowRow>, SpriteError> {
+    match sprite.workflow(id.into()) {
+        Ok(w) => Ok(Some(w)),
+        // The box's refusal does not say why, its list does.
+        Err(e) if sprite.workflows()?.iter().any(|w| w.id == id) => Err(e),
+        Err(_) => Ok(None),
+    }
+}
+
 fn page(sprite: &Sprite, thread: String, before: u64) -> Result<Value, SpriteError> {
     let page = sprite.chat(thread, before)?;
     let any = |kind: &str| page.messages.iter().any(|m| m.waits.iter().any(|w| w.kind == kind));
@@ -108,8 +119,10 @@ fn page(sprite: &Sprite, thread: String, before: u64) -> Result<Value, SpriteErr
             match w.kind.as_str() {
                 // The box lists all that wait, and only the latest answered.
                 "approval" => waits.push(approvals.iter().find(|a| a.id == w.id).map(approval).unwrap_or_else(|| gone("Approval", "Answered earlier."))),
-                "workflow" if workflows.iter().any(|x| x.id == w.id) => waits.extend(workflow(&sprite.workflow(w.id.clone())?)),
-                "workflow" => waits.push(gone("Workflow", "Declined or removed.")),
+                "workflow" => {
+                    let now = if workflows.iter().any(|x| x.id == w.id) { still_there(sprite, &w.id)? } else { None };
+                    waits.extend(now.map(|w| workflow(&w)).unwrap_or_else(|| vec![gone("Workflow", "Declined or removed.")]));
+                }
                 // A page the answer made: nothing in it waits for a yes.
                 _ => {}
             }

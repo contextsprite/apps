@@ -8,7 +8,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use sprite_core::{ApprovalRow, Sprite, SpriteError};
 
-use super::{answer, approval, page};
+use super::{answer, approval, page, still_there};
 use crate::capture::tests::{Secrets, TestBox};
 
 /// A model that uses the tool the person's words name, as
@@ -138,6 +138,7 @@ fn what_an_answer_left_waiting_is_shown_whole_and_answered_once() {
     answer(&desktop, "run", id(wait), "yes".into()).unwrap();
     let after = until(&desktop, "the answer", |m| m["waits"][0]["open"] == false);
     assert_eq!((&after["waits"][0]["question"], &after["waits"][0]["answer"]), (&json!("Office"), &json!("You said yes.")));
+    assert_eq!(after["waits"][0]["id"], wait["workflow"]);
 
     // ---- a choice of words ----
     let words = json!({
@@ -171,6 +172,9 @@ fn what_an_answer_left_waiting_is_shown_whole_and_answered_once() {
     answer(&desktop, "workflow", id(&wait), "no".into()).unwrap();
     let after = until(&desktop, "the refusal", |m| m["waits"][0]["open"] == false);
     assert_eq!(after["waits"][0]["answer"], "Declined or removed.");
+    // Removed just after it was listed: gone, not a failure of the whole page.
+    assert!(still_there(&desktop, &id(&wait)).unwrap().is_none());
+    assert!(still_there(&desktop, &old).unwrap().is_some());
     let wait = waiting("Bins, again");
     answer(&desktop, "workflow", id(&wait), "yes".into()).unwrap();
     // A late "Decline" does not remove what is on by now.

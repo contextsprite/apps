@@ -112,7 +112,7 @@
     said.setAttribute('role', 'status');
     const answers = el('div', 'answers');
     w.choices.forEach(([word, label], n) => {
-      const button = el('button', n ? '' : 'main', label[0].toUpperCase() + label.slice(1));
+      const button = el('button', n ? '' : 'main', label.charAt(0).toUpperCase() + label.slice(1));
       button.type = 'button';
       button.onclick = async () => {
         const set = (busy, text) => {
@@ -241,16 +241,17 @@
       const key = w.kind + ':' + w.id, sig = JSON.stringify(w);
       const had = old.get(key);
       if (had && had.sig === sig) return [key, had];
-      return [key, { sig, node: waitNode(w), was: had && had.node }];
+      return [key, { sig, node: waitNode(w), of: w.workflow || w.id }];
     }));
     if (parts.waits.size && !parts.wait) parts.wait = el('div', 'cards');
     if (!parts.waits.size) parts.wait = null;
     else {
       const fresh = [...parts.waits.values()];
-      const focused = fresh.find(w => w.was && w.was.contains(document.activeElement));
+      // An answered run gives way to its workflow's card: the keyboard goes there.
+      const [key, held] = [...old].find(([, w]) => w.node.contains(document.activeElement)) || [];
+      const next = held && (parts.waits.get(key) || fresh.find(w => w.of === held.of));
       place(parts.wait, fresh.map(w => w.node));
-      if (focused) { focused.node.tabIndex = -1; focused.node.focus({ preventScroll: true }); }
-      for (const w of fresh) delete w.was;
+      if (next && next !== held) { next.node.tabIndex = -1; next.node.focus({ preventScroll: true }); }
     }
 
     // In this order: status, body, files, cards, waits.

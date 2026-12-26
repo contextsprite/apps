@@ -96,12 +96,12 @@ const MOCK_HOST = `
       choices: [['yes', 'Send it'], ['no', "Don't send"]],
     },
     gate: {
-      kind: 'run', id: 'run_1', open: true, title: 'Office', question: 'Log the office?', asked: 1700000020, steps: 2,
+      kind: 'run', id: 'run_1', workflow: 'wf_1', open: true, title: 'Office', question: 'Log the office?', asked: 1700000020, steps: 2,
       choices: [['yes', 'yes'], ['no', 'no']],
     },
     words: {
-      kind: 'run', id: 'run_2', open: true, title: 'Bins', question: 'Put the bins out', asked: 1700000020, steps: 1,
-      choices: [['done', 'done'], ['later', 'later']],
+      kind: 'run', id: 'run_2', workflow: 'wf_2', open: true, title: 'Bins', question: 'Put the bins out', asked: 1700000020, steps: 1,
+      choices: [['done', 'done'], ['later', 'later'], ['', '']],
     },
     answered: { kind: 'approval', id: 'ask_0', open: false, title: 'Home mail', question: 'Friday', answer: 'Sent to kim@example.org.' },
   };
@@ -229,7 +229,9 @@ const MOCK_HOST = `
           if (host.hold) await host.hold;
           if (host.fail) { const why = host.fail; host.fail = ''; throw why; }
           const w = messages.flatMap(m => m.waits).find(w => w.id === args.id);
-          host.settle(args.id, { kind: w.kind, id: w.id, open: false, title: w.title, question: w.question, answer: 'You said ' + args.word + '.' });
+          // An answered run gives way to its workflow, under the workflow's own id.
+          const now = w.kind === 'run' ? { kind: 'workflow', id: w.workflow, title: 'Workflow', question: w.title } : { kind: w.kind, id: w.id, title: w.title, question: w.question };
+          host.settle(args.id, { ...now, open: false, answer: 'You said ' + args.word + '.' });
           return null;
         }
         throw new Error('unexpected command: ' + cmd);
@@ -374,7 +376,7 @@ try {
       check(msgs[1].querySelector('.cards') === null, 'nothing waits under the second message');
       const [mail, gate, words, done] = asks();
       check(['Home mail', 'sam@example.org', 'Saturday', 'Shall we say ten?', 'This is the whole message.'].every(t => mail.textContent.includes(t)), 'the whole message is shown: ' + mail.textContent);
-      check(labels(mail) === "Send it|Don't send" && labels(gate) === 'Yes|No' && labels(words) === 'Done|Later', 'choices mismatch');
+      check(labels(mail) === "Send it|Don't send" && labels(gate) === 'Yes|No' && labels(words) === 'Done|Later|', 'choices mismatch');
       check(asks().slice(0, 3).every(c => c.querySelectorAll('button.main').length === 1), 'one main action each');
       check([...mail.querySelectorAll('button')].every(b => b.getBoundingClientRect().height === 27), 'buttons are 27 px high');
       check(done.textContent.includes('Sent to kim@example.org.') && !done.querySelector('button'), 'an answered wait shows its answer and no buttons');
@@ -405,10 +407,11 @@ try {
       check(JSON.stringify(sent()) === JSON.stringify([1, 2].map(() => ({ kind: 'approval', id: 'ask_1', word: 'yes' }))), 'sent: ' + JSON.stringify(sent()));
 
       // Answered on another device: it updates here by itself.
-      host.settle('run_2', { kind: 'workflow', id: 'run_2', open: false, title: 'Workflow', question: 'Bins', answer: 'You answered “later”.' }, true);
+      const elsewhere = document.activeElement;
+      host.settle('run_2', { kind: 'workflow', id: 'wf_2', open: false, title: 'Workflow', question: 'Bins', answer: 'You answered “later”.' }, true);
       await later(80);
       check(asks()[2].textContent.includes('You answered “later”.') && !asks()[2].querySelector('button'), 'an answer from elsewhere shows here');
-      check(sent().length === 2, 'nothing more was sent');
+      check(sent().length === 2 && document.activeElement === elsewhere, 'nothing more was sent, and the keyboard did not move');
 
       // 6. Streaming stability: node identity & scroll position preserved.
       const box = document.getElementById('messages');
@@ -457,6 +460,11 @@ try {
   await new Promise(r => setTimeout(r, 150));
   const pressed = await look("JSON.stringify(window.__testHost.calls.filter(c => c.cmd === 'answer_wait').slice(2).map(c => c.args))");
   if (pressed !== JSON.stringify([{ kind: 'run', id: 'run_1', word: 'no' }])) throw new Error('Enter should answer once, sent ' + pressed);
+  // Tried again and taken: the run's card gives way to its workflow's, and the keyboard goes along.
+  await key('keyDown', 'Enter', 13, enter); await key('keyUp', 'Enter', 13);
+  await new Promise(r => setTimeout(r, 150));
+  const held = await look("document.activeElement.closest('.card')?.textContent || document.activeElement.tagName");
+  if (held !== 'WorkflowOfficeYou said no.') throw new Error('the keyboard should be on the answered card, is on ' + held);
 
   const { targetInfos } = await chrome.cdp.send('Target.getTargets');
   const pageTargets = targetInfos.filter(t => t.type === 'page' && !t.url.startsWith('about:blank'));

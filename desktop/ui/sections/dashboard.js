@@ -1,10 +1,14 @@
 // Dashboard: what waits for the person, what the workflows show, what is
 // still to do, and how the goals stand.
 (() => {
-  const { call, list, ago } = sprite;
+  const { call, list, ago, pick } = sprite;
   const root = $('s-dashboard');
   root.dataset.pane = 'main';
   let timer = 0;
+  let openPage = null; // { id, title } when a page view is open
+  let behind = null;   // the dashboard an open page covers
+  let loadGen = 0;
+  let pageGen = 0;
 
   const day = at => at ? new Date(at * 1000).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) : '';
   const goalWords = { met: 'Met', on_track: 'On track', behind: 'Behind', over: 'Over', unknown: '' };
@@ -62,8 +66,14 @@
   }
 
   async function load() {
+    if (openPage) return;
+    const gen = ++loadGen;
     let d;
-    try { d = await call('dashboard'); } catch (e) { return sprite.banner(String(e)); }
+    try { d = await call('dashboard'); } catch (e) {
+      if (gen !== loadGen || openPage) return;
+      return sprite.banner(String(e));
+    }
+    if (gen !== loadGen || openPage) return;
     const dash = el('div', 'dash');
     const main = el('div'), side = el('aside');
     dash.append(main, side);
@@ -116,13 +126,107 @@
       })));
     }
     if (d.views.length) {
-      group(side, 'Pages', list(d.views.map(v => item(v.title, v.about, ago(v.updated_at)))));
+      group(side, 'Pages', list(d.views.map(v => {
+        const row = item(v.title, v.about, ago(v.updated_at));
+        row.dataset.view = v.id;
+        return pick(row, false, () => openView(v));
+      })));
     }
+    // The rows are new: the keyboard stays on the page row it was on.
+    const at = root.contains(document.activeElement) ? document.activeElement.dataset.view : '';
     root.replaceChildren(dash);
+    if (at) focusRow(at);
   }
 
+  function focusRow(id) {
+    const row = [...root.querySelectorAll('[data-view]')].find(r => r.dataset.view === id);
+    if (row) row.focus();
+  }
+
+  async function openView(v) {
+    loadGen++;
+    pageGen++;
+    openPage = { id: v.id, title: v.title };
+    behind = root.firstElementChild;
+    clearInterval(timer);
+    sprite.banner('');
+
+    const wrap = el('div', 'view-page');
+    wrap.style.cssText = 'display:flex;flex-direction:column;height:100%;min-height:0;gap:16px;';
+
+    const bar = el('div', 'row start');
+    bar.style.cssText = 'margin:0;gap:12px;';
+    const back = el('button', 'quiet', '← Today');
+    back.type = 'button';
+    back.onclick = closeView;
+    const heading = el('strong', '', v.title);
+    heading.style.cssText = 'font-size:14px;font-weight:600;margin-right:auto;';
+    const refresh = el('button', 'quiet', 'Draw again');
+    refresh.type = 'button';
+    refresh.onclick = () => fetchPage(v, frame, status);
+    bar.append(back, heading, refresh);
+
+    const status = el('p', 'empty', 'Loading…');
+    const frame = el('iframe', 'view-frame');
+    frame.setAttribute('sandbox', '');
+    frame.title = v.title;
+    frame.hidden = true;
+    frame.style.cssText = 'flex:1;width:100%;min-height:360px;border:0;background:transparent;';
+
+    wrap.append(bar, status, frame);
+    root.replaceChildren(wrap);
+    back.focus();
+    await fetchPage(v, frame, status);
+  }
+
+  async function fetchPage(v, frame, status) {
+    const gen = ++pageGen;
+    status.hidden = false;
+    status.className = 'empty';
+    status.textContent = 'Loading…';
+    frame.hidden = true;
+    try {
+      const drawn = await call('view_page', { id: v.id });
+      if (gen !== pageGen || !openPage || openPage.id !== v.id) return;
+      // Its own address, so that it has its own policy and not the window's.
+      frame.src = window.__TAURI__.core.convertFileSrc(drawn.page, 'sprite-page');
+      status.hidden = !drawn.scripted;
+      status.textContent = drawn.scripted ? 'Parts of this page are drawn by a script, which Sprite does not run on the desktop.' : '';
+      frame.hidden = false;
+    } catch (e) {
+      if (gen !== pageGen || !openPage || openPage.id !== v.id) return;
+      status.className = 'error';
+      status.textContent = String(e);
+    }
+  }
+
+  function closeView() {
+    if (!openPage) return;
+    const { id } = openPage;
+    openPage = null;
+    pageGen++;
+    root.replaceChildren(behind);
+    behind = null;
+    focusRow(id);
+    load();
+    clearInterval(timer);
+    timer = setInterval(() => { if (!openPage) load(); }, 30000);
+  }
+
+  root.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && openPage) {
+      event.preventDefault();
+      closeView();
+    }
+  });
+
   sprite.section('dashboard', {
-    show() { load(); clearInterval(timer); timer = setInterval(load, 30000); },
+    show() {
+      if (openPage) return;
+      load();
+      clearInterval(timer);
+      timer = setInterval(() => { if (!openPage) load(); }, 30000);
+    },
     hide() { clearInterval(timer); },
   });
 })();
