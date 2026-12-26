@@ -23,6 +23,6 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 [dev-dependencies]
 sprited.workspace = true
 sprite-testkit.workspace = true
-tokio = { version = "1", features = ["rt-multi-thread"] }
+tokio = { version = "1", features = ["rt-multi-thread", "signal", "time"] }
 tempfile = "3"
 axum-server = { version = "0.9", features = ["tls-rustls"] }
