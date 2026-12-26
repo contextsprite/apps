@@ -8,6 +8,7 @@
 // Options:
 //   --theme <light|dark|both>     Theme(s) to check (default: both)
 //   --size <WxH[,WxH...]>         Viewport size(s) (default: 1280x800,900x600)
+//   --density <name[,name]|all>   Vertical densities to check on mock pages (default: the page's own)
 //   --init-script <path>          JS file injected before page load (e.g. host stand-in)
 //   --mock-host                   Inject built-in invented-content Tauri host stand-in
 //   --section <name>              Switch to section (for desktop/ui/index.html)
@@ -27,6 +28,8 @@ import { pathToFileURL } from "node:url";
 
 // The keyline derivation shared with the mock pages' overlay (and, later, the app).
 const KEYLINES_SRC = fs.readFileSync(new URL("./after/keylines.js", import.meta.url), "utf8");
+// The space hierarchy shared with the mock pages' overlay: gaps between rendered boxes, by relationship (rule 3).
+const SPACING_SRC = fs.readFileSync(new URL("./after/spacing.js", import.meta.url), "utf8");
 
 function parseArgs(argv) {
   const opts = {
@@ -51,10 +54,12 @@ function parseArgs(argv) {
 Options:
   --theme <light|dark|both>   Theme(s) to check (default: both)
   --size <WxH[,WxH...]>       Viewport size(s) (default: 1280x800,900x600)
+  --density <name[,name]|all> Densities to check on mock pages: compact, regular, roomy (default: the page's own)
   --init-script <path>        JS file injected before page load (e.g. host stand-in)
   --mock-host                 Inject built-in invented-content host stand-in for desktop/ui/index.html
   --section <name>            Switch to a section after load (e.g. dashboard, notes, workflows)
   --screenshot <path>         Save PNG screenshot (single target/theme/size)
+  --scale <n>                 Device pixels per px for the screenshot (default 1; check at 1)
   --expect-pairs <n>          Fail unless exactly n text-and-widget pairs are found on each page checked
   --pairs                     List every text-and-widget pair with its offset, not only the failing ones
   --metrics-only              Rule 1 from font metrics alone (default: from rendered glyph pixels)
@@ -71,6 +76,10 @@ Options:
         if (!w || !h) throw new Error(`Invalid size: ${s}`);
         return { w, h };
       });
+    } else if (a === "--density") {
+      const v = argv[++i], known = ["compact", "regular", "roomy"];
+      opts.densities = v === "all" ? known : v.split(",").map((s) => s.trim()).filter(Boolean);
+      for (const d of opts.densities) if (!known.includes(d)) throw new Error(`Unknown density: ${d}`);
     } else if (a === "--init-script") {
       opts.initScript = argv[++i];
     } else if (a === "--mock-host") {
@@ -79,6 +88,8 @@ Options:
       opts.section = argv[++i];
     } else if (a === "--screenshot") {
       opts.screenshot = argv[++i];
+    } else if (a === "--scale") {
+      opts.scale = Number(argv[++i]); // device pixels per px, for a sharper --screenshot only (the rules are measured at 1)
     } else if (a === "--json") {
       opts.json = true;
     } else if (a === "--expect-pairs") {
@@ -98,6 +109,8 @@ Options:
   if (!opts.targets.length) {
     throw new Error("Provide at least one HTML file or URL. Use --help for usage.");
   }
+  // A density is a word in the page's address (#roomy, #dark-roomy).
+  if (opts.densities) opts.targets = opts.targets.flatMap((t) => opts.densities.map((d) => `${t}${t.includes("#") ? "-" : "#"}${d}`));
   return opts;
 }
 
@@ -538,6 +551,9 @@ function runBrowserAudit(dotBoxes) {
       Math.min(x.rect.bottom, me.rect.bottom) - Math.max(x.rect.top, me.rect.top) > 0.5 * Math.min(x.rect.height, me.rect.height));
     if (!others.length) continue;
     const near = others.reduce((m, x) => (hGap(x, me.rect) < hGap(m, me.rect) ? x : m));
+    // Two sizes of text on one line (13 px secondary beside 15 px body) share a baseline, and so
+    // cannot also share the middle of their capitals: those are held by the row-baseline rule.
+    if (getComputedStyle(me.el).fontSize !== getComputedStyle(near.el).fontSize) continue;
     pair("count", sel(el), `${me.text} | ${near.text}`, "", { top: probe(me), bottom: probe(me), other: probe(near), metric: me.capCenter - near.capCenter });
   }
 
@@ -670,14 +686,14 @@ function runBrowserAudit(dotBoxes) {
   }
 
   // ---------------------------------------------------------------------------
-  // 2. TITLE STRIPS: --v-strip height (default 36 px), vertical centering, baseline across panes
+  // 2. TITLE STRIPS: --c-strip height (default 36 px), vertical centering, baseline across panes
   // ---------------------------------------------------------------------------
   const strips = [...document.querySelectorAll(".strip")].filter(visible);
   const stripBaselines = [];
   for (const strip of strips) {
     const sr = strip.getBoundingClientRect();
     const stripCenterY = (sr.top + sr.bottom) / 2;
-    const expectedStripH = parseFloat(getComputedStyle(strip).getPropertyValue("--v-strip")) || 36;
+    const expectedStripH = parseFloat(getComputedStyle(strip).getPropertyValue("--c-strip")) || 36;
     if (Math.abs(sr.height - expectedStripH) > 0.5) {
       add("strip-height", sel(strip), `strip height is ${R(sr.height)}px, expected ${expectedStripH}px`, sr.height - expectedStripH);
     }
@@ -824,11 +840,14 @@ function runBrowserAudit(dotBoxes) {
     if (el.closest("#sidebar") && el.querySelector("svg")) continue;
     const r = el.getBoundingClientRect();
     // Odd heights, so text with 9-pixel capitals (13 and 12 px) is centred exactly: see rule 1.
-    if (el.tagName === "BUTTON" && !el.closest("#sidebar") && Math.abs(r.height - 27) > 0.5) {
-      add("control-height", sel(el), `button height is ${R(r.height)}px, expected 27px`, r.height - 27);
+    // The page's own --c-control and --c-badge where it declares them (odd), else 27 and 19.
+    const want = (n, d) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(n)) || d;
+    const ctl = want("--c-control", 27), bdg = want("--c-badge", 19);
+    if (el.tagName === "BUTTON" && !el.closest("#sidebar") && Math.abs(r.height - ctl) > 0.5) {
+      add("control-height", sel(el), `button height is ${R(r.height)}px, expected ${ctl}px`, r.height - ctl);
     }
-    if (el.matches(".badge, .pill") && Math.abs(r.height - 19) > 0.5) {
-      add("control-height", sel(el), `badge height is ${R(r.height)}px, expected 19px`, r.height - 19);
+    if (el.matches(".badge, .pill") && Math.abs(r.height - bdg) > 0.5) {
+      add("control-height", sel(el), `badge height is ${R(r.height)}px, expected ${bdg}px`, r.height - bdg);
     }
     // Text centring inside these boxes is rule 1 (measured from rendered glyphs), not repeated here.
   }
@@ -1497,7 +1516,7 @@ async function checkTarget(cdp, target, theme, size, opts) {
     await cdp.send("Emulation.setDeviceMetricsOverride", {
       width: size.w,
       height: size.h,
-      deviceScaleFactor: 1,
+      deviceScaleFactor: opts.scale || 1,
       mobile: false,
     }, sessionId);
     await cdp.send("Emulation.setEmulatedMedia", {
@@ -1580,6 +1599,22 @@ async function checkTarget(cdp, target, theme, size, opts) {
     }
     found.grid = gridRes.result.value;
     found.violations.push(...found.grid.violations);
+
+    // Rule 3, the space hierarchy: real gaps between rendered boxes, each named by its relationship.
+    const spaceRes = await cdp.send("Runtime.evaluate", {
+      expression: `(() => { if (typeof spriteSpacing !== "function") { ${SPACING_SRC} } return spriteSpacing(); })()`,
+      returnByValue: true,
+    }, sessionId);
+    if (spaceRes.exceptionDetails) {
+      throw new Error(`Space audit error: ${spaceRes.exceptionDetails.exception?.description || spaceRes.exceptionDetails.text}`);
+    }
+    found.space = spaceRes.result.value;
+    // Pages that have none of the measured relationships (and declare no levels) are not judged.
+    if (!found.space.gaps.length && !found.space.declared) found.space.violations = [];
+    // The real app is held to rule 3 from the day its stylesheet declares the levels (--s-*); until
+    // then its findings are printed but do not fail the run.
+    found.space.pending = !!opts.mockHost && !found.space.declared && found.space.violations.length > 0;
+    if (!found.space.pending) found.violations.push(...found.space.violations);
     return found;
   } finally {
     await cdp.send("Target.closeTarget", { targetId }).catch(() => {});
@@ -1596,9 +1631,9 @@ async function main() {
     for (const target of opts.targets) {
       for (const theme of opts.themes) {
         for (const size of opts.sizes) {
-          const { violations, pairs, coverage = [], grid } = await checkTarget(browser.cdp, target, theme, size, opts);
+          const { violations, pairs, coverage = [], grid, space } = await checkTarget(browser.cdp, target, theme, size, opts);
           totalViolations += violations.length;
-          results.push({ target, theme, size: `${size.w}x${size.h}`, violations, pairs, coverage, grid });
+          results.push({ target, theme, size: `${size.w}x${size.h}`, violations, pairs, coverage, grid, space });
         }
       }
     }
@@ -1657,9 +1692,25 @@ async function main() {
       for (const v of bad) console.log(`  OFF ${v.offset == null ? "" : `${v.offset >= 0 ? "+" : ""}${v.offset}px `}${v.selector}: ${v.detail}`);
     }
     console.log(`Rule 2 total: ${gridBad} edge${gridBad === 1 ? "" : "s"} off a keyline.\n`);
+    // Rule 3, on its own too.
+    const SPACE = "space-hierarchy";
+    let spaceBad = 0;
+    console.log("RULE 3: space hierarchy (gaps between rendered boxes, named by relationship; each level >= 1.5 x the one below and >= 4px from it; above a heading >= 2 x below it; related closer than unrelated; one relationship, one level; limit 0.5px)");
+    for (const r of results) {
+      const bad = r.violations.filter((v) => v.rule === SPACE);
+      spaceBad += bad.length;
+      const sp = r.space || { levels: {}, gaps: [] };
+      console.log(`${bad.length ? `FAIL (${bad.length})` : sp.pending ? `NOT YET HELD (${sp.violations.length} against the hierarchy; the app declares no --s-* levels)` : "PASS"}  ${r.target}  [${r.theme}, ${r.size}]  ${sp.gaps.length} gaps measured; levels${sp.declared ? "" : " (not declared: read off the page)"}: ${Object.entries(sp.levels).map(([k, v]) => `${k} ${v}`).join(", ") || "none"}`);
+      if (sp.inView) console.log(`  in view: ${sp.inView.rows} rows, ${sp.inView.tiles} tiles, ${sp.inView.list} list rows, ${sp.inView.noteLines} lines of the note; ${sp.inView.lines} drawn lines`);
+      const rels = {};
+      for (const g of sp.gaps) { const k = `${g.level}: ${g.rel}`; (rels[k] = rels[k] || {})[g.px] = ((rels[k] || {})[g.px] || 0) + 1; }
+      for (const [k, v] of Object.entries(rels)) console.log(`  ${k}: ${Object.entries(v).map(([px, n]) => `${n} x ${px}px`).join(", ")}`);
+      for (const v of bad) console.log(`  OFF ${v.offset == null ? "" : `${v.offset >= 0 ? "+" : ""}${Math.round(v.offset * 100) / 100}px `}${v.selector}: ${v.detail}`);
+    }
+    console.log(`Rule 3 total: ${spaceBad} space${spaceBad === 1 ? "" : "s"} against the hierarchy.\n`);
     console.log("OTHER RULES");
     for (const r of results) {
-      const rest = r.violations.filter((v) => v.rule !== RULE1 && v.rule !== GRID);
+      const rest = r.violations.filter((v) => v.rule !== RULE1 && v.rule !== GRID && v.rule !== SPACE);
       const status = rest.length === 0 ? "PASS" : `FAIL (${rest.length})`;
       console.log(`${status}  ${r.target}  [${r.theme}, ${r.size}]`);
       for (const v of rest) {

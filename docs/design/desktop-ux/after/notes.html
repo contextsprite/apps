@@ -4,9 +4,10 @@
 <meta charset="utf-8">
 <title>Sprite: Notes</title>
 <link rel="stylesheet" href="after.css">
-<!-- Add #dark or #light for theme, #compact, #regular or #roomy for vertical density, and #grid for keylines (combine with hyphens, e.g. #dark-roomy). -->
+<!-- Add #dark or #light for theme, #compact, #regular or #roomy (the default) for density, #grid for keylines and #levels for the space levels (combine with hyphens, e.g. #dark-roomy). -->
 <script>{ const apply = () => { const p = location.hash.slice(1).split("-"); const t = p.find((w) => w === "dark" || w === "light"); const d = p.find((w) => w === "compact" || w === "regular" || w === "roomy"); if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; if (d) document.documentElement.dataset.density = d; else delete document.documentElement.dataset.density; }; apply(); addEventListener("hashchange", apply); }</script>
 <script src="keylines.js" defer></script>
+<script src="spacing.js" defer></script>
 </head>
 <body>
 <main id="app">

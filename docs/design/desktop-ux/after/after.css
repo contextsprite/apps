@@ -13,79 +13,58 @@
   /* One hairline, lighter than the control border. */
   --hair: color-mix(in srgb, var(--sprite-text) 9%, var(--sprite-background));
   --r: 6px;
-  /* Vertical rhythm: three densities ("compact", "regular", "roomy") on the 4 px unit.
-     Compact is 1x (the baseline); regular scales ~1.2x (+4/+8 px steps); roomy scales ~1.4x
-     (+8/+16 px steps). Line heights stay whole pixels and strip heights stay even so 9-pixel
-     capitals still centre on odd-height controls at 0.00 px (alignment rule 1).
-     The same variable names are meant for desktop/ui/app.css. */
-  --v-line: 19px;           /* body text line height (13 px text) */
-  --v-line-small: 16px;     /* secondary text line height (12 px text) */
-  --v-line-tile: 20px;      /* dashboard tile headline & schedule line height */
-  --v-row: 30px;            /* single-line row min-height */
-  --v-row-two: 42px;        /* two-line row min-height */
-  --v-row-two-line: 18px;   /* primary line height inside a two-line row */
-  --v-row-pad: 4px;         /* vertical padding of a single-line row and card */
-  --v-pick-pad: 4px;        /* vertical padding of a selectable list row */
-  --v-group: 24px;          /* space between groups (and note top padding) */
-  --v-head-gap: 8px;        /* space under a group heading (and minor vertical gaps) */
-  --v-tight: 4px;           /* tight vertical gap (heading sub-gap, tile sub-gap) */
-  --v-pane-top: 16px;       /* pane top padding (.page, .flow) */
-  --v-pane-bottom: 32px;    /* pane bottom padding (.page, .flow, .note) */
-  --v-strip: 36px;          /* title strip height (even, so odd controls centre on whole pixels) */
-  --v-dash-gap: 16px;       /* space between dashboard tiles / sections */
-  --v-dash-top: 12px;       /* space above dashboard tiles, list headings and action rows */
-  --v-note-line: 22px;      /* note body and workflow prose line height (14 px text) */
-  --v-note-h1-line: 28px;   /* note title line height (22 px text) */
-  --v-note-p: 8px;          /* paragraph spacing in a note */
-  --v-note-task-pad: 2px;   /* vertical padding on a note task row */
-  --v-note-check-top: 3px;  /* checkbox top offset in a note task (centred on first line's capitals) */
-  font: 13px/var(--v-line) "Inter Variable", "Inter", system-ui, sans-serif;
+  /* SPACE IS A HIERARCHY (review.md, "Vertical rhythm"). Five levels, named by the relationship
+     between the two things the space lies between, all on the 4 px unit. Every vertical gap in
+     the design is one of these, measured between rendered boxes by align-check.mjs (rule 3):
+       inside   within one item: a title to its second line, a tile's label to its headline
+       sibling  between items of one list: rows, paragraphs, tasks; a tile's text to its buttons
+       heading  a heading to the content it heads; between blocks of one group (dashboard tiles)
+       group    between groups; above a heading; a pane's top edge (its strip is its heading)
+       section  a pane's bottom edge; between whole columns when they stack
+     The scale is derived from the sibling level s: heading = 1.5 s (rounded up to the 4 px
+     unit), group = 2 x heading, section = 1.5 x group; inside is the unit itself, 4 px, at
+     every density (the two lines of one item stay one item).
+     A density is the same scale with another s: compact 8, regular 12, roomy 16 (the default).
+     The same names are meant for desktop/ui/app.css. */
+  --s-inside: 4px;
+  --s-sibling: 16px;
+  --s-heading: 24px;
+  --s-group: 48px;
+  --s-section: 72px;
+  /* Type scale (right at interface scale 1.0). Line heights are separate from the space levels.
+     15 and 13 px text have odd capitals (11 and 9 px) and odd line heights; 16 px has 12 px
+     capitals and an even line height: so a widget of the same parity centres on whole pixels. */
+  --t-body: 15px;        --t-line: 23px;            /* body text, rows */
+  --t-small: 13px;       --t-line-small: 19px;      /* secondary text: second lines, times, counts */
+  --t-heading: 15px;     --t-line-heading: 23px;    /* group headings: semi-bold, never smaller than the rows they head */
+  --t-title: 16px;       --t-line-title: 26px;      /* a tile's headline */
+  --t-note: 16px;        --t-line-note: 28px;       /* note body and workflow prose */
+  --t-note-heading: 18px;                           /* a heading inside a note (on the note line) */
+  --t-note-title: 24px;  --t-line-note-title: 36px; /* note title */
+  /* Control heights: separate from the space levels. */
+  --c-control: 29px;     /* button, field (odd) */
+  --c-check: 15px;       /* checkbox beside body text (odd) */
+  --c-check-note: 16px;  /* checkbox beside note text (even, like its capitals) */
+  --c-badge: 21px;       /* badge, pill (odd) */
+  --c-strip: 44px;       /* title strip (even; an odd control in it takes one nudge of top margin) */
+  --c-rail-item: 32px;   /* an icon's target in the rail */
+  --c-rail-gap: 4px;     /* between two of them, and above the first: they are one control, not a list */
+  --c-icon: 16px;
+  --c-dot: 7px;          /* the dot of a state (odd) */
+  --c-bar: 5px;          /* a goal's bar (odd) */
+  --c-row-pad: 8px;      /* how much of the sibling space a row in a list to pick from carries itself, above and below its text: the room in the chosen row's fill */
+  --c-nudge: 1px;        /* optical: an odd box in an even strip or row, small text on a larger text's baseline */
+  font: var(--t-body)/var(--t-line) "Inter Variable", "Inter", system-ui, sans-serif;
+}
+:root[data-density=compact] {
+  --s-inside: 4px; --s-sibling: 8px; --s-heading: 12px; --s-group: 24px; --s-section: 36px;
+  --t-line: 21px; --t-line-heading: 21px; --t-line-small: 17px; --t-line-title: 22px; --t-line-note: 24px; --t-line-note-title: 30px;
+  --c-strip: 36px; --c-row-pad: 4px;
 }
 :root[data-density=regular] {
-  --v-line: 20px;
-  --v-line-small: 18px;
-  --v-line-tile: 22px;
-  --v-row: 36px;
-  --v-row-two: 48px;
-  --v-row-two-line: 20px;
-  --v-row-pad: 8px;
-  --v-pick-pad: 4px;
-  --v-group: 32px;
-  --v-head-gap: 12px;
-  --v-tight: 4px;
-  --v-pane-top: 20px;
-  --v-pane-bottom: 40px;
-  --v-strip: 40px;
-  --v-dash-gap: 24px;
-  --v-dash-top: 16px;
-  --v-note-line: 24px;
-  --v-note-h1-line: 32px;
-  --v-note-p: 12px;
-  --v-note-task-pad: 4px;
-  --v-note-check-top: 4px;
-}
-:root[data-density=roomy] {
-  --v-line: 22px;
-  --v-line-small: 20px;
-  --v-line-tile: 24px;
-  --v-row: 40px;
-  --v-row-two: 56px;
-  --v-row-two-line: 22px;
-  --v-row-pad: 8px;
-  --v-pick-pad: 4px;
-  --v-group: 40px;
-  --v-head-gap: 16px;
-  --v-tight: 8px;
-  --v-pane-top: 24px;
-  --v-pane-bottom: 48px;
-  --v-strip: 44px;
-  --v-dash-gap: 32px;
-  --v-dash-top: 20px;
-  --v-note-line: 26px;
-  --v-note-h1-line: 36px;
-  --v-note-p: 16px;
-  --v-note-task-pad: 6px;
-  --v-note-check-top: 5px;
+  --s-inside: 4px; --s-sibling: 12px; --s-heading: 20px; --s-group: 40px; --s-section: 60px;
+  --t-line: 23px; --t-line-heading: 23px; --t-line-small: 19px; --t-line-title: 24px; --t-line-note: 26px; --t-line-note-title: 32px;
+  --c-strip: 40px; --c-row-pad: 4px;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { --sprite-background: #171614; --sprite-text: #ece9e2; --sprite-accent: #8fb2ee; --sprite-danger: #f2b8b5; } }
 :root[data-theme=dark] { color-scheme: dark; --sprite-background: #171614; --sprite-text: #ece9e2; --sprite-accent: #8fb2ee; --sprite-danger: #f2b8b5; }
@@ -122,179 +101,181 @@ button, input { font: inherit; color: inherit; }
 h1, h2, h3, p, ul { margin: 0; padding: 0; }
 ul { list-style: none; }
 
-/* Controls: 27 px high (odd, so 13 px text with its 9-pixel capitals is centred exactly). */
+/* Controls: odd heights, so text with odd capitals is centred exactly. */
 button {
   display: inline-flex; align-items: center; justify-content: center;
-  height: 27px; padding: 0 10px; line-height: 1;
+  height: var(--c-control); padding: 0 12px; line-height: 1;
   border: 1px solid var(--sprite-border); background: var(--sprite-background);
   border-radius: var(--r); cursor: pointer; white-space: nowrap;
 }
 button.main { background: var(--sprite-accent); border-color: var(--sprite-accent); color: var(--sprite-background); }
-button.quiet { border-color: transparent; background: none; color: var(--sprite-muted); padding: 0 6px; }
+button.quiet { border-color: transparent; background: none; color: var(--sprite-muted); padding: 0 8px; }
 button.quiet:hover { background: var(--sprite-surface); color: var(--sprite-text); }
-input[type=text] { height: 27px; width: 100%; padding: 0 8px 2px; /* a field draws its text 1 px lower than a button does: lifted */ border: 1px solid var(--sprite-border); background: var(--sprite-background); border-radius: var(--r); }
-/* Text-to-widget centring: line heights are whole pixels, and a widget beside 13 or 12 px text
-   (9-pixel capitals) has an odd height, so both centres land on the same half pixel. */
-input[type=checkbox] { accent-color: var(--sprite-accent); margin: 0; width: 15px; height: 15px; flex: none; }
-kbd { display: inline-flex; align-items: center; justify-content: center; font: 11px/1 "Inter Variable", sans-serif; color: var(--sprite-muted); }
+input[type=text] { height: var(--c-control); width: 100%; padding: 0 8px calc(2 * var(--c-nudge)); border: 1px solid var(--sprite-border); background: var(--sprite-background); border-radius: var(--r); }
+input[type=checkbox] { accent-color: var(--sprite-accent); margin: 0; width: var(--c-check); height: var(--c-check); flex: none; }
+kbd { display: inline-flex; align-items: center; justify-content: center; font: 12px/1 "Inter Variable", sans-serif; color: var(--sprite-muted); }
 .muted { color: var(--sprite-muted); }
-.small { font-size: 12px; color: var(--sprite-muted); }
+.small { font-size: var(--t-small); color: var(--sprite-muted); }
 .num, .group > h2 span, .rows > li > .end, .rows > li > .text small, .notes a .small, .today .line {
   font-variant-numeric: tabular-nums;
 }
 
-/* Badges and pills: 19 px high (odd), 12 px text with 9-pixel capitals, 8 px side padding. */
 .badge, .pill {
   display: inline-flex; align-items: center; justify-content: center;
-  height: 19px; padding: 0 8px; border-radius: var(--r);
-  font-size: 12px; font-weight: 500; line-height: 1;
+  height: var(--c-badge); padding: 0 8px; border-radius: var(--r);
+  font-size: var(--t-small); font-weight: 500; line-height: 1;
   background: var(--sprite-surface); color: var(--sprite-muted);
   font-variant-numeric: tabular-nums;
 }
 
-/* The window: 44 px icon rail (full 44 px interior; hairline on #content) then the section. */
+/* The window: 44 px icon rail then the section. No line between them: the rail is a column of
+   icons, the pane starts a full inset away. */
 #app { height: 100%; display: grid; grid-template-columns: 44px minmax(0, 1fr); }
 #sidebar {
   background: var(--sprite-background);
-  padding: 4px 0;
+  padding: var(--c-rail-gap) 0;
   display: flex; flex-direction: column; align-items: center; min-height: 0;
 }
 #sidebar nav {
   display: flex; flex-direction: column; align-items: center;
-  gap: 4px; flex: 1; width: 100%;
+  gap: var(--c-rail-gap); flex: 1; width: 100%;
 }
 #sidebar nav a {
   display: flex; align-items: center; justify-content: center;
-  width: 32px; height: 32px; padding: 0; border-radius: var(--r);
+  width: var(--c-rail-item); height: var(--c-rail-item); padding: 0; border-radius: var(--r);
   color: var(--sprite-muted); text-decoration: none;
 }
 #sidebar nav a:hover { background: var(--sprite-surface); color: var(--sprite-text); }
 #sidebar nav a.on { background: var(--sprite-accent-soft); color: var(--sprite-accent); }
 #sidebar nav a.bottom { margin-top: auto; }
 #sidebar nav svg {
-  width: 16px; height: 16px; display: block;
+  width: var(--c-icon); height: var(--c-icon); display: block;
   fill: none; stroke: currentColor; stroke-width: 1.5;
   stroke-linecap: round; stroke-linejoin: round;
 }
-#content {
-  display: flex; flex-direction: column; min-width: 0; min-height: 0;
-  box-shadow: inset 1px 0 0 var(--hair); /* the rail's hairline, drawn inside so the pane starts on the rail keyline (44) */
-}
+#content { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 
-/* The title strip: --v-strip tall (even), full interior via inset hairline so strips align across panes. */
+/* The title strip: the pane's own heading. No line under it: what follows is a group away. */
 .strip {
-  flex: none; height: var(--v-strip); display: flex; align-items: center; gap: 8px;
-  padding: 0 var(--key-end) 0 var(--key-inset); box-shadow: inset 0 -1px 0 var(--hair);
+  flex: none; height: var(--c-strip); display: flex; align-items: center; gap: 8px;
+  padding: 0 var(--key-end) 0 var(--key-inset);
 }
-.strip h1 { font-size: 13px; font-weight: 600; line-height: 20px; }
-.strip .muted { line-height: 20px; }
+.strip h1 { font-size: var(--t-body); font-weight: 600; line-height: var(--t-line); }
+.strip .muted { line-height: var(--t-line); }
 .strip .state {
-  margin-left: auto; font-size: 12px; line-height: 20px; color: var(--sprite-muted);
-  display: inline-flex; align-items: center; gap: 8px; position: relative; top: 1px; /* 12 px text on the 13 px title baseline */
+  margin-left: auto; font-size: var(--t-small); line-height: var(--t-line-small); color: var(--sprite-muted);
+  display: inline-flex; align-items: center; gap: 8px; position: relative; top: calc(1.5 * var(--c-nudge)); /* small text on the title's baseline */
 }
 .strip .state.saved::before {
-  content: ""; width: 7px; height: 7px; border-radius: 50%;
-  background: var(--sprite-accent); flex: none; align-self: flex-start; margin-top: 6px;
+  content: ""; width: var(--c-dot); height: var(--c-dot); border-radius: 50%;
+  background: var(--sprite-accent); flex: none;
 }
-.strip.side { padding: 0 var(--key-list-inset); box-shadow: none; }
-.strip.side button { margin-left: auto; width: 27px; padding: 0 0 2px; } /* the + glyph is drawn 1 px below the capitals' middle: lifted so its own ink is centred */
-/* An odd-height control in an even-height strip: 1 px of top margin puts it on whole pixels,
-   centred on the title's capitals. */
-.strip > button, .strip > .badge, .strip > .pill { margin-top: 1px; }
+.strip.side { padding: 0 var(--key-list-inset); }
+.strip.side button { margin-left: auto; width: var(--c-control); padding: 0 0 calc(2 * var(--c-nudge)); }
+.strip > button, .strip > .badge, .strip > .pill { margin-top: var(--c-nudge); }
 
-/* A page of groups. No group has an outline; rows are divided by hairlines. */
-.page { flex: 1; min-height: 0; overflow-y: auto; padding: var(--v-pane-top) var(--key-end) var(--v-pane-bottom) var(--key-inset); }
-.group + .group { margin-top: var(--v-group); }
+/* A page of groups. Nothing is boxed and nothing is ruled: space does the grouping. */
+.page { flex: 1; min-height: 0; overflow-y: auto; padding: var(--s-group) var(--key-end) var(--s-section) var(--key-inset); }
+.group + .group { margin-top: var(--s-group); }
 .group > h2 {
-  font-size: 12px; font-weight: 600; line-height: var(--v-line-small); color: var(--sprite-muted);
-  padding-bottom: var(--v-head-gap); border-bottom: 1px solid var(--hair);
+  font-size: var(--t-heading); font-weight: 600; line-height: var(--t-line-heading); color: var(--sprite-muted);
   display: flex; justify-content: space-between; align-items: baseline;
 }
-.group > h2 span { font-weight: 400; }
-.rows > li {
-  display: flex; align-items: baseline; gap: 12px;
-  min-height: var(--v-row); padding: var(--v-row-pad) 0;
-  line-height: calc(var(--v-row) - 2 * var(--v-row-pad) - 1px);
-  border-bottom: 1px solid var(--hair);
-}
+.group > h2 + * { margin-top: var(--s-heading); }
+.group > h2 span { font-weight: 400; font-size: var(--t-small); }
+.rows { display: flex; flex-direction: column; gap: var(--s-sibling); }
+.rows > li { display: flex; align-items: baseline; gap: 12px; height: var(--t-line); line-height: var(--t-line); }
 .rows > li.check { gap: 8px; }
-/* A leading checkbox is 15 px in a 16 px slot, so with the 8 px gap the text starts on the text keyline. */
-.rows > li.check > input[type=checkbox], .note .task input[type=checkbox] { margin-right: calc(var(--key-text) - 23px); }
 .rows > li.check > input[type=checkbox] { align-self: center; }
+/* A leading checkbox is 15 px in a 16 px slot, so with the 8 px gap the text starts on the text keyline. */
+.rows > li.check > input[type=checkbox], .note .task input[type=checkbox] { margin-right: calc(var(--key-text) - 8px - var(--c-check)); }
 .rows > li > .text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rows > li > .text small { font-size: 12px; color: var(--sprite-muted); margin-left: 8px; }
-.rows > li.two { align-items: center; min-height: var(--v-row-two); line-height: var(--v-row-two-line); }
-.rows > li.two > .end input[type=checkbox] { margin-top: 1px; } /* on the middle of the two-line block */
-.rows > li.two > .text small { display: block; margin: 0; line-height: var(--v-line-small); overflow: hidden; text-overflow: ellipsis; }
+.rows > li > .text small { font-size: var(--t-small); color: var(--sprite-muted); margin-left: 8px; }
+.rows > li.two { height: auto; align-items: center; }
+.rows > li.two > .end input[type=checkbox] { margin-top: var(--c-nudge); } /* an odd box on the middle of an even two-line block */
+.rows > li.two > .text small { display: block; margin: var(--s-inside) 0 0; line-height: var(--t-line-small); overflow: hidden; text-overflow: ellipsis; }
 .rows > li > .end {
   flex: none; display: inline-flex; gap: 8px; align-items: center;
-  font-size: 12px; color: var(--sprite-muted);
+  font-size: var(--t-small); line-height: var(--t-line-small); color: var(--sprite-muted);
 }
-.rows.pick > li { padding: var(--v-pick-pad) var(--key-hang); margin: 0; border-bottom: 0; border-radius: var(--r); }
+/* A list to pick from: the rows carry the sibling space as padding (all of it by default), so the
+   chosen row's fill has room and the whole row can be clicked; text to text they are a sibling
+   space apart. The list gives the two outer paddings back at its ends. */
+.rows.pick { gap: calc(var(--s-sibling) - 2 * var(--c-row-pad)); }
+.rows.pick > li { height: auto; padding: var(--c-row-pad) var(--key-hang); border-radius: var(--r); }
 .rows.pick > li.on { background: var(--sprite-accent-soft); }
-.empty { color: var(--sprite-muted); padding: var(--v-head-gap) 0; }
+.empty { color: var(--sprite-muted); }
 
-/* The one thing that may be a card: something that waits for an answer now. */
+/* The one thing that may be a card: something that waits for an answer now. A fill, no outline;
+   its text is a sibling space inside the fill. */
 .asks {
-  box-shadow: inset 0 0 0 1px var(--sprite-border); border-radius: 8px;
-  background: var(--sprite-surface); padding: var(--v-row-pad) var(--key-hang); margin: var(--v-head-gap) calc(0px - var(--key-hang)) 0; /* the card hangs: its text stays on the inset */
+  border-radius: 8px; background: var(--sprite-surface);
+  padding: var(--s-sibling) var(--key-hang); margin-left: calc(0px - var(--key-hang)); margin-right: calc(0px - var(--key-hang));
 }
-.asks > li:last-child { border-bottom: 0; }
 
 /* Dashboard */
 .dash { display: grid; grid-template-columns: calc(2 * var(--key-col) + var(--key-gutter)) var(--key-col); gap: 0 var(--key-gutter); }
-.dash > aside .group:first-child { margin-top: 0; }
-.today { display: grid; grid-template-columns: repeat(auto-fill, var(--key-col)); gap: var(--v-dash-gap) var(--key-gutter); padding-top: var(--v-dash-top); }
-.today article > small { font-size: 12px; line-height: var(--v-line-small); color: var(--sprite-muted); display: block; }
-.today article > strong { display: block; font-size: 14px; line-height: var(--v-line-tile); font-weight: 600; margin: calc(var(--v-tight) / 2) 0 var(--v-tight); }
-.today article.urgent > small { display: inline-flex; align-items: center; gap: 8px; }
+.today { display: grid; grid-template-columns: repeat(auto-fill, var(--key-col)); gap: var(--s-heading) var(--key-gutter); }
+.today article > small { font-size: var(--t-small); line-height: var(--t-line-small); color: var(--sprite-muted); display: block; }
+.today article > strong { display: block; font-size: var(--t-title); line-height: var(--t-line-title); font-weight: 600; }
+.today article > small + *, .today article > strong + * { margin-top: var(--s-inside); }
+.today article.urgent > small { display: flex; align-items: center; gap: 8px; }
 .today article.urgent > small::after { /* after the label, so the label starts on the column's keyline like its neighbours */
-  content: ""; width: 7px; height: 7px; border-radius: 50%;
-  background: var(--sprite-accent); flex: none; align-self: flex-start; margin-top: calc((var(--v-line-small) - 8px) / 2); /* whole pixels, on the label's capitals */
+  content: ""; width: var(--c-dot); height: var(--c-dot); border-radius: 50%;
+  background: var(--sprite-accent); flex: none;
 }
-.today .line { display: grid; grid-template-columns: calc(2 * var(--key-text) - 8px) 1fr auto; gap: 8px; line-height: var(--v-line-tile); align-items: baseline; }
+.today .line { display: grid; grid-template-columns: calc(2 * var(--key-text) - 8px) 1fr auto; gap: 8px; line-height: var(--t-line); align-items: baseline; }
 .today .line > :first-child, .today .line > :last-child { color: var(--sprite-muted); }
-.today .answers { display: flex; gap: 8px; margin-top: var(--v-head-gap); }
+.today .line > :first-child, .today .line > :last-child { font-size: var(--t-small); }
+.today .answers { display: flex; gap: 8px; margin-top: var(--s-sibling); }
 .today p { max-width: 44ch; }
-.today article > p.muted { margin-top: var(--v-tight); }
-.goal { width: 56px; height: 5px; border-radius: 2.5px; background: var(--sprite-surface); overflow: hidden; }
+.goal { width: 56px; height: var(--c-bar); border-radius: 2.5px; background: var(--sprite-surface); overflow: hidden; }
 .goal i { display: block; height: 100%; background: var(--sprite-accent); }
 .goal.over i { background: var(--sprite-danger); }
 
-/* Two panes: a list of things and the one that is open. */
+/* Two panes: a list of things and the one that is open. The one line kept in the design is
+   between them: two columns of text 40 px apart would otherwise read across as one. */
 .panes { flex: 1; min-height: 0; display: grid; grid-template-columns: var(--key-list) minmax(0, 1fr); }
 .panes > .list { box-shadow: inset -1px 0 0 var(--hair); /* inside the list's width, so the open pane starts on the list keyline */ display: flex; flex-direction: column; min-height: 0; }
-.panes > .list > .scroll { overflow-y: auto; padding: 0 var(--key-hang) var(--v-head-gap); }
+.panes > .list > .scroll { overflow-y: auto; padding: var(--s-group) var(--key-hang) var(--s-section); }
 .panes > .one { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.notes a { display: flex; flex-direction: column; justify-content: center; min-height: var(--v-row-two); padding: var(--v-pick-pad) var(--key-hang); border-radius: var(--r); color: inherit; text-decoration: none; }
+.notes { display: flex; flex-direction: column; gap: calc(var(--s-sibling) - 2 * var(--c-row-pad)); }
+.notes a { display: flex; flex-direction: column; gap: var(--s-inside); padding: var(--c-row-pad) var(--key-hang); border-radius: var(--r); color: inherit; text-decoration: none; }
+.notes a:first-child { margin-top: calc(0px - var(--c-row-pad)); }
+.notes a:last-child { margin-bottom: calc(0px - var(--c-row-pad)); }
 .notes a.on { background: var(--sprite-accent-soft); }
 .notes a span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.notes a .small { line-height: var(--v-line-small); }
-.list h2 { font-size: 12px; font-weight: 600; color: var(--sprite-muted); padding: var(--v-dash-top) var(--key-hang) var(--v-tight); }
+.notes a .small { line-height: var(--t-line-small); }
+.list h2 { font-size: var(--t-heading); font-weight: 600; line-height: var(--t-line-heading); color: var(--sprite-muted); padding: 0 var(--key-hang); }
+.list h2 + .rows.pick { margin-top: calc(var(--s-heading) - var(--c-row-pad)); }
+.list .rows.pick + h2 { margin-top: calc(var(--s-group) - var(--c-row-pad)); }
+.list .rows.pick:last-child { margin-bottom: calc(0px - var(--c-row-pad)); }
 
-/* The note: the editor's own type scale, text on the background, 66 characters wide. */
-.note { flex: 1; overflow-y: auto; padding: var(--v-group) var(--key-end) var(--v-pane-bottom) var(--key-inset); font-size: 14px; line-height: var(--v-note-line); }
+/* The note: text on the background, 66 characters wide. */
+.note { flex: 1; overflow-y: auto; padding: var(--s-group) var(--key-end) var(--s-section) var(--key-inset); font-size: var(--t-note); line-height: var(--t-line-note); }
 .note > * { max-width: var(--key-read); margin-left: auto; margin-right: auto; }
-.note h1 { font-size: 22px; line-height: var(--v-note-h1-line); margin-bottom: var(--v-note-p); }
-.note h2 { font-size: 15px; font-weight: 600; margin: var(--v-group) auto var(--v-tight); }
-.note p { margin-bottom: var(--v-note-p); }
-.note .task { display: flex; gap: 8px; align-items: flex-start; padding: var(--v-note-task-pad) 0; }
-.note .task input[type=checkbox] { margin-top: var(--v-note-check-top); } /* a checkbox before text sits on the first line's capitals, also when the text wraps */
+.note > * + * { margin-top: var(--s-sibling); }
+.note h1 { font-size: var(--t-note-title); line-height: var(--t-line-note-title); }
+.note h2 { font-size: var(--t-note-heading); font-weight: 600; }
+.note > * + h2 { margin-top: var(--s-group); }
+.note > h1 + *, .note > h2 + * { margin-top: var(--s-heading); }
+.note .task { display: flex; gap: 8px; align-items: flex-start; }
+.note .task input[type=checkbox] { width: var(--c-check-note); height: var(--c-check-note); margin-top: calc((var(--t-line-note) - var(--c-check-note)) / 2); margin-right: calc(var(--key-text) - 8px - var(--c-check-note)); }
 .note .task.done span { color: var(--sprite-muted); text-decoration: line-through; }
 .note .by-box { box-shadow: -10px 0 0 0 var(--sprite-background), -12px 0 0 0 color-mix(in srgb, var(--sprite-accent) 55%, var(--sprite-background)); }
 
 /* The open workflow. */
-.flow { flex: 1; overflow-y: auto; padding: var(--v-pane-top) var(--key-end) var(--v-pane-bottom) var(--key-inset); }
+.flow { flex: 1; overflow-y: auto; padding: var(--s-group) var(--key-end) var(--s-section) var(--key-inset); }
 .flow > * { max-width: var(--key-read); }
-.words { padding-top: var(--v-head-gap); line-height: var(--v-note-line); }
+.words { font-size: var(--t-note); line-height: var(--t-line-note); }
 .words .in { padding-left: var(--key-text); }
 .words .when { color: var(--sprite-muted); }
-.actions { display: flex; gap: 8px; align-items: center; margin-top: var(--v-dash-top); }
+.actions { display: flex; gap: 8px; align-items: center; margin-top: var(--s-sibling); }
 
 /* A small window: navigation stays under a third (244 px / 900 = 27.1%). */
 @media (max-width: 1000px) {
   #app { grid-template-columns: 44px minmax(0, 1fr); }
   .dash { grid-template-columns: calc(2 * var(--key-col) + var(--key-gutter)); }
-  .dash > aside .group:first-child { margin-top: var(--v-group); }
+  .dash > aside { margin-top: var(--s-section); } /* the side column stacks under the main one: a section away */
   .note > *, .flow > * { max-width: none; } /* the reading column is the pane: from the inset to the right inset */
 }

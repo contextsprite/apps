@@ -68,17 +68,27 @@ quiet mark beside a paragraph the box changed, the keyboard shortcuts, the captu
 1. **Content sits on the window background.** A filled or outlined box is allowed for three things
    only: a text field, a button, and one thing that waits for the person's answer now (an approval,
    a question from a run). Never a box inside a box.
-2. **Groups are separated by a heading and space, rows by a hairline.** No outline around a list.
-   The hairline is lighter than a control's border (text at 9% on the background).
-3. **Spacing comes from one scale: 4, 8, 12, 16, 24, 32.** Page padding 24 (16 under 1000 wide),
-   24 between groups, 8 between a heading and its rows.
-4. **Type: 13 px for everything, 12 px for secondary text, 11 px for key hints.** Weight, not size,
-   makes a heading: group headings are 12 px semibold, muted, sentence case. The only larger text is
-   a tile's headline (14) and the note itself (14 px body, 22 px title, 15 px headings).
-5. **Controls are 27 px high**, radius 6. At most one accent-filled button in a view. An action on
-   a row is a tick box or a quiet text button, not a filled one.
-6. **List rows: 30 px for one line, 42 px for two.** The second piece of information goes on the
-   same line in muted 12 px where it fits. The selected row has the soft accent fill and no border.
+2. **Space groups; lines do not.** Things belong together because they are closer to each other than
+   to anything else (rule 11). Draw a line only where space alone would let two things be misread,
+   and list it here with its reason. Two are kept: **the line between a second list and the open
+   pane** (two columns of text side by side would read across as one) and **the mark beside a
+   paragraph the box changed** (nothing else says who wrote it). No line between rows, under a
+   heading, under a title strip, beside the rail, or round the approvals card (its fill marks it).
+   Drawn lines in view at 1280x800: Dashboard 22 before (5d12b3d), 0 after; Notes 4 before, 2 after.
+   Outlines of controls (buttons, fields, tick boxes) are not counted.
+3. **Vertical space comes from the five levels of rule 11**; horizontal space from the keylines
+   ("The grid guide") and gaps of 4, 8, 12 or 16 px within a line.
+4. **Type is a short scale of variables, right at interface scale 1.0:** body 15 px (`--t-body`),
+   secondary 13 (`--t-small`), group heading 15 semibold, muted, sentence case (`--t-heading`, never
+   smaller than the rows it heads), tile headline 16 (`--t-title`), note text 16 (`--t-note`), note
+   heading 18, note title 24. Nothing is smaller than 13 except a key hint (12). Each has its own
+   line height variable.
+5. **Controls are 29 px high** (`--c-control`), radius 6. At most one accent-filled button in a view.
+   An action on a row is a tick box or a quiet text button, not a filled one.
+6. **List rows have room.** Rows are a sibling space apart, text to text (16 px by default). In a
+   list to pick from the row carries that space itself, 8 px above and below, so the chosen row's
+   fill has room and the whole row can be clicked. A second piece of information goes on the same
+   line in muted 13 px where it fits. The selected row has the soft accent fill and no border.
 7. **Navigation takes at most a third of the window.** Primary navigation is **variant A: a 44 px
    icon rail** on the window background, with seven 32×32 icon buttons (Settings anchored at the
    bottom), hover tooltips with section name and shortcut, no printed labels or key hints, and Ask
@@ -86,7 +96,7 @@ quiet mark beside a paragraph the box changed, the keyboard shortcuts, the captu
    list stays under 33.3% at both 1280 and 900 wide (Notes: 232 px at 1280, 200 px under 1000;
    Workflows: 300 px at 1280, 200 px under 1000). Side-by-side groups stack under 1000 wide. Never
    three navigation columns under 1000 px.
-8. **A 36 px title strip tops each pane**, and holds only: what is open (13 px semibold), its state
+8. **A title strip (`--c-strip`, 44 px) tops each pane**, and holds only: what is open (15 px semibold), its state
    ("Saved", "On · by Sprite"), and the pane's one action ("+", "Run now"). No large page title; the
    sidebar already says where you are. The app's name is not repeated inside the window.
 9. **Reading text is at most about 66 characters wide** (620 px in a note); pages of rows are at
@@ -94,15 +104,17 @@ quiet mark beside a paragraph the box changed, the keyboard shortcuts, the captu
 10. **An empty state is one muted line where the content would be**, saying what is missing and the
     key or button that makes one. No box, no heading over an empty group, no blank pane behind a
     divider.
-11. **Vertical rhythm comes from one set of variables (`--v-*`), never raw vertical pixel values.**
-    Line heights (`--v-line`, `--v-line-small`, `--v-line-tile`, `--v-note-line`, `--v-note-h1-line`,
-    `--v-row-two-line`), row heights (`--v-row`, `--v-row-two`), vertical paddings and gaps
-    (`--v-row-pad`, `--v-pick-pad`, `--v-group`, `--v-head-gap`, `--v-tight`, `--v-pane-top`,
-    `--v-pane-bottom`, `--v-dash-gap`, `--v-dash-top`, `--v-note-p`, `--v-note-task-pad`,
-    `--v-note-check-top`), and the title strip height (`--v-strip`) are defined once on `:root` (and
-    swapped as a single set via `data-density`). Control heights (27 px, 19 px, 15 px, 7 px, 5 px),
-    font sizes and horizontal keylines do not change with density. See "Vertical rhythm: three
-    densities" below.
+11. **Vertical space is a hierarchy of five levels, named by relationship, never a raw pixel value:**
+    `--s-inside` (within one item), `--s-sibling` (between items of a list), `--s-heading` (a heading
+    to its content), `--s-group` (between groups), `--s-section` (a pane's bottom edge, stacked
+    columns). Checked by `align-check.mjs` (its rule 3) on the gaps between rendered boxes:
+    - each level is at least 1.5 times the one below, and never within 4 px of it;
+    - the space above a heading is at least twice the space below it;
+    - related things are closer to each other than to anything unrelated;
+    - one relationship takes one level, on every screen.
+
+    Line heights (`--t-line*`) and control heights (`--c-*`) are separate variables. See "Vertical
+    rhythm" below.
 
 One change to a colour was needed: a second, lighter line colour (`--hair`) for dividers, and a
 fainter sidebar fill (3.5% instead of 6%), so that hairlines do not read as box edges. The palette
@@ -126,10 +138,10 @@ Rules 1 and 2 come first in the script too, each reported on its own:
    - several lines and the widget comes **after** the text (switch, button): on the **middle of the
      block**, first line's capital top to last line's baseline.
 
-   To get there: line heights are whole pixels; 13 and 12 px text draws 9-pixel capitals, so every
-   widget beside or around it has an **odd height** (button and field 27, badge and pill 19,
-   checkbox and switch 15, dot 7, bar 5) and lands at 0.00. In the 36 px strip an odd control takes
-   1 px of top margin (5 above, 4 below), the same split as the title's capitals. A field draws its
+   To get there: line heights are whole pixels; 15 px text draws 11-pixel capitals and 13 px text
+   9-pixel ones, so every widget beside or around them has an **odd height** (button and field 29,
+   badge and pill 21, checkbox and switch 15, dot 7, bar 5). 16 px note text draws 12-pixel capitals,
+   so its checkbox is 16. In the even strip an odd control takes 1 px of top margin (`--c-nudge`). A field draws its
    text 1 px lower than a button and `+` is drawn 1 px below the capitals' middle; both are lifted
    in the stylesheet.
 2. **Every edge sits on a keyline (the horizontal grid).** Each pane has a small set of named
@@ -147,21 +159,17 @@ Rules 1 and 2 come first in the script too, each reported on its own:
    right-aligned time/count) shares one alphabetic baseline (`align-items: baseline`, spread ≤ 0.25
    px). Non-text inline marks (checkboxes, 7 px status dots, 5 px goal bars) centre optically on the
    text's cap height.
-5. **Title strips (`--v-strip`, even height) aligned across panes.** Every `.strip` has a full
-   `var(--v-strip)` interior (36 / 40 / 44 px by density; use an inset `box-shadow` hairline instead
-   of `border-bottom` so bordered and borderless strips have the same centre). Text baselines match
+5. **Title strips (`--c-strip`, even height) aligned across panes.** Every `.strip` has a full
+   `var(--c-strip)` interior (36 / 40 / 44 px by density) and no line under it. Text baselines match
    across side-by-side strips (≤ 0.5 px) and odd-height controls sit vertically centred with 1 px
    top margin.
-6. **4 px spacing grid.** Gaps, paddings, margins, and vertical rhythm between groups (`--v-group`:
-   24 / 32 / 40 px) are multiples of 4 px. Control heights (27 px, odd for rule 1) remain fixed; row
-   minimums (`--v-row`, `--v-row-two`) and all other vertical rhythm measures come from the `--v-*`
-   variables.
-7. **Icon rail box and stroke.** The 44 px rail has a full 44 px interior (the 1 px dividing
-   hairline sits on `#content`, not inside `#sidebar`). Each hit area is 32×32 px centred on integer
+6. **4 px spacing grid.** Gaps, paddings, margins and the five space levels are multiples of 4 px.
+   Control heights (odd for rule 1) do not change with density.
+7. **Icon rail box and stroke.** The 44 px rail has a full 44 px interior and no line beside it. Each hit area is 32×32 px centred on integer
    pixels (`left: 6px`, centre `22 px`), the selected mark fills that exact 32×32 box, and every
    icon is a 16×16 px SVG (`viewBox="0 0 16 16"`, `stroke-width: 1.5`, round caps/joins) whose
    artwork bounding box centres at `(8, 8)`.
-8. **Badge, pill, and button metrics.** Buttons and fields are 27 px high; badges and pills are 19 px high with 12 px medium text,
+8. **Badge, pill, and button metrics.** Buttons and fields are 29 px high; badges and pills are 21 px high with 13 px medium text,
    8 px horizontal padding and `line-height: 1`. All use flex centring so text is optically centred
    vertically and horizontally, and controls in one row share the same height.
 9. **Numbers in tabular figures.** Every count, time, duration, ratio, amount, and run count uses
@@ -262,70 +270,65 @@ Two things the check does not do. It accepts any keyline of the pane, so an edge
 line of the right kind passes. And in a pane beside a second list at 1280 wide, both the centred
 and the from-the-inset reading lines exist, though a note uses one pair and a workflow the other.
 
-## Vertical rhythm: three densities (2026-12-25)
+## Vertical rhythm: a hierarchy of space, in three densities (2026-12-26)
 
-The owner, looking at the final icon-rail design: "The desktop is seeming too tight vertically.
-Should we design for more white space?" The answer to the earlier "Everything's a box, and it's
-big" was fewer boxes and narrower navigation, not squeezed rows. Widths, the 44 px rail, the
-absence of boxes, font sizes and control sizes (27 px buttons/fields, 19 px badges, 15 px
-checkboxes) stay fixed; only vertical rhythm scales, through one set of `--v-*` variables in
-`after/after.css` (same names meant for `desktop/ui/app.css`).
+The owner: "I think the spaces are not being handled properly. Visual hierarchy is important when
+spacing"; "Lists are too tight, not enough padding, making it daunting to read"; "the fonts are
+_way_ too tiny"; "I'd like to have less lines and use whitespace grouping". The first attempt
+(5d12b3d) scaled some twenty variables named after elements, so neighbouring gaps came out nearly
+equal. Now a gap is chosen by asking one question: what is the relationship between these two things?
 
-**Three sets by ratio on the 4 px unit:** **compact** is 1× (the current baseline); **regular**
-scales ~1.2× (+4 / +8 px steps on the 4 px unit); **roomy** scales ~1.4× (+8 / +16 px steps).
-Add `#compact`, `#regular` or `#roomy` to any mock page (combined with theme and grid by hyphens,
-e.g. `#dark-roomy`, `#light-regular-grid`).
-
-| Variable | What it sets | Compact (1×) | Regular (~1.2×) | Roomy (~1.4×) |
+| Level | Between | Compact | Regular | Roomy (default) |
 |---|---|---:|---:|---:|
-| `--v-line` | body text line height (13 px text) | 19 px | 20 px | 22 px |
-| `--v-line-small` | secondary text line height (12 px text) | 16 px | 18 px | 20 px |
-| `--v-line-tile` | dashboard tile headline & schedule line height | 20 px | 22 px | 24 px |
-| `--v-row` | single-line row min-height | 30 px | 36 px | 40 px |
-| `--v-row-two` | two-line row min-height | 42 px | 48 px | 56 px |
-| `--v-row-two-line` | primary line height inside a two-line row | 18 px | 20 px | 22 px |
-| `--v-row-pad` | vertical padding of a single-line row and card | 4 px | 8 px | 8 px |
-| `--v-pick-pad` | vertical padding of a selectable list row | 4 px | 4 px | 4 px |
-| `--v-group` | space between groups (and note top padding) | 24 px | 32 px | 40 px |
-| `--v-head-gap` | space under a group heading (and minor vertical gaps) | 8 px | 12 px | 16 px |
-| `--v-tight` | tight vertical gap (heading sub-gap, tile sub-gap) | 4 px | 4 px | 8 px |
-| `--v-pane-top` | pane top padding (`.page`, `.flow`) | 16 px | 20 px | 24 px |
-| `--v-pane-bottom` | pane bottom padding (`.page`, `.flow`, `.note`) | 32 px | 40 px | 48 px |
-| `--v-strip` | title strip height | 36 px | 40 px | 44 px |
-| `--v-dash-gap` | space between dashboard tiles / sections | 16 px | 24 px | 32 px |
-| `--v-dash-top` | space above dashboard tiles, list headings and actions | 12 px | 16 px | 20 px |
-| `--v-note-line` | note body and workflow prose line height (14 px text) | 22 px | 24 px | 26 px |
-| `--v-note-h1-line` | note title line height (22 px text) | 28 px | 32 px | 36 px |
-| `--v-note-p` | paragraph spacing in a note | 8 px | 12 px | 16 px |
-| `--v-note-task-pad` | vertical padding on a note task row | 2 px | 4 px | 6 px |
-| `--v-note-check-top` | checkbox top offset in a note task | 3 px | 4 px | 5 px |
+| `--s-inside` | a title and its second line; a tile's label, headline and text | 4 | 4 | 4 |
+| `--s-sibling` | rows, paragraphs, tasks; text and its buttons; inside the approvals card | 8 | 12 | 16 |
+| `--s-heading` | a heading and its content; dashboard tiles stacked in one group | 12 | 20 | 24 |
+| `--s-group` | groups; above a heading; under a title strip | 24 | 40 | 48 |
+| `--s-section` | the last content and the pane's bottom edge; stacked columns | 36 | 60 | 72 |
 
-**Keeping rule 1 at 0.00 px across all three sets:** strip heights stay even (`36 / 40 / 44 px`),
-so odd-height controls (`27 / 19 px`) still centre on 9-pixel capitals with `margin-top: 1px`;
-single-line rows compute `line-height: calc(var(--v-row) - 2 * var(--v-row-pad) - 1px)` (`21 / 19 /
-23 px`, always odd) so 15 px checkboxes stay on exact half-pixels; urgent status dots compute
-`margin-top: calc((var(--v-line-small) - 8px) / 2)` (`4 / 5 / 6 px`); and note checkboxes step
-`3 / 4 / 5 px` as `--v-note-line` steps `22 / 24 / 26 px`.
+One number makes a density, the sibling space: heading is 1.5 times it (rounded up to 4 px), group
+twice heading, section 1.5 times group. Inside stays 4 px, so one item stays one item.
 
-**Figures per set** (measured in headless Chromium; list capacities are whole rows that fit in the
-list pane, and note lines are whole body lines that fit below the strip and top padding):
+Type sizes are the same at every density; line heights and the strip follow it. Size / line height:
 
-| Metric | Compact (1×) | Regular (~1.2×) | Roomy (~1.4×) |
+| Variable | Use | Compact | Regular | Roomy |
+|---|---|---:|---:|---:|
+| `--t-body`, `--t-heading` | rows, body; group headings (semibold) | 15 / 21 | 15 / 23 | 15 / 23 |
+| `--t-small` | secondary text | 13 / 17 | 13 / 19 | 13 / 19 |
+| `--t-title` | a tile's headline | 16 / 22 | 16 / 24 | 16 / 26 |
+| `--t-note` | note text, workflow prose | 16 / 24 | 16 / 26 | 16 / 28 |
+| `--t-note-heading` | a heading in a note | 18 / 24 | 18 / 26 | 18 / 28 |
+| `--t-note-title` | a note's title | 24 / 30 | 24 / 32 | 24 / 36 |
+| `--c-strip` | title strip | 36 | 40 | 44 |
+| `--c-row-pad` | the part of the sibling space a pickable row carries, each side | 4 | 4 | 8 |
+
+Fixed: `--c-control` 29, `--c-badge` 21, `--c-check` 15 (16 in a note), `--c-dot` 7, `--c-bar` 5,
+`--c-icon` 16, `--c-rail-item` 32, `--c-rail-gap` 4, `--c-nudge` 1 (optical corrections).
+
+**One setting:** `data-density` on the root element; without it, roomy. On a mock page put
+`#compact`, `#regular` or `#roomy` in the address, with a theme or an overlay by hyphens
+(`#dark-roomy`, `#light-regular-grid`). `#levels` draws every gap with its level's name.
+
+**Figures** (1280x800 / 900x600):
+
+| | Compact | Regular | Roomy |
 |---|---:|---:|---:|
-| Dashboard items in view (1280×800) | 18 of 18 (487 px) | 18 of 18 (586 px) | 18 of 18 (684 px) |
-| Dashboard items in view (900×600) | 8 of 18 | 6 of 18 | 6 of 18 |
-| Notes in view in list (1280×800 / 900×600) | 17 / 12 | 15 / 11 | 13 / 9 |
-| Lines of a note in view (1280×800 / 900×600) | 33 / 24 | 30 / 22 | 27 / 19 |
-| Workflows in view in list (1280×800 / 900×600) | 16 / 11 | 13 / 9 | 11 / 8 |
+| Dashboard items in view, of 18 | 18 / 8 | 18 / 6 | 18 / 4 |
+| Room for notes in the list | 14 / 10 | 12 / 9 | 11 / 8 |
+| Room for lines of a note | 30 / 22 | 27 / 20 | 25 / 18 |
+| Workflows in view, of 9 | 9 / 9 | 9 / 7 | 9 / 6 |
 
-**Recommendation: Regular.** It gives rows, group headings and note paragraphs clear breathing room
-while still fitting all 18 Dashboard items at 1280×800 and all 9 Workflows at 900×600 without
-scrolling. Roomy pushes the 900×600 Workflows list into scrolling (8 of 9 in view) and trims a note
-viewport to 19 lines, while compact keeps the vertical tightness the owner flagged.
+"In view" is measured in the page. "Room for" is worked out from the row and line heights, because
+the mock has only 9 notes and a 12-line note.
 
-**Check:** `align-check.mjs` passes all 36 checks (3 screens × 3 densities × 2 themes × 2 sizes)
-with **0 violations** (rule 1: 0 of 600 pairs off, worst 0.22 px; rule 2: 0 edges off a keyline).
-Captures of all three densities are in the first section of `index.html`.
+**Recommendation: roomy.** It answers the owner's complaint about tight lists, and at 1280x800 the
+whole Dashboard and all 9 workflows still fit. The cost is a small window: at 900x600 the Dashboard
+shows 4 of 18 items before scrolling, where regular shows 6.
+
+**Check:** `align-check.mjs --density all` on the three pages: 36 runs, 0 violations. The same rule on
+5d12b3d (Dashboard and Notes, compact and regular, light, both sizes): 125 violations in 8 runs,
+none passing. For example the heading "From your workflows" had 32 px above it and 29 px below, and
+the note list started 4 px under its strip while its rows were 8 px apart.
 
 ## Alignment audit and automated check (`align-check.mjs`)
 
@@ -341,9 +344,17 @@ node docs/design/desktop-ux/align-check.mjs \
   docs/design/desktop-ux/after/notes.html \
   docs/design/desktop-ux/after/workflows.html
 
+# The same in all three densities
+node docs/design/desktop-ux/align-check.mjs --density all docs/design/desktop-ux/after/{dashboard,notes,workflows}.html
+
 # Check the real UI with the built-in host stand-in (or --init-script <path>)
 node docs/design/desktop-ux/align-check.mjs --mock-host --section dashboard desktop/ui/index.html
 ```
+
+The script's rule 3 is the space hierarchy (rule 11 above; the gaps are measured by
+`after/spacing.js`, which also draws `#levels`). The real app does not declare the levels yet, so
+there its findings are printed but do not fail the run; they do once `--s-*` is in `ui/app.css`.
+Use `--scale 2` only for sharper captures: the glyph check is defined at 1.
 
 **Before-fixes audit of `after/a/` (Dashboard, Notes, Workflows; light & dark; 1280×800 & 900×600):**
 494 violations across 12 checks (`exit 1`):
@@ -427,9 +438,9 @@ content as the before images.
 | Primary navigation | 208 px sidebar, rows 33 px | 44 px icon rail, 32 px icon buttons (3.4% / 4.9%) |
 | Notes, navigation share at 1280 / 900 | 35% / 50% | 21.6% (276 px) / 27.1% (244 px) |
 | Workflows, navigation share at 1280 / 900 | 16% / 23% (detail stacked below) | 26.9% (344 px) / 27.1% (244 px), detail beside list |
-| Note rows | 55 px | 42 px |
+| Note rows | 55 px | 62 px (roomy, 15 px text) |
 | Workflows, opened one | under the list, page 1248 px | beside the list, no scrolling; machine workflows in the same list |
-| Buttons and fields | 33 and 37 px | 27 px |
+| Buttons and fields | 33 and 37 px | 29 px |
 | Alignment check (`align-check.mjs`) | 24 violations on real Dashboard | 0 violations across all 3 screens, both themes, both sizes, centring and grid |
 
 What the redrawn screens leave out: they are pictures, not the app; nothing can be clicked.
@@ -442,8 +453,8 @@ The owner chose **variant A (44 px icon rail)** and asked that all buttons, badg
 aligned. Variants B (top strip) and C (140 px text sidebar), along with the first 184 px sidebar
 redraw, are dropped and archived under `after/old/` (links kept working in `index.html`).
 
-- **Icon rail (`after/`):** 44 px rail on the window background (full 44 px interior, 1 px hairline
-  on `#content`), seven 32×32 px icon buttons (Settings anchored at the bottom), hover tooltips with
+- **Icon rail (`after/`):** 44 px rail on the window background (full 44 px interior, no line
+  beside it), seven 32×32 px icon buttons (Settings anchored at the bottom), hover tooltips with
   section name and shortcut, no printed labels or key hints.
 - **Ask field:** opened as a command/ask overlay with `Ctrl K` instead of occupying permanent chrome.
 - **Person's name ("Sam"):** lives in Settings, not repeated on every screen.
@@ -453,34 +464,34 @@ redraw, are dropped and archived under `after/old/` (links kept working in `inde
 ## Build cards, in order
 
 Each is an hour or less. Paths are under `desktop/`. Every visual card must pass
-`node docs/design/desktop-ux/align-check.mjs` (both themes, 1280×800 and 900×600), use the `--v-*`
-vertical rhythm variables for every vertical measure (never a raw vertical `px` value outside
-invariant control/widget sizes and 1–2 px optical nudges), and each card's last line says which
+`node docs/design/desktop-ux/align-check.mjs` (both themes, 1280×800 and 900×600), use the space levels
+(`--s-*`), type (`--t-*`) and control (`--c-*`) variables for every vertical measure (never a raw
+vertical `px` value), group by space and add no line that rule 2 does not list, and each card's last line says which
 keylines its screens use.
 
 1. **The window is the size the stylesheet says.** Decide with the owner on their screen, then set
    the web view's zoom so the system text size setting does not also enlarge spacing and controls
    (finding 1). `src/main.rs`, `ui/app.css`. Do this first: it changes how every later card looks.
-2. **Base sizes and alignment tokens.** 13 px text, 4 px spacing grid, `--hair`, radius 6, 27 px
-   buttons and fields with optically centred text, 19 px badge/pill metrics (12 px text), `tabular-nums` for
+2. **Base sizes and alignment tokens.** 15 px text, 13 px secondary, 4 px spacing grid, `--hair`, radius 6, 29 px
+   buttons and fields with optically centred text, 21 px badge/pill metrics (13 px text), `tabular-nums` for
    numbers, group headings in sentence case and scoped so they do not reach the note editor
    (finding 12). `ui/app.css`, `ui/capture.css`.
-   Keylines and vertical rhythm: defines all ten `--key-*` variables and all `--v-*` vertical rhythm
-   variables (set to the owner's chosen density) in `ui/app.css`; later cards read `--v-*` and never
-   write raw vertical `px` values.
+   Keylines and vertical rhythm: defines all ten `--key-*` variables and the `--s-*`, `--t-*` and `--c-*`
+   variables of `after/after.css` (roomy, or the owner's choice) in `ui/app.css`; later cards read them
+   and never write raw vertical `px` values. From then on the check holds the app to rule 3.
 3. **Lists and facts without boxes.** `.list`, `dl.facts`, `.words`, `.log` lose fill and outline;
-   rows use `--v-row` and `--v-row-two` with hairlines, single-line baseline alignment, and shared
+   rows are `--s-sibling` apart with no lines, single-line baseline alignment, and shared
    left/right edges. `ui/app.css`, `ui/app.js` (`item`), `ui/sections/sources.css`,
    `ui/sections/workflows.css`, `ui/sections/memory.css`.
    Keylines: inset, text, end; list-inset and hang in second lists.
 4. **Navigation: 44 px icon rail (variant A).** Replace the 208 px sidebar with the 44 px icon rail
-   (full 44 px interior, hairline on `#content`, seven 32×32 px icon buttons with 16×16 px 1.5 px
+   (full 44 px interior, no line beside it, seven 32×32 px icon buttons with 16×16 px 1.5 px
    stroke SVGs centred at `(8, 8)`, Settings anchored at the bottom, tooltips with shortcut), move
    Ask to a `Ctrl K` overlay, remove the "Sprite" row, footer name and printed key hints.
    `ui/index.html`, `ui/app.css`, `ui/app.js`.
    Keylines: rail.
-5. **Title strip instead of page titles.** One `var(--v-strip)` strip per pane (full interior via
-   inset hairline so baselines match across panes, right padding matching pane padding); remove the
+5. **Title strip instead of page titles.** One `var(--c-strip)` strip per pane (no line under
+   it, baselines match across panes, right padding matching pane padding); remove the
    22 px titles. `ui/index.html`, `ui/app.css`, `ui/app.js`, `ui/sections/dashboard.js`,
    `workflows.js`, `sources.js`, `memory.js`.
    Keylines: inset and end (list-inset in a second list's strip).
@@ -489,7 +500,7 @@ keylines its screens use.
    `ui/sections/dashboard.js`, `dashboard.css`.
    Keylines: inset, text, end, hang (the approvals card), col, gutter.
 7. **Notes and Chat side lists.** Second list 232 px at 1280 and 200 px under 1000 (21.6% / 27.1%
-   total nav with the 44 px rail), tighter rows, state in the strip on the same baseline as the list
+   total nav with the 44 px rail), rows padded by `--c-row-pad`, state in the strip on the same baseline as the list
    strip, 620 px note column. `ui/sections/notes.css`, `notes.js`, `chat.css`.
    Keylines: list, list-inset, hang, inset, text, end, read (centred).
 8. **Workflows as two panes.** List on the left with box and machine workflows (300 px at 1280,

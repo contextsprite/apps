@@ -126,7 +126,7 @@
         // do not cover what sits on it. Named lines in the top row; "text" and "hang" under the strip.
         const label = document.createElement("div");
         label.textContent = l.name.replace(/^.* \+ text$/, "text").replace(/^.* [+-] hang$/, "hang");
-        const stripH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--v-strip")) || 36;
+        const stripH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--c-strip")) || 40;
         const top = pane.top + (quiet ? stripH + 1 + (quietRow++ % 2) * 11 : right ? 11 : 0); // starts in the first row, ends in the second
         label.style.cssText = `position:absolute;top:${top}px;${right ? `left:${x + 1}px` : `right:${innerWidth - x}px`};padding:0 2px;font:9px/11px system-ui,sans-serif;white-space:nowrap;color:#fff;background:${COLOUR[l.side]};opacity:${quiet ? 0.8 : 1}`;
         layer.appendChild(label);
