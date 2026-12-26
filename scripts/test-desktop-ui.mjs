@@ -8,10 +8,16 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
 
 const ROOT = path.resolve(new URL("..", import.meta.url).pathname);
-const INDEX_URL = pathToFileURL(path.join(ROOT, "desktop/ui/index.html")).href;
+const UI = path.join(ROOT, "desktop/ui");
+// The addresses the app has on Windows: Chromium knows no custom schemes.
+// Nothing listens there; serve() answers for both.
+const APP = "http://tauri.localhost";
+const PAGE = "http://sprite-page.localhost";
+// The policies the app itself uses, read from where they are set.
+const APP_CSP = JSON.parse(fs.readFileSync(path.join(ROOT, "desktop/tauri.conf.json"), "utf8")).app.security.csp;
+const PAGE_CSP = fs.readFileSync(path.join(ROOT, "desktop/src/dashboard.rs"), "utf8").match(/const PAGE_POLICY: &str = "([^"]+)";/)[1];
 const CHROME = process.env.CHROME || "chromium";
 
 class CDP {
@@ -19,6 +25,7 @@ class CDP {
     this.ws = new WebSocket(wsUrl);
     this.id = 0;
     this.pending = new Map();
+    this.handlers = new Map();
     this.ready = new Promise((resolve, reject) => {
       this.ws.addEventListener("open", resolve);
       this.ws.addEventListener("error", reject);
@@ -30,7 +37,7 @@ class CDP {
         this.pending.delete(msg.id);
         if (msg.error) reject(new Error(msg.error.message || JSON.stringify(msg.error)));
         else resolve(msg.result);
-      }
+      } else if (msg.method) this.handlers.get(msg.method)?.(msg.params, msg.sessionId);
     });
   }
   send(method, params = {}, sessionId = undefined) {
@@ -50,6 +57,9 @@ async function launchChrome() {
   const proc = spawn(CHROME, [
     "--headless=new",
     "--disable-gpu",
+    // Frames stay in the page's process, so one session sees them all.
+    "--disable-site-isolation-trials",
+    "--disable-features=IsolateSandboxedIframes,IsolateOrigins,site-per-process",
     "--no-sandbox",
     "--disable-dev-shm-usage",
     "--force-device-scale-factor=1",
@@ -82,6 +92,56 @@ async function launchChrome() {
   };
 }
 
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" };
+
+// The app's files under the app's policy, and drawn pages under theirs.
+// Anything else is refused and noted.
+async function serve(cdp, sid, refused) {
+  cdp.handlers.set("Fetch.requestPaused", async ({ requestId, request }, from) => {
+    const answer = (status, type, csp, body) => cdp.send("Fetch.fulfillRequest", {
+      requestId, responseCode: status, body: Buffer.from(body).toString("base64"),
+      responseHeaders: [{ name: "Content-Type", value: type }, { name: "Content-Security-Policy", value: csp }],
+    }, from);
+    const url = new URL(request.url);
+    if (url.origin === APP) {
+      const file = path.join(UI, url.pathname);
+      if (!fs.existsSync(file)) return answer(404, "text/plain", APP_CSP, "");
+      return answer(200, TYPES[path.extname(file)] || "application/octet-stream", APP_CSP, fs.readFileSync(file));
+    }
+    if (url.origin === PAGE) {
+      const html = await evalIn(cdp, sid, `window.__drawn[${JSON.stringify(url.pathname.slice(1))}] ?? null`);
+      return answer(html == null ? 404 : 200, "text/html; charset=utf-8", PAGE_CSP, html ?? "");
+    }
+    refused.push(request.url);
+    return cdp.send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" }, from);
+  });
+  await cdp.send("Fetch.enable", { patterns: [{ urlPattern: "http*" }] }, sid);
+}
+
+// The open page's document, and a computed style in it. Read through the
+// DevTools DOM: the page itself runs no script.
+async function framed(cdp, sid) {
+  await cdp.send("DOM.enable", {}, sid);
+  await cdp.send("CSS.enable", {}, sid);
+  const { root } = await cdp.send("DOM.getDocument", { depth: -1, pierce: true }, sid);
+  const find = (node) => node.nodeName === "IFRAME" ? node : [...(node.children || [])].map(find).find(Boolean);
+  const doc = find(root)?.contentDocument;
+  if (!doc) throw new Error("no page document in the frame");
+  return {
+    url: doc.documentURL,
+    async text(selector) {
+      const { nodeId } = await cdp.send("DOM.querySelector", { nodeId: doc.nodeId, selector }, sid);
+      return nodeId ? (await cdp.send("DOM.getOuterHTML", { nodeId }, sid)).outerHTML : "";
+    },
+    async style(selector, name) {
+      const { nodeId } = await cdp.send("DOM.querySelector", { nodeId: doc.nodeId, selector }, sid);
+      if (!nodeId) throw new Error(`the page has no ${selector}`);
+      const { computedStyle } = await cdp.send("CSS.getComputedStyleForNode", { nodeId }, sid);
+      return computedStyle.find((p) => p.name === name)?.value;
+    },
+  };
+}
+
 const MOCK_HOST = `
 (() => {
   const now = Math.floor(Date.now() / 1000);
@@ -93,8 +153,18 @@ const MOCK_HOST = `
   window.__pendingViewPage = [];
   window.__holdViewPage = false;
   const pages = {
-    v1: "<!doctype html><html><body><h1>Household money</h1><p>All square.</p></body></html>",
+    // Styled the way the box styles a page, and trying what a page may not do.
+    v1: "<!doctype html><html><head><style>h1 { color: rgb(12, 34, 56); }</style></head><body>" +
+      "<h1>Household money</h1><p style='padding-left: 17px'>All square.</p><div id='drawn'></div>" +
+      "<img src='http://elsewhere.test/pixel.png'>" +
+      "<script>document.getElementById('drawn').textContent = 'a script ran';</scr" + "ipt></body></html>",
     v2: "<!doctype html><html><body><h1>Lisbon trip</h1><p>Flight at 08:15.</p></body></html>",
+  };
+  window.__drawn = {};
+  let drawn = 0;
+  const draw = html => {
+    window.__drawn[++drawn] = html;
+    return { page: String(drawn), scripted: html.includes("<scr" + "ipt") };
   };
   const responses = {
     start: { paired: true, locked: false, kept: true, person: "Sam", box_name: "Test box", version: "0.9.4" },
@@ -119,8 +189,10 @@ const MOCK_HOST = `
       notices: [{ seq: 1, title: "Seed order dispatched.", text: "", at: now - 3600 }],
     },
   };
+  if (window.top !== window) return;
   window.__TAURI__ = {
     core: {
+      convertFileSrc: (path, scheme) => "http://" + scheme + ".localhost/" + encodeURIComponent(path),
       invoke: async (cmd, args) => {
         window.__calls.push({ cmd, args });
         if (cmd === "zoom_get") return window.__scale;
@@ -136,12 +208,12 @@ const MOCK_HOST = `
         }
         if (cmd === "view_page") {
           const resolvePage = () => {
-            if (pages[args.id]) return pages[args.id];
+            if (pages[args.id]) return draw(pages[args.id]);
             throw new Error("no such view");
           };
           if (window.__holdViewPage) {
             return new Promise((resolve, reject) => {
-              window.__pendingViewPage.push({ id: args.id, resolve, reject });
+              window.__pendingViewPage.push({ id: args.id, resolve: html => resolve(draw(html)), reject });
             });
           }
           return resolvePage();
@@ -176,7 +248,9 @@ try {
     width: 1280, height: 800, deviceScaleFactor: 1, mobile: false,
   }, sid);
   await chrome.cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: MOCK_HOST }, sid);
-  await chrome.cdp.send("Page.navigate", { url: INDEX_URL }, sid);
+  const refused = [];
+  await serve(chrome.cdp, sid, refused);
+  await chrome.cdp.send("Page.navigate", { url: APP + "/index.html" }, sid);
 
   // Wait for dashboard to render
   await evalIn(chrome.cdp, sid, `
@@ -190,6 +264,27 @@ try {
       tick();
     })
   `);
+
+  // A page opens styled, under its own policy: no script, no network.
+  await evalIn(chrome.cdp, sid, `document.querySelector('#s-dashboard [data-view=v1]').click(); new Promise(r => setTimeout(r, 300))`);
+  const page = await framed(chrome.cdp, sid);
+  const expect = (got, want, what) => { if (got !== want) throw new Error(`${what}: expected ${want}, got ${got}`); };
+  expect(page.url, `${PAGE}/1`, "the frame's address");
+  expect(await page.style("h1", "color"), "rgb(12, 34, 56)", "colour from the page's <style>");
+  expect(await page.style("p", "padding-left"), "17px", "padding from a style attribute");
+  expect(await page.text("#drawn"), '<div id="drawn"></div>', "the page's script must not run");
+  expect(refused.length, 0, "requests that left the page");
+  // A dashboard that loads slowly, or not at all, does not keep the page open.
+  await evalIn(chrome.cdp, sid, `(async () => {
+    window.__holdDashboard = true;
+    document.querySelector('#s-dashboard .view-page button').click();
+    const row = () => document.activeElement.dataset.view;
+    if (row() !== 'v1' || !document.querySelector('#s-dashboard .dash')) throw new Error('Back should return to the row at once');
+    window.__holdDashboard = false;
+    window.__pendingDashboard.shift().resolve();
+    await new Promise(r => setTimeout(r, 50));
+    if (row() !== 'v1') throw new Error('a refresh should leave the keyboard on the row');
+  })()`);
 
   const report = await evalIn(chrome.cdp, sid, `
     (async () => {
@@ -250,7 +345,9 @@ try {
       let frame = document.querySelector('#s-dashboard iframe.view-frame');
       assert(frame && !frame.hidden, 'iframe should be visible after click');
       assert(frame.getAttribute('sandbox') === '', 'iframe must be sandboxed');
-      assert(frame.srcdoc.includes('Household money'), 'iframe srcdoc should contain page HTML');
+      const shown = () => window.__drawn[new URL(document.querySelector('#s-dashboard iframe.view-frame').src).pathname.slice(1)];
+      assert(shown().includes('Household money'), 'the frame should read the drawn page');
+      assert(/drawn by a script/.test(document.querySelector('#s-dashboard .view-page .empty').textContent), 'a page that needs a script should say so');
 
       // Back button returns to dashboard
       document.querySelector('#s-dashboard .view-page button').click();
@@ -263,11 +360,12 @@ try {
       rowsAgain[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
       await wait(50);
       frame = document.querySelector('#s-dashboard iframe.view-frame');
-      assert(frame && !frame.hidden && frame.srcdoc.includes('Lisbon trip'), 'Enter should open Lisbon trip page');
+      assert(frame && !frame.hidden && shown().includes('Lisbon trip') && document.querySelector('#s-dashboard .view-page .empty').hidden, 'Enter should open Lisbon trip page');
 
       document.querySelector('#s-dashboard').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       await wait(50);
       assert(document.querySelector('#s-dashboard .dash'), 'Escape should close page view');
+      assert(document.activeElement.dataset.view === 'v2', 'the keyboard should be back on the row that was opened');
 
       // 4. Stale/delayed dashboard IPC must not overwrite an open page view or fresh reload
       window.__holdDashboard = true;
@@ -322,7 +420,7 @@ try {
       firstFetch.resolve('<!doctype html><html><body><h1>Stale page</h1></body></html>');
       await wait(30);
       frame = document.querySelector('#s-dashboard iframe.view-frame');
-      assert(frame && frame.srcdoc.includes('Fresh page'), 'stale view_page must not overwrite fresh draw');
+      assert(frame && shown().includes('Fresh page'), 'stale view_page must not overwrite fresh draw');
       window.__holdViewPage = false;
       document.querySelector('#s-dashboard .view-page button').click();
       await wait(50);

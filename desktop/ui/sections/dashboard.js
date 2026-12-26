@@ -6,6 +6,7 @@
   root.dataset.pane = 'main';
   let timer = 0;
   let openPage = null; // { id, title } when a page view is open
+  let behind = null;   // the dashboard an open page covers
   let loadGen = 0;
   let pageGen = 0;
 
@@ -123,16 +124,26 @@
     if (d.views.length) {
       group(side, 'Pages', list(d.views.map(v => {
         const row = item(v.title, v.about, ago(v.updated_at));
+        row.dataset.view = v.id;
         return pick(row, false, () => openView(v));
       })));
     }
+    // The rows are new: the keyboard stays on the page row it was on.
+    const at = root.contains(document.activeElement) ? document.activeElement.dataset.view : '';
     root.replaceChildren(dash);
+    if (at) focusRow(at);
+  }
+
+  function focusRow(id) {
+    const row = [...root.querySelectorAll('[data-view]')].find(r => r.dataset.view === id);
+    if (row) row.focus();
   }
 
   async function openView(v) {
     loadGen++;
     pageGen++;
     openPage = { id: v.id, title: v.title };
+    behind = root.firstElementChild;
     clearInterval(timer);
     sprite.banner('');
 
@@ -171,10 +182,12 @@
     status.textContent = 'Loading…';
     frame.hidden = true;
     try {
-      const html = await call('view_page', { id: v.id });
+      const drawn = await call('view_page', { id: v.id });
       if (gen !== pageGen || !openPage || openPage.id !== v.id) return;
-      frame.srcdoc = typeof html === 'string' ? html : '';
-      status.hidden = true;
+      // Its own address, so that it has its own policy and not the window's.
+      frame.src = window.__TAURI__.core.convertFileSrc(drawn.page, 'sprite-page');
+      status.hidden = !drawn.scripted;
+      status.textContent = drawn.scripted ? 'Parts of this page are drawn by a script, which Sprite does not run on the desktop.' : '';
       frame.hidden = false;
     } catch (e) {
       if (gen !== pageGen || !openPage || openPage.id !== v.id) return;
@@ -185,8 +198,12 @@
 
   function closeView() {
     if (!openPage) return;
+    const { id } = openPage;
     openPage = null;
     pageGen++;
+    root.replaceChildren(behind);
+    behind = null;
+    focusRow(id);
     load();
     clearInterval(timer);
     timer = setInterval(() => { if (!openPage) load(); }, 30000);

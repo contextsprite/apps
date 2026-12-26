@@ -343,6 +343,10 @@ fn main() {
         })
         .manage(Zoom::load(config))
         .manage(notes::Open::default())
+        .manage(dashboard::Pages::default())
+        .register_uri_scheme_protocol(dashboard::PAGE_SCHEME, |ctx, request| {
+            ctx.app_handle().state::<dashboard::Pages>().answer(request.uri().path())
+        })
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Focused(true)) {
                 if let Some(wv) = window.app_handle().get_webview_window(window.label()) {
