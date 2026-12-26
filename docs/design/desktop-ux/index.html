@@ -40,6 +40,10 @@
     .stack { gap: 16px; }
     figcaption { font-size: 12px; }
   }
+  /* A full capture shown narrower than this would shrink its 11 px overlay names under 9 px,
+     so it steps aside and the name strips under it carry the labels at reading size. */
+  @media (max-width: 1095px) { .grid-wide { display: none; } }
+  @media (max-width: 784px) { .grid-small { display: none; } }
   @media (max-width: 520px) {
     body { padding: 8px; }
   }
@@ -1162,34 +1166,64 @@
 
 <section class="block">
 <h2>Grid guide</h2>
-<p>Horizontal layout follows ten named keylines per pane, all on the 4 px unit (alignment rule 2 in <a href="review.md">review.md</a>). Every left and right edge of text, widgets, hairlines and fills sits on one, and <a href="align-check.mjs">align-check.mjs</a> fails anything that does not. Add <code>#grid</code> to a live page's address (<code>#light-grid</code>, <code>#dark-grid</code>) to draw them: pink is where things start, blue where they end, dotted pink the text step after a checkbox, dotted orange the edge of a fill that hangs outside its text.</p>
+<p>Horizontal layout follows ten named keylines per pane, all on the 4 px unit (alignment rule 2 in <a href="review.md">review.md</a>). A hairline or fill sits on them at both ends. Text and widgets have their own width, so the check places one edge: a left edge on a start line, a right edge on an end line, or a chain of 4 px gaps — 0, 4, 8, 12 or 16 px — from a neighbour on the same line that is itself on a keyline or placed by the same rule. <a href="align-check.mjs">align-check.mjs</a> fails anything that meets none of these. Add <code>#grid</code> to a live page's address (<code>#light-grid</code>, <code>#dark-grid</code>) to draw them: pink is where things start, blue where they end, dotted pink the one and two text steps after a checkbox (two steps is the time column in a tile), dotted orange the edge of a fill that hangs outside its text. Every name is clamped inside the window, staggered to a free row rather than overlap a neighbour, kept off the page's text, controls and icons, and painted above every line on an opaque background, so no keyline strikes through a name. Names are 11 px; a full 1280 capture shown narrower than 1095 px would shrink them under 9 px, so below that width the full captures step aside and the name strips under each one show every name at reading size. <a href="grid-labels-check.mjs">grid-labels-check.mjs</a> measures every name's box in headless Chromium (inside the window, off other names, off text, controls and icons, above the lines, whole in one of the two name strips), refreshes these captures, and re-checks this section at 850x390 and 1280x800.</p>
 <div class="stack">
   <figure>
     <figcaption><span><strong>Dashboard, 1280 by 800</strong> <span class="meta">— three columns of 320 with 32 between; rows span two, the side column is the third</span></span><span class="links"><a href="after/shots/grid-dashboard-light-1280.png">full-size PNG</a> · <a href="after/dashboard.html#light-grid">open live page with the grid</a></span></figcaption>
-    <a href="after/shots/grid-dashboard-light-1280.png"><img src="after/shots/grid-dashboard-light-1280.png" alt="Dashboard with the grid guide drawn over it, light, 1280 by 800"></a>
+    <a class="grid-wide" href="after/shots/grid-dashboard-light-1280.png"><img src="after/shots/grid-dashboard-light-1280.png" alt="Dashboard with the grid guide drawn over it, light, 1280 by 800"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Dashboard 1280, names at reading size</strong> <span class="meta">— the name strip, left part then right part</span></span><span class="links"><a href="after/shots/grid-dashboard-light-1280-labels-left.png">left PNG</a> · <a href="after/shots/grid-dashboard-light-1280-labels-right.png">right PNG</a></span></figcaption>
+    <a href="after/shots/grid-dashboard-light-1280-labels-left.png"><img src="after/shots/grid-dashboard-light-1280-labels-left.png" alt="Left part of the Dashboard 1280 grid capture's name strip"></a>
+    <a href="after/shots/grid-dashboard-light-1280-labels-right.png"><img src="after/shots/grid-dashboard-light-1280-labels-right.png" alt="Right part of the Dashboard 1280 grid capture's name strip"></a>
   </figure>
   <figure>
     <figcaption><span><strong>Notes, 1280 by 800</strong> <span class="meta">— list 232; the note is the 620 reading column, centred</span></span><span class="links"><a href="after/shots/grid-notes-light-1280.png">full-size PNG</a> · <a href="after/notes.html#light-grid">open live page with the grid</a></span></figcaption>
-    <a href="after/shots/grid-notes-light-1280.png"><img src="after/shots/grid-notes-light-1280.png" alt="Notes with the grid guide drawn over it, light, 1280 by 800"></a>
+    <a class="grid-wide" href="after/shots/grid-notes-light-1280.png"><img src="after/shots/grid-notes-light-1280.png" alt="Notes with the grid guide drawn over it, light, 1280 by 800"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Notes 1280, names at reading size</strong> <span class="meta">— the name strip, left part then right part</span></span><span class="links"><a href="after/shots/grid-notes-light-1280-labels-left.png">left PNG</a> · <a href="after/shots/grid-notes-light-1280-labels-right.png">right PNG</a></span></figcaption>
+    <a href="after/shots/grid-notes-light-1280-labels-left.png"><img src="after/shots/grid-notes-light-1280-labels-left.png" alt="Left part of the Notes 1280 grid capture's name strip"></a>
+    <a href="after/shots/grid-notes-light-1280-labels-right.png"><img src="after/shots/grid-notes-light-1280-labels-right.png" alt="Right part of the Notes 1280 grid capture's name strip"></a>
   </figure>
   <figure>
     <figcaption><span><strong>Workflows, 1280 by 800</strong> <span class="meta">— list 300; the opened workflow ends at inset + read</span></span><span class="links"><a href="after/shots/grid-workflows-light-1280.png">full-size PNG</a> · <a href="after/workflows.html#light-grid">open live page with the grid</a></span></figcaption>
-    <a href="after/shots/grid-workflows-light-1280.png"><img src="after/shots/grid-workflows-light-1280.png" alt="Workflows with the grid guide drawn over it, light, 1280 by 800"></a>
+    <a class="grid-wide" href="after/shots/grid-workflows-light-1280.png"><img src="after/shots/grid-workflows-light-1280.png" alt="Workflows with the grid guide drawn over it, light, 1280 by 800"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Workflows 1280, names at reading size</strong> <span class="meta">— the name strip, left part then right part</span></span><span class="links"><a href="after/shots/grid-workflows-light-1280-labels-left.png">left PNG</a> · <a href="after/shots/grid-workflows-light-1280-labels-right.png">right PNG</a></span></figcaption>
+    <a href="after/shots/grid-workflows-light-1280-labels-left.png"><img src="after/shots/grid-workflows-light-1280-labels-left.png" alt="Left part of the Workflows 1280 grid capture's name strip"></a>
+    <a href="after/shots/grid-workflows-light-1280-labels-right.png"><img src="after/shots/grid-workflows-light-1280-labels-right.png" alt="Right part of the Workflows 1280 grid capture's name strip"></a>
   </figure>
 </div>
 <h3>900 by 600</h3>
 <div class="stack small">
   <figure>
     <figcaption><span><strong>Dashboard, 900 by 600</strong> <span class="meta">— two columns fit; the side groups stack below</span></span><span class="links"><a href="after/shots/grid-dashboard-light-900.png">full-size PNG</a> · <a href="after/dashboard.html#light-grid">open live page with the grid</a></span></figcaption>
-    <a href="after/shots/grid-dashboard-light-900.png"><img src="after/shots/grid-dashboard-light-900.png" alt="Dashboard with the grid guide drawn over it, light, 900 by 600"></a>
+    <a class="grid-small" href="after/shots/grid-dashboard-light-900.png"><img src="after/shots/grid-dashboard-light-900.png" alt="Dashboard with the grid guide drawn over it, light, 900 by 600"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Dashboard 900, names at reading size</strong> <span class="meta">— the name strip, left part then right part</span></span><span class="links"><a href="after/shots/grid-dashboard-light-900-labels-left.png">left PNG</a> · <a href="after/shots/grid-dashboard-light-900-labels-right.png">right PNG</a></span></figcaption>
+    <a href="after/shots/grid-dashboard-light-900-labels-left.png"><img src="after/shots/grid-dashboard-light-900-labels-left.png" alt="Left part of the Dashboard 900 grid capture's name strip"></a>
+    <a href="after/shots/grid-dashboard-light-900-labels-right.png"><img src="after/shots/grid-dashboard-light-900-labels-right.png" alt="Right part of the Dashboard 900 grid capture's name strip"></a>
   </figure>
   <figure>
     <figcaption><span><strong>Notes, 900 by 600</strong> <span class="meta">— list 200; the note runs from the inset to the right inset</span></span><span class="links"><a href="after/shots/grid-notes-light-900.png">full-size PNG</a> · <a href="after/notes.html#light-grid">open live page with the grid</a></span></figcaption>
-    <a href="after/shots/grid-notes-light-900.png"><img src="after/shots/grid-notes-light-900.png" alt="Notes with the grid guide drawn over it, light, 900 by 600"></a>
+    <a class="grid-small" href="after/shots/grid-notes-light-900.png"><img src="after/shots/grid-notes-light-900.png" alt="Notes with the grid guide drawn over it, light, 900 by 600"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Notes 900, names at reading size</strong> <span class="meta">— the name strip, left part then right part</span></span><span class="links"><a href="after/shots/grid-notes-light-900-labels-left.png">left PNG</a> · <a href="after/shots/grid-notes-light-900-labels-right.png">right PNG</a></span></figcaption>
+    <a href="after/shots/grid-notes-light-900-labels-left.png"><img src="after/shots/grid-notes-light-900-labels-left.png" alt="Left part of the Notes 900 grid capture's name strip"></a>
+    <a href="after/shots/grid-notes-light-900-labels-right.png"><img src="after/shots/grid-notes-light-900-labels-right.png" alt="Right part of the Notes 900 grid capture's name strip"></a>
   </figure>
   <figure>
     <figcaption><span><strong>Workflows, 900 by 600</strong> <span class="meta">— list 200; rows run to the right inset</span></span><span class="links"><a href="after/shots/grid-workflows-light-900.png">full-size PNG</a> · <a href="after/workflows.html#light-grid">open live page with the grid</a></span></figcaption>
-    <a href="after/shots/grid-workflows-light-900.png"><img src="after/shots/grid-workflows-light-900.png" alt="Workflows with the grid guide drawn over it, light, 900 by 600"></a>
+    <a class="grid-small" href="after/shots/grid-workflows-light-900.png"><img src="after/shots/grid-workflows-light-900.png" alt="Workflows with the grid guide drawn over it, light, 900 by 600"></a>
+  </figure>
+  <figure>
+    <figcaption><span><strong>Workflows 900, names at reading size</strong> <span class="meta">— the name strip, left part then right part</span></span><span class="links"><a href="after/shots/grid-workflows-light-900-labels-left.png">left PNG</a> · <a href="after/shots/grid-workflows-light-900-labels-right.png">right PNG</a></span></figcaption>
+    <a href="after/shots/grid-workflows-light-900-labels-left.png"><img src="after/shots/grid-workflows-light-900-labels-left.png" alt="Left part of the Workflows 900 grid capture's name strip"></a>
+    <a href="after/shots/grid-workflows-light-900-labels-right.png"><img src="after/shots/grid-workflows-light-900-labels-right.png" alt="Right part of the Workflows 900 grid capture's name strip"></a>
   </figure>
 </div>
 </section>

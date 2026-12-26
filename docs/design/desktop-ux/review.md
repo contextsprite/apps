@@ -145,14 +145,14 @@ Rules 1 and 2 come first in the script too, each reported on its own:
    text 1 px lower than a button and `+` is drawn 1 px below the capitals' middle; both are lifted
    in the stylesheet.
 2. **Every edge sits on a keyline (the horizontal grid).** Each pane has a small set of named
-   vertical keylines, all on the 4 px unit, defined as `--key-*` variables. Every left and right
-   edge of text, widgets, hairlines and fills lies on one within 0.5 px. Text and widgets have
-   their own width, so one edge is placed: a left edge on a start line, a right edge on an end
-   line, or the item follows (or leads) a neighbour on its line that is on a keyline, by a gap of
-   0, 4, 8, 12 or 16 px. Hairlines and fills are placed at both ends. Off the grid by rule, and
-   counted by the script: text inside a button, badge, pill or key hint (centred in it, rule 1),
-   centred text such as an empty state, and the rail's icons (centred on the rail's axis). See
-   "The grid guide" below for the names.
+   vertical keylines, all on the 4 px unit, defined as `--key-*` variables. Hairlines and fills
+   lie on one at both ends, within 0.5 px. Text and widgets have their own width, so the check
+   places one edge: a left edge on a start line, a right edge on an end line, or the item
+   follows (or leads) a neighbour on its line by a gap of 0, 4, 8, 12 or 16 px, where that
+   neighbour is itself on a keyline or placed by the same gap rule, so a chain of gaps reaches
+   back to a keyline. Off the grid by rule, and counted by the script: text inside a button,
+   badge, pill or key hint (centred in it, rule 1), centred text such as an empty state, and
+   the rail's icons (centred on the rail's axis). See "The grid guide" below for the names.
 3. **One left edge per pane.** A pane's title-strip heading, group headings, row text (or leading
    checkbox), and hairlines start at the same x coordinate (within < 1 px).
 4. **One baseline per row.** All text on a single-line row (primary text, secondary `<small>`, and
@@ -226,9 +226,11 @@ Not edges, so not measured: the mark beside a paragraph the box changed (a shado
 left of the reading column).
 
 **The overlay.** On the mock pages add `#grid` to the address; it combines with the theme as
-`#dark-grid` or `#light-grid`. Start lines are pink, end lines blue, the text step dotted pink,
-hang lines dotted orange, with the names at the top. It is a fixed layer that takes no clicks and
-moves nothing. Captures are in `index.html` under "Grid guide".
+`#dark-grid` or `#light-grid`. Start lines are pink, end lines blue, the one and two text steps
+dotted pink, hang lines dotted orange, with the names at the top. Every name is clamped inside
+the window and staggered to a free row rather than overlap a neighbour, and no name covers the
+page's own text, controls or icons (`grid-labels-check.mjs` measures this). It is a fixed layer that takes no clicks and moves nothing. Captures are in
+`index.html` under "Grid guide".
 
 **Proposed for the app (not built here):** `Ctrl Shift G` toggles the same overlay.
 `desktop/ui` loads a copy of `keylines.js` and the shortcut calls `spriteKeylines.show(on)`; it
