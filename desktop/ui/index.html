@@ -53,14 +53,17 @@
 
 <main id="app" hidden>
   <aside id="sidebar" data-pane="rail" aria-label="Sections">
+    <!-- Dashboard is the Sprite mark. The others are Lucide icons (message-circle-more, notebook-text,
+         brain, plug, workflow, settings), redrawn on a 16 px grid with a 1.5 px line.
+         Lucide's licence (ISC): licences/lucide-ISC.txt -->
     <nav id="sections">
       <button type="button" data-section="dashboard" title="Dashboard (1)" aria-label="Dashboard"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8.1" r="1.85" fill="currentColor" stroke="none"/><path stroke-width="1.2" d="M8 2.1V6.3M6 3.5C6 5 7 5.5 8 6.2M10 3.5C10 5 9 5.5 8 6.2M3.2 4.8C3.2 5.8 5.8 5.6 7.4 6.4M12.8 4.8C12.8 5.8 10.2 5.6 8.6 6.4M8 11.4V13.9M6.3 10.8L5.1 12.4M9.7 10.8L10.9 12.4M5.1 9.3L3.1 10.1M10.9 9.3L12.9 10.1"/></svg></button>
-      <button type="button" data-section="chat" title="Chat (2)" aria-label="Chat"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.25A1.5 1.5 0 0 1 4.5 2.75h7A1.5 1.5 0 0 1 13 4.25v5a1.5 1.5 0 0 1-1.5 1.5H7l-3 2.5v-2.5H4.5A1.5 1.5 0 0 1 3 9.25z"/></svg></button>
-      <button type="button" data-section="notes" title="Notes (3)" aria-label="Notes"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.25 2h5.5L12.75 5v8a1 1 0 0 1-1 1h-7.5a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z"/><path d="M9.75 2v3h3M5.75 7.5h4.5M5.75 10h3"/></svg></button>
-      <button type="button" data-section="memory" title="Memory (4)" aria-label="Memory"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2 2.5 5 8 8l5.5-3zM2.5 8 8 11l5.5-3M2.5 11 8 14l5.5-3"/></svg></button>
-      <button type="button" data-section="sources" title="Sources (5)" aria-label="Sources"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 9.25V3.75a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v5.5M2.5 9.25h3l1 1.5h3l1-1.5h3v3a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1z"/></svg></button>
-      <button type="button" data-section="workflows" title="Workflows (6)" aria-label="Workflows"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="4.5" cy="4" r="1.5"/><circle cx="4.5" cy="12" r="1.5"/><circle cx="11.5" cy="8" r="1.5"/><path d="M6 4h2a2 2 0 0 1 2 2v.5M6 12h2a2 2 0 0 0 2-2v-.5"/></svg></button>
-      <button type="button" class="bottom" data-section="settings" title="Settings (7)" aria-label="Settings"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h3.5M9 4.5h4.5M2.5 8h7.5M13 8h.5M2.5 11.5h2.5M8 11.5h5.5"/><circle cx="7.5" cy="4.5" r="1.5"/><circle cx="11.5" cy="8" r="1.5"/><circle cx="6.5" cy="11.5" r="1.5"/></svg></button>
+      <button type="button" data-section="chat" title="Chat (2)" aria-label="Chat"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.6 10.6a1.2 1.2 0 0 1 .05.7l-.62 1.95a.6.6 0 0 0 .74.7l2.03-.6a1.2 1.2 0 0 1 .66.06A6 6 0 1 0 2.6 10.6zM5.5 8h.01M8 8h.01M10.5 8h.01"/></svg></button>
+      <button type="button" data-section="notes" title="Notes (3)" aria-label="Notes"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="2" width="10.5" height="12" rx="1.25"/><path d="M2 5h3M2 8h3M2 11h3M8 6h3M8 9h3"/></svg></button>
+      <button type="button" data-section="memory" title="Memory (4)" aria-label="Memory"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.8v8.4M8 3.8a1.8 1.8 0 0 0-3.55-.4A2.2 2.2 0 0 0 2.6 6.6 2.4 2.4 0 0 0 2.9 10.3 2.3 2.3 0 0 0 5.2 13.4 1.9 1.9 0 0 0 8 12.2M8 3.8a1.8 1.8 0 0 1 3.55-.4A2.2 2.2 0 0 1 13.4 6.6 2.4 2.4 0 0 1 13.1 10.3 2.3 2.3 0 0 1 10.8 13.4 1.9 1.9 0 0 1 8 12.2M6 8.4A2.6 2.6 0 0 0 8 6.2 2.6 2.6 0 0 0 10 8.4"/></svg></button>
+      <button type="button" data-section="sources" title="Sources (5)" aria-label="Sources"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 5V2M10 5V2M4 5h8v3.25a2.5 2.5 0 0 1-2.5 2.5h-3A2.5 2.5 0 0 1 4 8.25zM8 10.75V14"/></svg></button>
+      <button type="button" data-section="workflows" title="Workflows (6)" aria-label="Workflows"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2" width="5" height="5" rx="1.25"/><rect x="9" y="9" width="5" height="5" rx="1.25"/><path d="M4.5 7v3A1.5 1.5 0 0 0 6 11.5h3"/></svg></button>
+      <button type="button" class="bottom" data-section="settings" title="Settings (7)" aria-label="Settings"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.56 3.12a1.45 1.45 0 0 1 2.89 0a1.45 1.45 0 0 0 2.06 1.19a1.45 1.45 0 0 1 1.44 2.5a1.45 1.45 0 0 0 0 2.38a1.45 1.45 0 0 1 -1.44 2.5a1.45 1.45 0 0 0 -2.06 1.19a1.45 1.45 0 0 1 -2.89 0a1.45 1.45 0 0 0 -2.06 -1.19a1.45 1.45 0 0 1 -1.44 -2.5a1.45 1.45 0 0 0 0 -2.38A1.45 1.45 0 0 1 4.5 4.31a1.45 1.45 0 0 0 2.06 -1.19z"/><circle cx="8" cy="8" r="1.75"/></svg></button>
     </nav>
   </aside>
   <div id="content">

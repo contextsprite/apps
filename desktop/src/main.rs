@@ -412,7 +412,6 @@ fn main() {
             if let Some(main) = app.get_webview_window("main") {
                 app.state::<Zoom>().apply(&main);
             }
-            theme::watch(app.handle().clone());
             capture::setup(app.handle(), started);
             Ok(())
         })
