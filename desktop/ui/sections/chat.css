@@ -65,6 +65,7 @@
 .msg .md ul, .msg .md ol { margin: 8px 0 0; padding-left: var(--key-text); }
 .msg .md > :is(ul, ol):first-child { margin-top: 0; }
 .msg .md li + li { margin-top: 4px; }
+.msg .md li > :is(p, ul, ol, pre, blockquote, table, h1, h2, h3, h4, h5, h6) { margin-top: 4px; }
 .msg .md blockquote {
   margin: 8px 0 0; padding: 0 0 0 calc(var(--key-text) - 2px);
   border-left: 2px solid var(--sprite-border); color: var(--sprite-muted);
@@ -75,7 +76,7 @@
 .msg .md > table:first-child { margin-top: 0; }
 .msg .md th, .msg .md td { padding: 4px 12px 4px 0; text-align: left; vertical-align: baseline; font-weight: 400; }
 .msg .md th { padding-bottom: 6px; font-size: 12px; font-weight: 600; line-height: 16px; color: var(--sprite-muted); }
-.msg .md th:last-child, .msg .md td:last-child { padding-right: 0; text-align: right; }
+.msg .md th:last-child, .msg .md td:last-child { padding-right: 0; }
 .msg .md .align-right { text-align: right; }
 .msg .md .align-center { text-align: center; }
 

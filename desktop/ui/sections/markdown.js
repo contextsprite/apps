@@ -215,8 +215,9 @@
   const FENCE_RE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
   const HEADING_RE = /^ {0,3}(#{1,6})(?:\s+(.*?))?\s*#*\s*$/;
   const QUOTE_RE = /^ {0,3}>\s?(.*)$/;
-  const UL_RE = /^ {0,3}[-*+]\s+(.*)$/;
-  const OL_RE = /^ {0,3}(\d+)[.)]\s+(.*)$/;
+  // Any indent will do: indented code blocks are not a form this renderer has.
+  const LIST_RE = /^(\s*)(?:[-*+]|(\d{1,9})[.)])\s+(.*)$/;
+  const MAX_DEPTH = 16; // lists and quotes inside each other; deeper ones show as plain lines
   const TABLE_SEP_RE = /^ {0,3}\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)*\|?\s*$/;
 
   function splitTableRow(line) {
@@ -259,13 +260,75 @@
     if (FENCE_RE.test(line)) return true;
     if (HEADING_RE.test(line)) return true;
     if (QUOTE_RE.test(line)) return true;
-    if (UL_RE.test(line)) return true;
-    if (OL_RE.test(line)) return true;
+    if (LIST_RE.test(line)) return true;
     if (isTableStart(lines, i)) return true;
     return false;
   }
 
-  function parseBlocks(text, doc) {
+  // How far a line is indented; a tab counts as four spaces.
+  function indentOf(line) {
+    let n = 0;
+    for (const ch of line) {
+      if (ch === ' ') n++;
+      else if (ch === '\t') n += 4;
+      else break;
+    }
+    return n;
+  }
+
+  // Take up to `n` columns of indent off a line.
+  function dedent(line, n) {
+    const have = indentOf(line);
+    return ' '.repeat(Math.max(0, have - n)) + line.trimStart();
+  }
+
+  // One list from lines[i] on. Returns the list and the index of the first line after it.
+  // A line belongs to an item when it is indented two or more past the item's marker
+  // (people and models rarely indent exactly as far as the marker is wide).
+  function parseList(lines, i, doc, depth) {
+    const first = LIST_RE.exec(lines[i]);
+    const numbered = first[2] !== undefined;
+    const list = doc.createElement(numbered ? 'ol' : 'ul');
+    if (numbered && Number(first[2]) !== 1) list.start = Number(first[2]);
+
+    while (i < lines.length) {
+      const marker = LIST_RE.exec(lines[i]);
+      if (!marker || (marker[2] !== undefined) !== numbered) break;
+      const base = indentOf(lines[i]);
+      const under = [];
+      let blank = false;
+      i++;
+      while (i < lines.length) {
+        const line = lines[i];
+        if (!line.trim()) { under.push(''); blank = true; i++; continue; }
+        const indent = indentOf(line);
+        const next = LIST_RE.exec(line);
+        const inside = indent >= base + 2
+          || (next ? indent > base && (next[2] !== undefined) !== numbered : !blank && !isBlockBoundary(lines, i));
+        if (!inside) break;
+        under.push(line);
+        blank = false;
+        i++;
+      }
+      // Blank lines at the end only separate this item from what follows.
+      while (under.length && !under[under.length - 1]) under.pop();
+
+      const shift = indentOf(under.find(l => indentOf(l) > 0) || '');
+      const rest = under.map(l => dedent(l, shift));
+      const li = doc.createElement('li');
+      renderInline(li, marker[3], doc, false);
+      while (rest.length && !isBlockBoundary(rest, 0)) {
+        li.appendChild(doc.createElement('br'));
+        renderInline(li, rest.shift(), doc, false);
+      }
+      for (const child of parseBlocks(rest.join('\n'), doc, depth + 1)) li.appendChild(child);
+      list.appendChild(li);
+    }
+    return [list, i];
+  }
+
+  function parseBlocks(text, doc, depth = 0) {
+    const nest = depth < MAX_DEPTH;
     const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n');
     const blocks = [];
     let i = 0;
@@ -308,7 +371,7 @@
       }
 
       // Block quote.
-      if (QUOTE_RE.test(lines[i])) {
+      if (nest && QUOTE_RE.test(lines[i])) {
         const start = i;
         const inner = [];
         while (i < lines.length && QUOTE_RE.test(lines[i])) {
@@ -316,7 +379,7 @@
           i++;
         }
         const bq = doc.createElement('blockquote');
-        for (const child of parseBlocks(inner.join('\n'), doc)) bq.appendChild(child);
+        for (const child of parseBlocks(inner.join('\n'), doc, depth + 1)) bq.appendChild(child);
         bq._mdSrc = 'bq:' + lines.slice(start, i).join('\n');
         blocks.push(bq);
         continue;
@@ -364,36 +427,13 @@
         continue;
       }
 
-      // Bulleted list.
-      if (UL_RE.test(lines[i])) {
+      // Bulleted or numbered list, with whatever is indented under its items.
+      if (nest && LIST_RE.test(lines[i])) {
         const start = i;
-        const ul = doc.createElement('ul');
-        while (i < lines.length && UL_RE.test(lines[i])) {
-          const li = doc.createElement('li');
-          renderInline(li, UL_RE.exec(lines[i])[1], doc, false);
-          ul.appendChild(li);
-          i++;
-        }
-        ul._mdSrc = 'ul:' + lines.slice(start, i).join('\n');
-        blocks.push(ul);
-        continue;
-      }
-
-      // Numbered list.
-      if (OL_RE.test(lines[i])) {
-        const start = i;
-        const first = OL_RE.exec(lines[i]);
-        const ol = doc.createElement('ol');
-        const startNum = Number(first[1]);
-        if (Number.isFinite(startNum) && startNum !== 1) ol.start = startNum;
-        while (i < lines.length && OL_RE.test(lines[i])) {
-          const li = doc.createElement('li');
-          renderInline(li, OL_RE.exec(lines[i])[1], doc, false);
-          ol.appendChild(li);
-          i++;
-        }
-        ol._mdSrc = 'ol:' + lines.slice(start, i).join('\n');
-        blocks.push(ol);
+        const [list, end] = parseList(lines, i, doc, depth);
+        i = end;
+        list._mdSrc = 'list:' + lines.slice(start, i).join('\n');
+        blocks.push(list);
         continue;
       }
 

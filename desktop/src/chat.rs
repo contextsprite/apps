@@ -74,34 +74,39 @@ fn validate_external_url(url: &str) -> Result<&str, String> {
     Ok(trimmed)
 }
 
-fn spawn_opener(program: &str, args: &[&str], url: &str) -> Result<(), String> {
+fn spawn_opener(program: &str, url: &str) -> Result<(), String> {
     let clean = validate_external_url(url)?;
-    std::process::Command::new(program)
-        .args(args)
+    let mut child = std::process::Command::new(program)
         .arg(clean)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .spawn()
-        .map(|_| ())
-        .map_err(|e| format!("could not open link: {e}"))
+        .map_err(|e| format!("could not open link: {e}"))?;
+    // Wait for it off to the side: a child nobody waits for stays a zombie until the app exits.
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
 }
 
 /// Open an external http(s) or mailto link in the system browser/handler,
-/// never inside the app or in a new webview window.
+/// never inside the app or in a new webview window. The link goes to the opener
+/// as one argument, never through a shell: `&` in it must stay part of the link.
 #[tauri::command]
 pub fn open_link(url: String) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
-        spawn_opener("open", &[], &url)
-    }
-    #[cfg(target_os = "windows")]
-    {
-        spawn_opener("cmd", &["/C", "start", ""], &url)
+        spawn_opener("open", &url)
     }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
-        spawn_opener("xdg-open", &[], &url)
+        spawn_opener("xdg-open", &url)
+    }
+    #[cfg(not(unix))]
+    {
+        validate_external_url(&url)?;
+        Err("links cannot be opened on this system yet".into())
     }
 }
 
@@ -135,7 +140,7 @@ mod tests {
         std::fs::write(&stub, format!("#!/bin/sh\nprintf '%s' \"$1\" > {}\n", out.display())).unwrap();
         std::fs::set_permissions(&stub, std::fs::Permissions::from_mode(0o755)).unwrap();
 
-        spawn_opener(stub.to_str().unwrap(), &[], "https://example.com/guide").unwrap();
+        spawn_opener(stub.to_str().unwrap(), "https://example.com/guide?a=1&b=2").unwrap();
 
         let mut got = String::new();
         for _ in 0..40 {
@@ -147,7 +152,7 @@ mod tests {
             }
             std::thread::sleep(std::time::Duration::from_millis(25));
         }
-        assert_eq!(got, "https://example.com/guide");
-        assert!(spawn_opener(stub.to_str().unwrap(), &[], "javascript:alert(1)").is_err());
+        assert_eq!(got, "https://example.com/guide?a=1&b=2");
+        assert!(spawn_opener(stub.to_str().unwrap(), "javascript:alert(1)").is_err());
     }
 }

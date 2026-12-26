@@ -119,6 +119,29 @@ const MOCK_HOST = `
         '| --- | ---: |',
         '| Radish | 25 |',
         '| Pea | 60 |',
+        '',
+        '### Beds',
+        '',
+        '- North bed',
+        '    - Radish',
+        '      - Row *one*',
+        '    - Pea',
+        '- South bed',
+        '  continues here',
+        '  1. Dig',
+        '  2. Rake',
+        '',
+        '- West bed',
+        '',
+        '1. Soak',
+        '  - Overnight',
+        '',
+        '2. Sow',
+        '\\t- Thinly',
+        '',
+        '| Bed | Middle | Note |',
+        '| --- | :---: | --- |',
+        '| North | x | Shady |',
       ].join('\\n'),
       thinking: false, failed: false, stopped: false, doing: '', waits: 0, files: [], cards: [],
     },
@@ -239,8 +262,8 @@ try {
         'link click did not invoke open_link with https://example.com/guide'
       );
 
-      check(md.querySelectorAll('ul > li').length === 2, 'bulleted list should have 2 items');
-      check(md.querySelectorAll('ol > li').length === 2, 'numbered list should have 2 items');
+      check(md.querySelectorAll('ul')[0].children.length === 2, 'bulleted list should have 2 items');
+      check(md.querySelectorAll('ol')[0].children.length === 2, 'numbered list should have 2 items');
       const bq = md.querySelector('blockquote');
       check(bq && bq.textContent.includes('Keep the tray out of frost.'), 'blockquote missing');
       const pre = md.querySelector('pre > code');
@@ -253,6 +276,30 @@ try {
       check(table.querySelectorAll('tbody tr').length === 2, 'table should have 2 body rows');
       const trBorder = getComputedStyle(table.querySelector('thead tr')).borderBottomWidth;
       check(parseFloat(trBorder) === 0, 'table row should group by whitespace without hairline border, got ' + trBorder);
+
+      // Nested lists: written with 4, 2 and tab indents, and with blank lines between items.
+      const outline = list => list.tagName.toLowerCase() + '(' + [...list.children].map(li =>
+        [...li.childNodes].map(n => /^(UL|OL)$/.test(n.nodeName) ? outline(n) : n.nodeName === 'BR' ? '/' : n.textContent).join('')
+      ).join(', ') + ')';
+      const lists = [...md.children].filter(n => /^(UL|OL)$/.test(n.nodeName)).map(outline);
+      const wanted = [
+        'ul(Water seedlings, Check soil moisture)',
+        'ol(First step, Second step)',
+        'ul(North bedul(Radishul(Row one), Pea), South bed/continues hereol(Dig, Rake), West bed)',
+        'ol(Soakul(Overnight), Sowul(Thinly))',
+      ];
+      check(JSON.stringify(lists) === JSON.stringify(wanted), 'lists mismatch: ' + JSON.stringify(lists));
+
+      // Table columns follow the separator row only; a last column of text stays on the left.
+      const alignOf = (t, n) => getComputedStyle(md.querySelectorAll('table')[t].querySelectorAll('tbody td')[n]).textAlign;
+      check(alignOf(0, 1) === 'right', 'a ---: column should align right');
+      check(alignOf(1, 1) === 'center', 'a :---: column should be centred');
+      check(alignOf(1, 2) === 'left', 'a plain last column should align left, got ' + alignOf(1, 2));
+
+      // Very deep nesting must not break the page.
+      const deep = document.createElement('div');
+      window.spriteMarkdown.patch(deep, '>'.repeat(20000) + ' deep');
+      check(deep.textContent.includes('deep'), 'deep quotes lost their text');
 
       // 3. Injection cases in msg[2].
       check(window.__xss === undefined, 'XSS executed: ' + window.__xss);
