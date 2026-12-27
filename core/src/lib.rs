@@ -954,6 +954,8 @@ pub struct SourceRow {
     pub last_ok: u64,
     pub error: String,
     pub items: u64,
+    /// For health, which stays on the box: the types the person shares.
+    pub shared: Vec<String>,
     /// Its newest log lines, newest first. Only filled in by `source`.
     pub log: Vec<String>,
 }
@@ -1005,6 +1007,7 @@ fn source_row(s: sprite_proto::SourceInfo) -> SourceRow {
         last_ok: s.last_ok,
         error: s.error,
         items: s.items,
+        shared: s.shared,
         log: s.log.into_iter().map(|l| l.text).collect(),
     }
 }
@@ -1779,6 +1782,12 @@ impl Sprite {
             from_hour,
             to_hour,
             wake,
+            // Not said, so the box keeps what it has: never the defaults,
+            // which would undo what the person chose elsewhere.
+            every_minutes: 0,
+            tokens_a_day: 0,
+            suggest: None,
+            leave_out: None,
         };
         Ok(rounds_row(client_of(&inner)?.put("/v1/rounds", &rounds)?))
     }
@@ -2044,8 +2053,7 @@ impl Sprite {
         let inner = self.lock();
         let change = sprite_proto::SourceChange {
             paused: Some(paused),
-            refresh: false,
-            room: None,
+            ..Default::default()
         };
         Ok(source_row(client_of(&inner)?.post(&format!("/v1/sources/{id}"), &change)?))
     }
@@ -2054,9 +2062,20 @@ impl Sprite {
     pub fn refresh_source(&self, id: String) -> Result<SourceRow> {
         let inner = self.lock();
         let change = sprite_proto::SourceChange {
-            paused: None,
             refresh: true,
-            room: None,
+            ..Default::default()
+        };
+        Ok(source_row(client_of(&inner)?.post(&format!("/v1/sources/{id}"), &change)?))
+    }
+
+    /// Choose what of a source that stays on the box, health, may be read
+    /// by the person's models, and by the assistants and workflows they
+    /// let: these types and no others.
+    pub fn share_source(&self, id: String, kinds: Vec<String>) -> Result<SourceRow> {
+        let inner = self.lock();
+        let change = sprite_proto::SourceChange {
+            shared: Some(kinds),
+            ..Default::default()
         };
         Ok(source_row(client_of(&inner)?.post(&format!("/v1/sources/{id}"), &change)?))
     }

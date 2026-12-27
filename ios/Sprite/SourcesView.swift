@@ -86,7 +86,7 @@ struct PluginsView: View {
                     }
                 }
                 Section {} footer: {
-                    Text("A source brings something of yours into your box: mail, a calendar, and more as plugins are written. What a source brings in is encrypted with your key, and no assistant sees it until you share it.")
+                    Text("A source brings something of yours into your box: mail, a calendar, and more as plugins are written. What a source brings in is encrypted with your key, and no assistant sees it until you share it. Of Health, you choose what may be shared at all.")
                 }
             }
             .navigationTitle("Sources")
@@ -107,6 +107,7 @@ extension ConnectorRow {
         case "weather": return "cloud.sun.fill"
         case "calendar": return "calendar"
         case "location": return "location.fill"
+        case "health": return "heart.fill"
         default: return "puzzlepiece.extension.fill"
         }
     }
@@ -188,7 +189,9 @@ struct PluginView: View {
                     if !accounts.isEmpty { Text("Off, it brings nothing in and does nothing. What it already brought in stays.") }
                 }
 
-                if plugin.fedBy == "phone" {
+                if plugin.id == "health" {
+                    HealthSection(accounts: accounts, feeder: model.health)
+                } else if plugin.fedBy == "phone" {
                     LocationSection(plugin: plugin, accounts: accounts, feeder: model.location)
                 } else if !plugin.settings.contains(where: \.required) {
                     // Nothing to sign in to: it is either on your box for you, or not.
@@ -274,7 +277,7 @@ struct PluginView: View {
     /// The plugin's manifest, in sentences.
     private func permissions(_ plugin: ConnectorRow) -> [Permission] {
         var out: [Permission] = []
-        let kinds = plugin.writes.map { ["event": "calendar events", "location": "where you are", "place": "places you name"][$0] ?? $0 }.joined(separator: ", ")
+        let kinds = plugin.writes.map { ["event": "calendar events", "location": "where you are", "place": "places you name", "health_activity": "steps and exercise for each day", "health_heart": "heart rate", "health_weight": "weight", "workout": "workouts"][$0] ?? $0 }.joined(separator: ", ")
         if !kinds.isEmpty { out.append(Permission(symbol: "tray.and.arrow.down", text: "Brings in: \(kinds)")) }
         let servers = plugin.reaches.contains("*:443") ? "any public website, and nothing on your own network"
             : plugin.reaches.contains { $0.hasPrefix("home:") } ? "only the address you give, on your home network or your VPN"
@@ -334,6 +337,7 @@ struct PluginView: View {
             do {
                 for account in accounts { try await model.core { try $0.removeSource(id: account.id) } }
                 if id == "location" { model.location.stop() }
+                if id == "health" { model.health.stop() }
                 await model.loadOverview()
                 dismiss()
             } catch { problem = model.text(error) }

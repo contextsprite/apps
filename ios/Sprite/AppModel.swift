@@ -99,6 +99,8 @@ final class AppModel: ObservableObject {
     let browser: BrowserController
     /// Sends this phone's position to the box, when the person turned that on.
     let location: LocationFeeder
+    /// Sends summaries from Apple Health to the box, when the person turned that on.
+    let health: HealthFeeder
     private let work = DispatchQueue(label: "sprite.core", qos: .userInitiated)
     private var watching = false
 
@@ -106,6 +108,7 @@ final class AppModel: ObservableObject {
         sprite = Core.shared
         browser = BrowserController(sprite: Core.shared)
         location = LocationFeeder(sprite: sprite)
+        health = HealthFeeder(sprite: sprite)
         paired = sprite.isPaired()
         joinWaiting = sprite.joinWaiting()
         notes = sprite.notes()
@@ -198,6 +201,7 @@ final class AppModel: ObservableObject {
         // Unpairing is not switching it off: the next box gets a lease again.
         if backgroundUnlock { await dropLease() }
         location.stop()
+        health.stop()
         do { try await core { try $0.forget() } } catch { show(error) }
         paired = false
         joinWaiting = false
@@ -431,7 +435,9 @@ final class AppModel: ObservableObject {
         var seen: [String] = []
         for plugin in plugins where mine.contains(plugin.id) {
             // A named place is a setting, not something that happens.
-            for kind in plugin.writes where kind != "place" && !seen.contains(kind) { seen.append(kind) }
+            // Of health, a workflow reads only what is shared.
+            let open = plugin.id == "health" ? sources.filter { $0.connector == "health" }.flatMap(\.shared) : plugin.writes
+            for kind in open where kind != "place" && !seen.contains(kind) { seen.append(kind) }
         }
         return seen
     }
@@ -442,6 +448,11 @@ final class AppModel: ObservableObject {
             do { _ = try await core { try $0.pauseSource(id: source.id, paused: !on) } } catch { show(error) }
             // Off means this phone stops watching where it is, too.
             if connector == "location" { if on { location.start(source: source.id) } else { location.stop() } }
+            if connector == "health" {
+                if !on { health.stop() } else if HealthFeeder.available {
+                    do { try await health.start(source: source.id) } catch { show(error) }
+                }
+            }
         }
         await loadOverview()
     }
@@ -485,6 +496,8 @@ final class AppModel: ObservableObject {
         // Places named from chat are watched from here on.
         await location.loadPlaces()
         location.flush()
+        // Not waited for: the first time it reads three months.
+        Task { await health.sendIfDue() }
     }
 
     func show(_ error: Error) {

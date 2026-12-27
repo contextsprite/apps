@@ -258,6 +258,11 @@ pub struct NoticeRow {
     /// The box found a newer version of itself; it is installed from
     /// "Your box".
     pub about_update: bool,
+    /// Whether the person can say how useful it was (`answer_notice`);
+    /// false from a box too old to be told.
+    pub judged: bool,
+    /// What they said: `useful`, `later`, `less`, or empty.
+    pub answer: String,
 }
 
 /// A place on a card's map.
@@ -553,6 +558,14 @@ impl Sprite {
         Ok(())
     }
 
+    /// The person says how useful a notice was: `useful`, `later` (away
+    /// until tomorrow) or `less` (away, and less like it).
+    pub fn answer_notice(&self, seq: u64, answer: String) -> Result<()> {
+        let inner = self.lock();
+        let _: serde_json::Value = client_of(&inner)?.post(&format!("/v1/notices/{seq}/answer"), &sprite_proto::NoticeAnswer { answer })?;
+        Ok(())
+    }
+
     /// The latest things the box told this person, newest first.
     pub fn notices(&self, limit: u32) -> Result<Vec<NoticeRow>> {
         let inner = self.lock();
@@ -568,6 +581,8 @@ impl Sprite {
                 about_update: n.by == "update",
                 run: n.run,
                 choices: n.choices,
+                judged: n.judged,
+                answer: n.answer,
             })
             .collect())
     }

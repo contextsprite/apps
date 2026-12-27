@@ -126,9 +126,12 @@ struct AssistantsView: View {
         loaded = true
     }
 
-    /// The plugins the person has set up, which an assistant could be given.
+    /// The plugins the person has set up, which an assistant could be
+    /// given. Health is among them once a part of it is shared.
     private var shareable: [ConnectorRow] {
-        model.plugins.filter { plugin in plugin.id != "mail" && model.sources.contains { $0.connector == plugin.id } }
+        model.plugins.filter { plugin in
+            plugin.id != "mail" && model.sources.contains { $0.connector == plugin.id && (plugin.id != "health" || !$0.shared.isEmpty) }
+        }
     }
 
     private func share(_ assistant: AssistantRow, plugin: String, _ level: String) {
