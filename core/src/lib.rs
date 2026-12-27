@@ -16,6 +16,7 @@ pub use browser::{BrowserHistoryRow, BrowserStepRow};
 pub use devices::{CarriedSprite, DeviceRow, JoinCodeRow, JoinWait, SECRET_PERSON};
 mod lease;
 mod lines;
+mod mind;
 mod local;
 mod workflows;
 

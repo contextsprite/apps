@@ -1,14 +1,17 @@
 import MapKit
 import SwiftUI
 
-/// The Today tab: what waits for the person's answer, what their day
-/// holds, and what they keep on the box: notes, workflows and views.
+/// The Mind tab: what is on Sprite's mind, what waits for the person's
+/// answer, and under it their day and what they keep on the box: notes,
+/// workflows and views. A box from before Mind shows the last three.
 /// One list with one left edge, the title's. Nothing here is about the
 /// box or how it is set up; that lives under Box.
 struct DashboardView: View {
     @EnvironmentObject var model: AppModel
 
     @State private var path: [Page] = []
+    /// The thing on Sprite's mind that is open.
+    @State private var openThing: String?
 
     private enum Page: String, Hashable {
         case tasks = "To do"
@@ -20,8 +23,23 @@ struct DashboardView: View {
         case workflows = "Workflows"
     }
 
+    /// What waits for the person and is not among what is on Sprite's mind.
     private var waiting: Int {
-        model.attentionItems.count
+        waitingCards.count + waitingNotices.count + model.waitingApprovals + model.waitingWorkflows
+    }
+
+    private var onMind: Set<String> {
+        guard let mind = model.mind else { return [] }
+        return Set((mind.things + mind.missing).map(\.id))
+    }
+
+    /// A card with a map says more than its line on Sprite's mind.
+    private var waitingCards: [CardRow] {
+        priority.filter { !onMind.contains($0.run) || !$0.route.isEmpty || !$0.marks.isEmpty }
+    }
+
+    private var waitingNotices: [NoticeRow] {
+        told.filter { answerable($0) && !onMind.contains($0.run) }
     }
 
     var body: some View {
@@ -40,9 +58,13 @@ struct DashboardView: View {
                         }
                         .textCase(nil)
                     }
+                    .listRowBackground(ground)
                 }
-                Section("Today") { today }
-                Section("Kept") { kept }
+                if let mind = model.mind {
+                    MindSections(mind: mind, shown: Set(waitingCards.map(\.run)), open: $openThing)
+                }
+                Section("Today") { today }.listRowBackground(ground)
+                Section("Kept") { kept }.listRowBackground(ground)
             }
             // Plain, so every row starts where the title does.
             .listStyle(.plain)
@@ -56,7 +78,7 @@ struct DashboardView: View {
                                 }
                             }
                         }
-                        ProblemButton(place: "Today")
+                        ProblemButton(place: "Mind")
                     } label: {
                         Label("More", systemImage: "ellipsis.circle")
                     }
@@ -82,7 +104,9 @@ struct DashboardView: View {
                     }
                 }
             }
-            .navigationTitle(Date.now.formatted(.dateTime.weekday(.wide)))
+            .navigationTitle(model.mind == nil ? Date.now.formatted(.dateTime.weekday(.wide)) : "On my mind")
+            .navigationBarTitleDisplayMode(model.mind == nil ? .large : .inline)
+            .modifier(MindGround(on: model.mind != nil))
             .navigationDestination(for: Page.self) { page in
                 switch page {
                 case .notes: NotesListView()
@@ -129,6 +153,8 @@ struct DashboardView: View {
         }
     }
 
+    private var ground: Color? { model.mind == nil ? nil : .mindGround }
+
     private func reload() async {
         await model.refresh()
         await model.loadOverview()
@@ -148,8 +174,8 @@ struct DashboardView: View {
 
     @ViewBuilder
     private var attentionRows: some View {
-        workflowRows(priority)
-        noticeRows(told.filter(answerable))
+        workflowRows(waitingCards)
+        noticeRows(waitingNotices)
         ForEach(model.approvals.filter { $0.state == "waiting" }, id: \.id) { ask in
             Button { model.showApprovals = true } label: {
                 WaitingLine(title: ask.subject.isEmpty ? ask.about : ask.subject,
@@ -470,6 +496,15 @@ struct DashboardView: View {
     }
 
     private func answerable(_ notice: NoticeRow) -> Bool { model.canAnswer(notice) }
+}
+
+private struct MindGround: ViewModifier {
+    let on: Bool
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if on { content.mindGround() } else { content }
+    }
 }
 
 private struct WaitingLine: View {
