@@ -12,6 +12,7 @@ struct DashboardView: View {
     @State private var path: [Page] = []
     /// The thing on Sprite's mind that is open.
     @State private var openThing: String?
+    @State private var thought: MindRow?
 
     private enum Page: String, Hashable {
         case tasks = "To do"
@@ -61,7 +62,7 @@ struct DashboardView: View {
                     .listRowBackground(ground)
                 }
                 if let mind = model.mind {
-                    MindSections(mind: mind, shown: Set(waitingCards.map(\.run)), open: $openThing)
+                    MindSections(mind: mind, shown: Set(waitingCards.map(\.run)), open: $openThing, path: $thought)
                 }
                 Section("Today") { today }.listRowBackground(ground)
                 Section("Kept") { kept }.listRowBackground(ground)
@@ -107,6 +108,7 @@ struct DashboardView: View {
             .navigationTitle(model.mind == nil ? Date.now.formatted(.dateTime.weekday(.wide)) : "On my mind")
             .navigationBarTitleDisplayMode(model.mind == nil ? .large : .inline)
             .modifier(MindGround(on: model.mind != nil))
+            .navigationDestination(item: $thought) { ThoughtPathView(id: $0.id, first: $0) }
             .navigationDestination(for: Page.self) { page in
                 switch page {
                 case .notes: NotesListView()

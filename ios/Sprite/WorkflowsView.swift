@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The Workflows page, under Today. A workflow waits for something a source brings in,
+/// The Workflows page, under Mind. A workflow waits for something a source brings in,
 /// such as arriving somewhere or a new email, and then does its steps on
 /// the box. An assistant writes it; here the person reads it in words,
 /// says yes, switches it off and on, and sees what its runs did.

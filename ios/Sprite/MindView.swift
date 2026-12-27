@@ -16,6 +16,8 @@ struct MindSections: View {
     /// Runs a card on the page shows already, with a map.
     let shown: Set<String>
     @Binding var open: String?
+    /// The matter whose steps are shown on a page of their own.
+    @Binding var path: MindRow?
 
     var body: some View {
         let things = mind.things.filter { !shown.contains($0.id) }
@@ -29,6 +31,8 @@ struct MindSections: View {
             ForEach(things, id: \.id) { thing in
                 MindThingView(thing: thing, open: open == thing.id) {
                     withAnimation(.snappy) { open = open == thing.id ? nil : thing.id }
+                } how: {
+                    path = thing
                 }
                 .mindRow()
                 .swipeActions(edge: .trailing) {
@@ -99,6 +103,7 @@ private struct MindThingView: View {
     let thing: MindRow
     let open: Bool
     let toggle: () -> Void
+    let how: () -> Void
 
     private var font: Font {
         switch thing.weight {
@@ -138,7 +143,9 @@ private struct MindThingView: View {
                 }
                 if !thing.choices.isEmpty { MindAnswers(thing: thing) }
                 if thing.own {
-                    NavigationLink("How I got there") { ThoughtPathView(id: thing.id, first: thing) }
+                    // A button: a link would make all of the row lead there.
+                    Button("How I got there", action: how)
+                        .buttonStyle(.borderless)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Color.spriteSky)
                 }
@@ -254,7 +261,7 @@ private struct ThoughtView: View {
 }
 
 /// How Sprite got to a matter, step by step, and where to set it straight.
-private struct ThoughtPathView: View {
+struct ThoughtPathView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
     let id: String

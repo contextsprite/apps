@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The notes list, a page under Today: newest first, a quick-note field,
+/// The notes list, a page under Mind: newest first, a quick-note field,
 /// and honest state when the box is locked or out of reach. It sits in
 /// the stack of whatever leads to it.
 struct NotesListView: View {
