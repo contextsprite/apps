@@ -16,10 +16,11 @@ pub use browser::{BrowserHistoryRow, BrowserStepRow};
 pub use devices::{CarriedSprite, DeviceRow, JoinCodeRow, JoinWait, SECRET_PERSON};
 mod lease;
 mod lines;
+mod mind;
 mod local;
 mod workflows;
 
-pub use lease::{LeaseOutcome, answer_lease, answer_lease_unwoken, answer_run};
+pub use lease::{LeaseOutcome, answer_lease, answer_lease_unwoken, answer_run, notice_text};
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -1779,6 +1780,11 @@ impl Sprite {
             from_hour,
             to_hour,
             wake,
+            // Not set from here: left out, each stays as it was.
+            every_minutes: 0,
+            tokens_a_day: 0,
+            suggest: None,
+            leave_out: None,
         };
         Ok(rounds_row(client_of(&inner)?.put("/v1/rounds", &rounds)?))
     }

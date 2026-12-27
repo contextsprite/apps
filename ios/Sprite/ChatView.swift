@@ -448,7 +448,7 @@ struct Conversation: View {
                 ForEach(attached, id: \.id) { file in
                     Group {
                         if file.kind == "photo" {
-                            PhotoThumb(file: file, side: 64)
+                            PhotoThumb(id: file.id, side: 64)
                         } else if file.kind == "voice note" {
                             VoiceChip(file: file, mine: false).frame(maxWidth: 240)
                         } else {
@@ -709,7 +709,7 @@ struct ChatBubble: View {
             } else {
                 ForEach(message.files, id: \.id) { file in
                     if file.kind == "photo" {
-                        PhotoThumb(file: file)
+                        PhotoThumb(id: file.id)
                     } else if file.kind == "voice note" {
                         VoiceChip(file: file, mine: message.mine)
                     } else {

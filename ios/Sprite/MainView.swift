@@ -11,13 +11,13 @@ struct MainView: View {
 
     var body: some View {
         TabView(selection: $model.tab) {
-            // Three places: the conversation, the day, and the box itself.
-            // Notes and Workflows are pages under Today.
+            // Three places: the conversation, what is on Sprite's mind, and
+            // the box itself. Notes and Workflows are pages under Mind.
             ChatView().outOfReach()
                 .tabItem { Label("Sprite", systemImage: "bubble.left.fill") }
                 .tag(4)
             DashboardView().id(model.dashboardID)
-                .tabItem { Label("Today", systemImage: "sun.max.fill") }
+                .tabItem { Label("Mind", systemImage: "brain.head.profile") }
                 .badge(model.attentionItems.count)
                 .tag(0)
             SettingsView()
@@ -181,7 +181,7 @@ private struct AttentionBanner: View {
                 .padding(.vertical, 10)
                 .contentShape(Rectangle())
             }
-            .accessibilityHint("Open Today")
+            .accessibilityHint("Open Mind")
             Button(action: dismiss) {
                 Image(systemName: "xmark")
                     .frame(width: 48, height: 48)

@@ -28,7 +28,7 @@ final class AppModel: ObservableObject {
     @Published var showUpdates = false
     /// What the box says about a newer version of itself.
     @Published var boxUpdate: UpdateInfo?
-    /// The tab showing: 0 Today, 1 the box and its settings, 4 the conversation.
+    /// The tab showing: 0 Mind, 1 the box and its settings, 4 the conversation.
     @Published var tab = 4
     /// The pages open under Settings, so other screens can lead into one.
     @Published var settingsPath = NavigationPath()
@@ -42,6 +42,8 @@ final class AppModel: ObservableObject {
     /// The reminders and chores still to do.
     @Published var todo: [TodoRow] = []
     @Published var goals: [GoalRow] = []
+    /// What is on Sprite's mind; nil on a box from before it kept that.
+    @Published var mind: MindPage?
     @Published var shownView: ViewLink?
     /// The kinds of source this box has, and the ones this person set up.
     @Published var plugins: [ConnectorRow] = []
@@ -476,6 +478,7 @@ final class AppModel: ObservableObject {
         if let list = try? await core({ try $0.workflows() }) { workflows = list }
         if let list = try? await core({ try $0.notices(limit: 20) }) { notices = list }
         if let list = try? await core({ try $0.cards() }) { cards = list }
+        await loadMind()
         if let list = try? await core({ try $0.views() }) { views = list }
         if let list = try? await core({ try $0.todo() }) { todo = list }
         await CalendarKeeper.shared.run(self)
@@ -493,6 +496,39 @@ final class AppModel: ObservableObject {
 
     func text(_ error: Error) -> String {
         (error as? SpriteError)?.text ?? error.localizedDescription
+    }
+
+    func loadMind() async {
+        if let page = try? await core({ try $0.mind() }), page != mind { mind = page }
+    }
+
+    /// The person's word on something on Sprite's mind. When it goes on in
+    /// a conversation, that opens. False: the word did not arrive.
+    @discardableResult
+    func answer(mind thing: MindRow, word: String) async -> Bool {
+        do {
+            let (id, title) = (thing.id, thing.line)
+            let thread = try await core { try $0.answerMind(id: id, word: word) }
+            await loadOverview()
+            if !thread.isEmpty { openThread(thread, title: title) }
+            return true
+        } catch {
+            show(error)
+            await loadMind()
+            return false
+        }
+    }
+
+    func answer(guess id: String, word: String) async {
+        do { _ = try await core { try $0.answerMind(id: id, word: word) } } catch { show(error) }
+        await loadMind()
+    }
+
+    func putAway(mind id: String) async {
+        do { mind = try await core { try $0.putAwayMind(id: id) } } catch {
+            show(error)
+            await loadMind()
+        }
     }
 
     func loadThreads() async {
