@@ -5453,8 +5453,8 @@ dependencies = [
 
 [[package]]
 name = "sprite-flow"
-version = "0.2.16"
-source = "git+https://github.com/contextsprite/hub#be3cdacc805cd9770813aae7b424be11a40324f9"
+version = "0.2.17"
+source = "git+https://github.com/contextsprite/hub?branch=routines#7f94c418cae0a46067839bc94ae6f5c39bbb408d"
 dependencies = [
  "chrono",
  "indexmap",
@@ -5465,8 +5465,8 @@ dependencies = [
 
 [[package]]
 name = "sprite-init"
-version = "0.2.16"
-source = "git+https://github.com/contextsprite/hub#be3cdacc805cd9770813aae7b424be11a40324f9"
+version = "0.2.17"
+source = "git+https://github.com/contextsprite/hub?branch=routines#7f94c418cae0a46067839bc94ae6f5c39bbb408d"
 dependencies = [
  "libc",
  "serde_json",
@@ -5476,8 +5476,8 @@ dependencies = [
 
 [[package]]
 name = "sprite-notes"
-version = "0.2.16"
-source = "git+https://github.com/contextsprite/hub#be3cdacc805cd9770813aae7b424be11a40324f9"
+version = "0.2.17"
+source = "git+https://github.com/contextsprite/hub?branch=routines#7f94c418cae0a46067839bc94ae6f5c39bbb408d"
 dependencies = [
  "loro",
  "serde",
@@ -5495,8 +5495,8 @@ dependencies = [
 
 [[package]]
 name = "sprite-proto"
-version = "0.2.16"
-source = "git+https://github.com/contextsprite/hub#be3cdacc805cd9770813aae7b424be11a40324f9"
+version = "0.2.17"
+source = "git+https://github.com/contextsprite/hub?branch=routines#7f94c418cae0a46067839bc94ae6f5c39bbb408d"
 dependencies = [
  "base64 0.22.1",
  "chacha20poly1305",
@@ -5514,8 +5514,8 @@ dependencies = [
 
 [[package]]
 name = "sprite-testkit"
-version = "0.2.16"
-source = "git+https://github.com/contextsprite/hub#be3cdacc805cd9770813aae7b424be11a40324f9"
+version = "0.2.17"
+source = "git+https://github.com/contextsprite/hub?branch=routines#7f94c418cae0a46067839bc94ae6f5c39bbb408d"
 dependencies = [
  "libc",
  "reqwest",
@@ -5532,8 +5532,8 @@ dependencies = [
 
 [[package]]
 name = "sprite-wasm"
-version = "0.2.16"
-source = "git+https://github.com/contextsprite/hub#be3cdacc805cd9770813aae7b424be11a40324f9"
+version = "0.2.17"
+source = "git+https://github.com/contextsprite/hub?branch=routines#7f94c418cae0a46067839bc94ae6f5c39bbb408d"
 dependencies = [
  "anyhow",
  "bytes",
@@ -5550,8 +5550,8 @@ dependencies = [
 
 [[package]]
 name = "sprited"
-version = "0.2.16"
-source = "git+https://github.com/contextsprite/hub#be3cdacc805cd9770813aae7b424be11a40324f9"
+version = "0.2.17"
+source = "git+https://github.com/contextsprite/hub?branch=routines#7f94c418cae0a46067839bc94ae6f5c39bbb408d"
 dependencies = [
  "anyhow",
  "axum",

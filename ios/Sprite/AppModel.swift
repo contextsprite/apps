@@ -59,6 +59,8 @@ final class AppModel: ObservableObject {
     @Published var activity: [AccessRow] = []
     @Published var showApprovals = false
     @Published var workflows: [WorkflowRow] = []
+    /// The workflows that come with the box and are not on yet.
+    @Published var ready: [ReadyRow] = []
     /// The latest things the box told this person, newest first.
     @Published var notices: [NoticeRow] = []
     @Published var cards: [CardRow] = []
@@ -476,6 +478,7 @@ final class AppModel: ObservableObject {
         if let list = try? await core({ try $0.assistants() }) { assistants = list.filter { !$0.revoked } }
         if let list = try? await core({ try $0.accessLog(limit: 8) }) { activity = list }
         if let list = try? await core({ try $0.workflows() }) { workflows = list }
+        if let list = try? await core({ try $0.readyWorkflows() }) { ready = list }
         if let list = try? await core({ try $0.notices(limit: 20) }) { notices = list }
         if let list = try? await core({ try $0.cards() }) { cards = list }
         await loadMind()
@@ -496,6 +499,14 @@ final class AppModel: ObservableObject {
 
     func text(_ error: Error) -> String {
         (error as? SpriteError)?.text ?? error.localizedDescription
+    }
+
+    /// Switch on workflows that come with the box.
+    func turnOn(ready ids: [String]) async {
+        do {
+            for id in ids { try await core { try $0.turnOnReady(id: id) } }
+        } catch { show(error) }
+        await loadOverview()
     }
 
     func loadMind() async {

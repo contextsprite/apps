@@ -62,6 +62,7 @@ struct WorkflowsView: View {
                     }
                 }
             }
+            if !model.ready.isEmpty { ReadySection() }
             Section {
                 ForEach(asks, id: \.self) { ask in
                     Label(ask, systemImage: "quote.opening").font(.callout)
@@ -98,6 +99,52 @@ struct WorkflowsView: View {
         if kinds.contains("email") { out.append("Whenever my landlord emails me, tell me and keep a note of what it was about.") }
         if out.isEmpty { out.append("When I arrive at the gym, tell me.") }
         return out
+    }
+}
+
+/// What the box can do for the person and does not yet.
+private struct ReadySection: View {
+    @EnvironmentObject var model: AppModel
+    @State private var busy: Set<String> = []
+
+    /// New ones only: replacing the person's own is asked one by one.
+    private var now: [String] { model.ready.filter { $0.missing.isEmpty && !$0.replaces }.map(\.id) }
+
+    var body: some View {
+        Section("Ready for you") {
+            if now.count > 1 {
+                Button("Turn on all \(now.count)") { turnOn(now) }
+                    .actionRow()
+                    .disabled(!busy.isEmpty)
+            }
+            ForEach(model.ready, id: \.id) { one in
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(one.name).font(.headline)
+                        Text(one.about).font(.subheadline).foregroundStyle(.secondary)
+                        if !one.missing.isEmpty {
+                            Text("\(one.missing) first").font(.footnote.weight(.semibold))
+                        } else if one.replaces {
+                            Text("Another version of yours").font(.footnote.weight(.semibold))
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    if one.missing.isEmpty {
+                        Button(one.replaces ? "Replace" : "Turn on") { turnOn([one.id]) }
+                            .buttonStyle(.bordered)
+                            .disabled(!busy.isEmpty)
+                    }
+                }
+            }
+        }
+    }
+
+    private func turnOn(_ ids: [String]) {
+        busy = Set(ids)
+        Task {
+            await model.turnOn(ready: ids)
+            busy = []
+        }
     }
 }
 

@@ -294,6 +294,8 @@ struct DashboardView: View {
 
     private var workflowsLine: String {
         if model.waitingWorkflows > 0 { return "\(model.waitingWorkflows) to review" }
+        let ready = model.ready.filter { $0.missing.isEmpty && !$0.replaces }.count
+        if ready > 0 { return "\(ready) ready to turn on" }
         let on = model.workflows.filter(\.enabled).count
         return on == 0 ? "" : "\(on) on"
     }
