@@ -258,6 +258,9 @@ pub struct NoticeRow {
     /// The box found a newer version of itself; it is installed from
     /// "Your box".
     pub about_update: bool,
+    /// A picture to show with it, as the id of a file on the box; empty
+    /// when it has none.
+    pub picture: String,
 }
 
 /// A place on a card's map.
@@ -568,6 +571,7 @@ impl Sprite {
                 about_update: n.by == "update",
                 run: n.run,
                 choices: n.choices,
+                picture: n.picture,
             })
             .collect())
     }

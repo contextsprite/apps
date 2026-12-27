@@ -347,6 +347,7 @@ struct DashboardView: View {
                             Text(Date(timeIntervalSince1970: TimeInterval(notice.at)), format: .dateTime.day().month(.wide).year().hour().minute())
                                 .font(.subheadline).foregroundStyle(.secondary)
                             Text(notice.text).textSelection(.enabled)
+                            if !notice.picture.isEmpty { PhotoThumb(id: notice.picture, side: 260) }
                             if answerable(notice) {
                                 AnswerButtons(run: notice.run, choices: notice.choices) { await model.refresh() }
                             }
