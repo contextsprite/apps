@@ -7,41 +7,53 @@ extension Color {
     static let mindQuiet = Color(red: 0xB4 / 255, green: 0xC0 / 255, blue: 0xDA / 255)
 }
 
-/// What is on Sprite's mind, as sections of the Mind page's list: the
-/// weightier a thing, the larger it is written. A tap opens what Sprite
-/// makes of it, what it does next and the words to answer with.
+/// What is on Sprite's mind, as sections of the Mind page's list: first
+/// what it needs from the person, with the answers to tap, then the rest,
+/// short. All in one size: the order and the headings say what comes first.
+/// A tap opens what Sprite makes of a thing.
 struct MindSections: View {
     @EnvironmentObject var model: AppModel
     let mind: MindPage
     /// Runs a card on the page shows already, with a map.
     let shown: Set<String>
+    /// The page has the heading "Needs you" already.
+    let headed: Bool
     @Binding var open: String?
     /// The matter whose steps are shown on a page of their own.
     @Binding var path: MindRow?
+    @State private var all = false
+
+    private static let first = 3
+
+    private var things: [MindRow] {
+        mind.things.filter { !shown.contains($0.id) && $0.id != model.leaving?.thing.id }
+    }
 
     var body: some View {
-        let things = mind.things.filter { !shown.contains($0.id) }
-        Section {
-            if things.isEmpty {
-                Text("Nothing needs you right now.")
-                    .font(.title2.bold())
-                    .padding(.vertical, 6)
-                    .mindRow()
+        let asking = things.filter(\.asks)
+        let others = things.filter { !$0.asks }
+        if !asking.isEmpty {
+            Section {
+                rows(asking)
+            } header: {
+                if !headed { MindHeader("Needs you") }
             }
-            ForEach(things, id: \.id) { thing in
-                MindThingView(thing: thing, open: open == thing.id) {
-                    withAnimation(.snappy) { open = open == thing.id ? nil : thing.id }
-                } how: {
-                    path = thing
-                }
-                .mindRow()
-                .swipeActions(edge: .trailing) {
-                    // Its own matters, and the question of a workflow.
-                    if thing.own || thing.id.hasPrefix("run_") {
-                        Button("Put away") { putAway(thing.id) }.tint(.mindRaised)
-                    }
-                }
+        } else if !headed {
+            Section {
+                Text("Nothing needs you right now.").font(.headline).padding(.vertical, 6).mindRow()
             }
+        }
+        if !others.isEmpty {
+            Section {
+                rows(all ? others : Array(others.prefix(Self.first)))
+                if !all && others.count > Self.first {
+                    Button("\(others.count - Self.first) more") { withAnimation(.snappy) { all = true } }
+                        .buttonStyle(.borderless)
+                        .font(.subheadline.weight(.semibold)).tint(.spriteSky)
+                        .frame(minHeight: 36)
+                        .mindRow()
+                }
+            } header: { MindHeader("Keeping an eye on") }
         }
         if !mind.missing.isEmpty {
             Section {
@@ -74,8 +86,50 @@ struct MindSections: View {
         }
     }
 
-    private func putAway(_ id: String) {
-        Task { await model.putAway(mind: id) }
+    private func rows(_ list: [MindRow]) -> some View {
+        ForEach(list, id: \.id) { thing in
+            MindThingView(thing: thing, open: open == thing.id) {
+                withAnimation(.snappy) { open = open == thing.id ? nil : thing.id }
+            } how: {
+                path = thing
+            }
+            .mindRow(line: true)
+            .swipeActions(edge: .trailing) {
+                Button("Put away") { model.leave(mind: thing, later: false) }.tint(.mindRaised)
+                Button("Tomorrow") { model.leave(mind: thing, later: true) }.tint(.spriteNavy)
+            }
+        }
+    }
+}
+
+extension MindRow {
+    /// Whether Sprite waits for the person's word on it. A matter from
+    /// before questions had answers to tap says so only in what comes next.
+    var asks: Bool {
+        !choices.isEmpty || !picks.isEmpty || (own && next.localizedCaseInsensitiveContains("your answer"))
+    }
+}
+
+/// Said for a few seconds after something left the page.
+struct LeavingBar: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        if let leaving = model.leaving {
+            HStack {
+                Text(leaving.later ? "Back tomorrow" : "Put away").font(.subheadline)
+                Spacer()
+                Button("Undo") { withAnimation(.snappy) { model.undoLeaving() } }
+                    .font(.subheadline.bold())
+                    .frame(minHeight: 44)
+            }
+            .foregroundStyle(Color.spriteNavy)
+            .tint(.spriteNavy)
+            .padding(.horizontal, 16)
+            .background(.white, in: RoundedRectangle(cornerRadius: 16))
+            .padding(.horizontal, 16)
+            .padding(.bottom, 8)
+        }
     }
 }
 
@@ -106,67 +160,116 @@ private struct MindThingView: View {
     let toggle: () -> Void
     let how: () -> Void
 
-    private var font: Font {
-        switch thing.weight {
-        case 5...: return .title.bold()
-        case 4: return .title2.bold()
-        case 3: return .title3.bold()
-        case 2: return .headline.weight(.medium)
-        default: return .body
-        }
-    }
-
-    private var tint: Color {
-        thing.weight >= 4 ? .white : thing.weight == 3 ? .white.opacity(0.92) : .mindQuiet
+    /// With things to pick from below it, the list of them in the text goes.
+    private var think: String {
+        thing.picks.isEmpty ? thing.think : String(thing.think.prefix { $0 != "\n" })
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Button(action: toggle) {
-                HStack(alignment: .firstTextBaseline, spacing: 14) {
-                    Text(AttributedString(sprite: thing.line)).font(font).foregroundStyle(tint).multilineTextAlignment(.leading)
-                    Spacer(minLength: 0)
-                    if !thing.choices.isEmpty {
-                        Circle().fill(Color.spriteAmber).frame(width: 10, height: 10).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        Text(AttributedString(sprite: thing.line))
+                            .font(thing.asks ? .body.weight(.semibold) : .body)
+                            .foregroundStyle(.white)
+                            .multilineTextAlignment(.leading)
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Color.mindQuiet)
+                            .rotationEffect(.degrees(open ? 90 : 0))
+                            .accessibilityHidden(true)
+                    }
+                    if thing.asks && !open && !think.isEmpty {
+                        Text(AttributedString(sprite: think))
+                            .font(.subheadline)
+                            .foregroundStyle(Color.mindQuiet)
+                            .multilineTextAlignment(.leading)
+                            .lineLimit(2)
                     }
                 }
-                .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityValue(thing.choices.isEmpty ? "" : "Waiting for you")
+            .accessibilityValue(thing.asks ? "Waiting for you" : "")
             .accessibilityHint(open ? "Close" : "Read more")
+            if open && !think.isEmpty {
+                Text(AttributedString(sprite: think)).font(.callout).foregroundStyle(Color.mindQuiet).textSelection(.enabled)
+            }
+            // Who rang is part of the question.
+            if !thing.picture.isEmpty { PhotoThumb(id: thing.picture, side: 220) }
+            if open && !thing.next.isEmpty && !thing.asks {
+                Text(AttributedString(sprite: thing.next)).font(.subheadline.weight(.semibold)).foregroundStyle(Color.spriteSky)
+            }
+            if !thing.choices.isEmpty || !thing.picks.isEmpty {
+                MindAnswers(thing: thing)
+            } else if thing.asks {
+                Button("Reply", action: how).buttonStyle(MindPill(main: true))
+            }
             if open {
-                if !thing.think.isEmpty { Text(AttributedString(sprite: thing.think)).textSelection(.enabled) }
-                if !thing.picture.isEmpty { PhotoThumb(id: thing.picture, side: 220) }
-                if !thing.next.isEmpty {
-                    Text(AttributedString(sprite: thing.next)).font(.subheadline.weight(.semibold)).foregroundStyle(Color.spriteSky)
-                }
-                if !thing.choices.isEmpty { MindAnswers(thing: thing) }
-                if thing.own {
-                    // A button: a link would make all of the row lead there.
-                    Button("How I got there", action: how)
-                        .buttonStyle(.borderless)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Color.spriteSky)
+                HStack(spacing: 22) {
+                    link("Tomorrow") { model.leave(mind: thing, later: true) }
+                    link("Put away") { model.leave(mind: thing, later: false) }
+                    if thing.own { link("How I got there", action: how) }
                 }
             }
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, 6)
+    }
+
+    // A button of its own style: any other would make all of the row lead there.
+    private func link(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(title) { withAnimation(.snappy) { action() } }
+            .buttonStyle(.borderless)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Color.spriteSky)
+            .frame(minHeight: 36)
     }
 }
 
 /// The words a thing can be answered with, the first one the likeliest.
+/// Of several things, such as parcels, the ones that hold are ticked first.
 private struct MindAnswers: View {
     @EnvironmentObject var model: AppModel
     let thing: MindRow
     @State private var answering = false
+    @State private var picked: Set<String> = []
 
     var body: some View {
-        // One under the other when they do not fit beside each other.
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) { buttons }
-            VStack(alignment: .leading, spacing: 8) { buttons }
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(thing.picks, id: \.id) { pick in
+                let on = picked.contains(pick.id)
+                Button {
+                    if on { picked.remove(pick.id) } else { picked.insert(pick.id) }
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: on ? "checkmark.circle.fill" : "circle")
+                            .font(.title3)
+                            .foregroundStyle(on ? Color.spriteAmber : Color.mindQuiet)
+                        Text(pick.name).foregroundStyle(.white).multilineTextAlignment(.leading)
+                        Spacer(minLength: 0)
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+            if picked.isEmpty {
+                // One under the other when they do not fit beside each other.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { buttons }
+                    VStack(alignment: .leading, spacing: 8) { buttons }
+                }
+            } else {
+                Button(picked.count == 1 ? "Only this one" : "These \(picked.count)") {
+                    // In the order they stand in.
+                    answer("picked", thing.picks.map(\.id).filter(picked.contains))
+                }
+                .buttonStyle(MindPill(main: true))
+            }
         }
         .disabled(answering)
         .opacity(answering ? 0.5 : 1)
@@ -174,14 +277,16 @@ private struct MindAnswers: View {
 
     private var buttons: some View {
         ForEach(Array(thing.choices.enumerated()), id: \.offset) { index, word in
-            Button(word.prefix(1).uppercased() + word.dropFirst()) {
-                answering = true
-                Task {
-                    await model.answer(mind: thing, word: word)
-                    answering = false
-                }
-            }
-            .buttonStyle(MindPill(main: index == 0))
+            Button(word.prefix(1).uppercased() + word.dropFirst()) { answer(word) }
+                .buttonStyle(MindPill(main: index == 0 && thing.picks.isEmpty))
+        }
+    }
+
+    private func answer(_ word: String, _ ids: [String] = []) {
+        answering = true
+        Task {
+            _ = await model.answer(mind: thing, word: word, picked: ids)
+            answering = false
         }
     }
 }

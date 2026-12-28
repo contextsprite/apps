@@ -291,7 +291,7 @@ pub fn answer_run(secrets: Arc<dyn SecretStore>, run: String, word: String) -> b
                 .map(|_| ());
         }
         client
-            .post::<sprite_proto::WfRun>(&format!("/v1/runs/{run}/reply"), &sprite_proto::RunReply { word: word.clone() })
+            .post::<sprite_proto::WfRun>(&format!("/v1/runs/{run}/reply"), &sprite_proto::RunReply { word: word.clone(), ..Default::default() })
             .ok()
             .map(|_| ())
     };

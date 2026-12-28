@@ -49,13 +49,14 @@ fn questions_are_on_the_page_and_answered_there() {
     let asked = &page.things[0];
     assert_eq!((asked.line.as_str(), asked.think.as_str(), asked.own), ("Did it arrive?", "Tell me.", false));
     assert_eq!(page.missing[0].line, "The statement");
-    assert_eq!(phone.answer_mind(asked.id.clone(), "yes".into()).unwrap(), "");
+    assert_eq!(phone.answer_mind(asked.id.clone(), "yes".into(), vec![]).unwrap(), "");
     wait(0, 1);
-    phone.answer_mind(page.missing[0].id.clone(), "skip".into()).unwrap();
+    phone.answer_mind(page.missing[0].id.clone(), "skip".into(), vec![]).unwrap();
     wait(0, 0);
     // What is no longer there is not answered.
-    assert!(phone.answer_mind("mnd_gone".into(), "yes".into()).is_err());
+    assert!(phone.answer_mind("mnd_gone".into(), "yes".into(), vec![]).is_err());
     assert!(phone.put_away_mind("mnd_gone".into()).is_err());
+    assert!(phone.later_mind("mnd_gone".into()).is_err());
 
     sprite_box.rt.shutdown_timeout(std::time::Duration::from_secs(2));
 }

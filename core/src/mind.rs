@@ -35,11 +35,20 @@ pub struct MindRow {
     pub how: Vec<MindStepRow>,
     /// The file id of a picture that goes with it.
     pub picture: String,
+    /// What a question is about, when more than one may be picked: it is
+    /// answered with the word `picked` and their ids.
+    pub picks: Vec<PickRow>,
     /// A matter of its own: anything can be said about it, and it can be
     /// put away. The others are questions of a workflow or suggestions.
     pub own: bool,
     /// The note a matter is written out in; empty when it has none.
     pub note: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct PickRow {
+    pub id: String,
+    pub name: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
@@ -94,6 +103,7 @@ fn thing(t: MindThing) -> MindRow {
             })
             .collect(),
         picture: t.picture,
+        picks: t.picks.into_iter().map(|p| PickRow { id: p.id, name: p.name }).collect(),
         note: t.note,
     }
 }
@@ -136,10 +146,17 @@ impl Sprite {
 
     /// The person's word on something on the page. Comes back with the
     /// thread it goes on in, or empty when there is none.
-    pub fn answer_mind(&self, id: String, word: String) -> Result<String> {
+    /// `picked`: the ids of what was picked, with the word `picked`.
+    pub fn answer_mind(&self, id: String, word: String, picked: Vec<String>) -> Result<String> {
         let inner = self.lock();
-        let went: MindAnswer = client_of(&inner)?.post(&format!("/v1/mind/{id}"), &RunReply { word })?;
+        let went: MindAnswer = client_of(&inner)?.post(&format!("/v1/mind/{id}"), &RunReply { word, picked })?;
         Ok(went.thread)
+    }
+
+    /// Not now: it is off the page until tomorrow morning.
+    pub fn later_mind(&self, id: String) -> Result<MindPage> {
+        let inner = self.lock();
+        Ok(page(client_of(&inner)?.post(&format!("/v1/mind/{id}/later"), &serde_json::json!({}))?))
     }
 
     /// Off its mind: a matter, or something it goes by.

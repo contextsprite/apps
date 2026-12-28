@@ -50,19 +50,16 @@ struct DashboardView: View {
                     Section {
                         attentionRows
                     } header: {
-                        HStack {
-                            Text("Needs attention")
-                            Text(waiting.formatted()).font(.caption.bold())
-                                .padding(.horizontal, 7).frame(minHeight: 22)
-                                .foregroundStyle(Color.spriteNavy)
-                                .background(Color.spriteAmber, in: Capsule())
+                        if model.mind == nil {
+                            Text("Needs you").textCase(nil)
+                        } else {
+                            MindHeader("Needs you")
                         }
-                        .textCase(nil)
                     }
                     .listRowBackground(ground)
                 }
                 if let mind = model.mind {
-                    MindSections(mind: mind, shown: Set(waitingCards.map(\.run)), open: $openThing, path: $thought)
+                    MindSections(mind: mind, shown: Set(waitingCards.map(\.run)), headed: waiting > 0, open: $openThing, path: $thought)
                 }
                 Section("Today") { today }.listRowBackground(ground)
                 Section("Kept") { kept }.listRowBackground(ground)
@@ -125,6 +122,7 @@ struct DashboardView: View {
                 }
             }
             .refreshable { await reload() }
+            .safeAreaInset(edge: .bottom) { LeavingBar() }
             .task { await model.refresh() }
         }
         .disabled(shut)

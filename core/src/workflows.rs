@@ -524,7 +524,7 @@ impl Sprite {
     /// message offered.
     pub fn reply_run(&self, run: String, word: String) -> Result<RunRow> {
         let inner = self.lock();
-        Ok(run_row(client_of(&inner)?.post(&format!("/v1/runs/{run}/reply"), &RunReply { word })?))
+        Ok(run_row(client_of(&inner)?.post(&format!("/v1/runs/{run}/reply"), &RunReply { word, ..Default::default() })?))
     }
 
     /// Tell the box what time zone this phone is in, in minutes east of
