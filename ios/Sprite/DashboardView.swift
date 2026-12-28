@@ -22,6 +22,7 @@ struct DashboardView: View {
         case earlier = "Earlier"
         case notes = "Notes"
         case workflows = "Workflows"
+        case people = "People and companies"
     }
 
     /// What waits for the person and is not among what is on Sprite's mind.
@@ -110,6 +111,7 @@ struct DashboardView: View {
                 switch page {
                 case .notes: NotesListView()
                 case .workflows: WorkflowsView()
+                case .people: PeopleView()
                 default:
                     List { rows(page) }
                         .navigationTitle(page.rawValue)
@@ -169,6 +171,7 @@ struct DashboardView: View {
         case .earlier: return earlier.count
         case .notes: return model.notes.count
         case .workflows: return model.workflows.count
+        case .people: return 0
         }
     }
 
@@ -284,6 +287,7 @@ struct DashboardView: View {
     @ViewBuilder
     private var kept: some View {
         page(.notes, "note.text", detail: model.notes.isEmpty ? "" : model.notes.count.formatted())
+        page(.people, "person.2", detail: "")
         page(.workflows, "arrow.triangle.branch", detail: workflowsLine, alert: model.waitingWorkflows > 0)
         if count(.views) > 0 {
             page(.views, "rectangle.on.rectangle", detail: otherViews.count.formatted())
@@ -346,7 +350,7 @@ struct DashboardView: View {
             }
         case .earlier:
             noticeRows(earlier)
-        case .notes, .workflows:
+        case .notes, .workflows, .people:
             // Pages of their own: see the destination above.
             EmptyView()
         }

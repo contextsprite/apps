@@ -19,6 +19,7 @@ mod lease;
 mod lines;
 mod local;
 mod mind;
+mod people;
 mod workflows;
 
 pub use lease::{LeaseOutcome, answer_lease, answer_lease_unwoken, answer_run, notice_text};
