@@ -20,6 +20,8 @@ tauri-plugin-global-shortcut = "2"
 serde.workspace = true
 toml = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
+# Work on this machine: processor, memory, disks and processes, the same on Linux and a Mac.
+sysinfo = { version = "0.37", default-features = false, features = ["system", "disk"] }
 
 [dev-dependencies]
 sprited.workspace = true

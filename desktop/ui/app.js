@@ -15,12 +15,13 @@ const el = (tag, cls, text) => {
 const STRIPS = {
   dashboard: () => ['Today', new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })],
   workflows: () => ['Workflows', ''],
+  work: () => ['Work', 'On this machine'],
   settings: () => ['Settings', ''],
 };
 
 const sprite = {
   call: window.__TAURI__.core.invoke,
-  order: ['dashboard', 'chat', 'notes', 'memory', 'sources', 'workflows', 'settings'],
+  order: ['dashboard', 'chat', 'notes', 'memory', 'work', 'sources', 'workflows', 'settings'],
   sections: {},
   current: '',
   ready: false,    // paired, and the box is open and in reach
@@ -35,7 +36,7 @@ const sprite = {
     this.current = name;
     localStorage.setItem('section', name);
     for (const each of this.order) $('s-' + each).hidden = each !== name;
-    for (const button of $('sections').children) {
+    for (const button of $('sections').querySelectorAll('button')) {
       const on = button.dataset.section === name;
       button.classList.toggle('on', on);
       if (on) button.setAttribute('aria-current', 'page');
@@ -55,7 +56,8 @@ const sprite = {
     // The keyboard is in the section now: Tab reaches its first row, and
     // Page Down and End scroll it.
     $('s-' + name).focus();
-    if (!this.ready) return;
+    // What is on this machine needs no box.
+    if (!this.ready) { if (to && to.local && to.show) to.show(); return; }
     // What went wrong in the section left behind is not said in the next one.
     this.banner('');
     if (to && to.show) to.show();
@@ -157,7 +159,7 @@ async function unlockBox() {
 // ---- the sidebar and the keyboard ----
 
 for (const name of sprite.order) $('s-' + name).tabIndex = -1;
-for (const button of $('sections').children) button.onclick = () => sprite.go(button.dataset.section);
+for (const button of $('sections').querySelectorAll('button')) button.onclick = () => sprite.go(button.dataset.section);
 
 // Ctrl+N: a new note in Notes, a new thread anywhere else.
 function fresh() {

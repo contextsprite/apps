@@ -39,7 +39,7 @@
 .tile p { margin: 0; max-width: 44ch; white-space: pre-wrap; }
 .tile .empty { margin-top: 4px; }
 .tile .line {
-  display: grid; grid-template-columns: calc(2 * var(--key-text) - 8px) 1fr auto;
+  display: grid; grid-template-columns: calc(2 * var(--key-text)) 1fr auto;
   gap: 8px; align-items: baseline; font-variant-numeric: tabular-nums;
 }
 .tile .lead, .tile .figure { color: var(--sprite-muted); }

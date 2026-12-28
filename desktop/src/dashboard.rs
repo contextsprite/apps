@@ -23,6 +23,9 @@ pub fn part(p: &CardPart) -> Value {
 pub async fn dashboard(app: tauri::State<'_, App>) -> Result<Value, String> {
     off(&app, |sprite| {
         let cards = sprite.cards()?;
+        // The soonest first, so the top of the list is what is most pressing; no date goes last.
+        let mut todo = sprite.todo().unwrap_or_default();
+        todo.sort_by_key(|t| (t.due_at == 0, t.due_at));
         Ok(json!({
             "cards": cards.into_iter().map(|c| json!({
                 "workflow_id": c.workflow_id, "name": c.name, "headline": c.headline, "text": c.text,
@@ -32,7 +35,7 @@ pub async fn dashboard(app: tauri::State<'_, App>) -> Result<Value, String> {
             "approvals": sprite.approvals().unwrap_or_default().into_iter().filter(|a| a.state == "waiting").map(|a| json!({
                 "id": a.id, "source": a.source_name, "action": a.action, "about": a.about, "asked_by": a.asked_by, "at": a.asked_at,
             })).collect::<Vec<_>>(),
-            "todo": sprite.todo().unwrap_or_default().into_iter().map(|t| json!({
+            "todo": todo.into_iter().map(|t| json!({
                 "id": t.id, "kind": t.kind, "title": t.title, "due_at": t.due_at, "every": t.every,
             })).collect::<Vec<_>>(),
             "goals": sprite.goals().unwrap_or_default().into_iter().map(|g| json!({

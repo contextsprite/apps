@@ -18,13 +18,14 @@ use tauri::Manager;
 mod capture;
 mod chat;
 mod dashboard;
-mod notes;
 mod machine;
 mod memory;
+mod notes;
 mod pairing;
 mod settings;
 mod sources;
 mod theme;
+mod work;
 mod workflows;
 
 const SERVICE: &str = "sprite-desktop";
@@ -329,6 +330,9 @@ fn main() {
     let config = machine::config_dir();
     let machine = machine::Engine::new(config.clone(), dir.clone(), Box::new(sprite.clone()));
     machine.watch();
+    // Work on this machine: looked at when its page is open, and summed up for the box now and then.
+    let work = work::Work::new(dir.clone());
+    work.clone().keep_sending(sprite.clone());
 
     tauri::Builder::default()
         .plugin(capture::plugin())
@@ -342,6 +346,7 @@ fn main() {
             }),
         })
         .manage(Zoom::load(config))
+        .manage(work)
         .manage(notes::Open::default())
         .manage(dashboard::Pages::default())
         .register_uri_scheme_protocol(dashboard::PAGE_SCHEME, |ctx, request| {
@@ -404,6 +409,13 @@ fn main() {
             machine::machine_run,
             machine::machine_answer,
             machine::machine_enable,
+            work::work_repos,
+            work::work_usage,
+            work::work_machine,
+            work::work_set_folders,
+            work::work_set_note,
+            work::work_send_note,
+            work::work_open,
             capture::capture_save,
             capture::capture_close,
             zoom_get,

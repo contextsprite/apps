@@ -432,7 +432,8 @@ try {
       const sr = svg.getBoundingClientRect();
       assert(svg.querySelector('circle') && svg.querySelector('path'), 'Dashboard icon should be the Sprite mark SVG');
       assert(Math.abs(sr.width - 16) < 0.5 && Math.abs(sr.height - 16) < 0.5, 'icon should be 16x16');
-      assert(Math.abs((sr.left + sr.right) / 2 - (br.left + br.right) / 2) < 0.5, 'icon not horizontally centered');
+      // The sidebar's rows are an icon and then a word: the icon starts the row, level with the word.
+      assert(dashBtn.querySelector('span')?.textContent === 'Today', 'the row should carry its name');
       assert(Math.abs((sr.top + sr.bottom) / 2 - (br.top + br.bottom) / 2) < 0.5, 'icon not vertically centered');
 
       return {
