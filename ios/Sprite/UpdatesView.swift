@@ -155,14 +155,17 @@ struct UpdatesList: View {
         looking = false
     }
 
-    /// The plugins first, then the box: it stops answering for a few
-    /// seconds while it swaps versions.
+    /// The box first: a newer plugin can need something only the newer
+    /// box has. If the box did not get there, the plugins are left alone.
     private func updateAll() {
         all = true
         Task {
+            defer { all = false }
+            if let version = boxVersion, mayUpdateBox {
+                await installBox(version)
+                guard let box, box.lastVersion == version, box.lastResult == "installed" else { return }
+            }
             for plugin in plugins { await model.install(plugin.id) }
-            if let version = boxVersion, mayUpdateBox { await installBox(version) }
-            all = false
         }
     }
 
