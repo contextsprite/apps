@@ -90,10 +90,28 @@
 .msg .card .said.bad { color: var(--sprite-danger); }
 
 .files { color: var(--sprite-muted); font-size: 12px; line-height: 16px; margin-top: 4px; }
-#composer { flex: none; display: flex; gap: 8px; align-items: flex-end; padding: 8px var(--chat-side) 16px; }
-/* One line of the field is as tall as the buttons beside it: 27 px. */
-#text { flex: 1; min-width: 0; resize: none; overflow-x: hidden; min-height: 27px; max-height: 180px; padding: 3px 8px; line-height: 19px; }
-#composer button { flex: none; height: 27px; }
+#composer { flex: none; padding: 8px var(--chat-side) 16px; }
+/* One field: the words, and at its end a round button that sends them. The
+   button belongs to the field, so the two cannot sit at different heights. */
+#composer .field {
+  display: flex; align-items: flex-end; gap: 6px; padding: 4px 4px 4px 12px;
+  border: 1px solid var(--sprite-border); border-radius: 18px; background: var(--sprite-background);
+}
+#composer .field:focus-within { border-color: var(--sprite-focus); box-shadow: 0 0 0 3px color-mix(in srgb, var(--sprite-focus) 18%, transparent); }
+#text {
+  flex: 1; min-width: 0; resize: none; overflow-x: hidden; min-height: 26px; max-height: 180px;
+  padding: 3px 0; line-height: 20px; border: 0; border-radius: 0; background: none;
+}
+#text:focus { outline: none; }
+#composer button {
+  flex: none; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%;
+  background: var(--sprite-main); color: var(--sprite-on-main);
+}
+#composer button svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#composer #stop { background: var(--sprite-surface); color: var(--sprite-text); }
+#composer #stop svg { fill: currentColor; stroke: none; }
+/* Nothing written yet: the button is there, and quiet. */
+#text:placeholder-shown ~ #send { background: var(--sprite-surface); color: var(--sprite-muted); }
 
 /* A small window: the list gives way, and the column runs from the inset to the right inset. */
 @media (max-width: 1000px) {

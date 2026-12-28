@@ -326,7 +326,7 @@
   function grow() {
     const t = $('text');
     t.style.height = 'auto';
-    t.style.height = Math.min(t.scrollHeight + 2, 180) + 'px';
+    t.style.height = Math.min(t.scrollHeight, 180) + 'px';
   }
   $('text').oninput = grow;
   $('text').onkeydown = event => {

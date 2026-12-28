@@ -265,6 +265,3 @@ dl.facts > :nth-last-child(-n+2) { background-image: none; }
 .dash .list > li.pick:last-child::after { display: none; }
 #settings-root .group:has(dl.facts) { row-gap: 12px; }
 #settings-root .group + .group { margin-top: 28px; }
-/* Chat: a rounder field to write in, as high as its button. */
-#composer textarea { border-radius: 10px; padding: 6px 12px; min-height: 32px; }
-#composer button { height: 32px; border-radius: 10px; padding: 0 14px; }
