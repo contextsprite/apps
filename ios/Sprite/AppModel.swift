@@ -245,6 +245,16 @@ final class AppModel: ObservableObject {
         await didPair()
     }
 
+    /// Fill a new box from a backup of the one before it. Beside the other
+    /// calls: fetching and opening the backup can take minutes.
+    func restore(link: String, addr: String?, recoveryCode: String, keyId: String, key: String) async throws {
+        let device = UIDevice.current.name
+        _ = try await coreWaiting {
+            try $0.restoreWithLink(link: link, addr: addr, recoveryCode: recoveryCode, keyId: keyId, key: key, deviceName: device)
+        }
+        await didPair()
+    }
+
     /// Join a Sprite this person already has, with the code or QR code a
     /// device that is in shows under Devices.
     func join(link: String) async throws {

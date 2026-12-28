@@ -9,6 +9,7 @@
 //! key, the household key and the lease) in the platform's key store through
 //! [`SecretStore`]; everything else is in the app's own folder.
 
+mod backup;
 mod browser;
 mod client;
 mod devices;
@@ -2244,6 +2245,11 @@ impl Sprite {
         };
         let done: ClaimResponse = pinned.post_unsigned("/v1/claim", &req)?;
 
+        self.now_paired(&mut inner, addr, info.cert_pem, seen, &key, done)
+    }
+
+    /// Keep what the box gave this device, and talk to it from now on.
+    fn now_paired(&self, inner: &mut Inner, addr: &str, cert_pem: String, fingerprint: String, key: &DeviceKey, done: ClaimResponse) -> Result<()> {
         let unb = |s: &str| {
             unb64(s).map_err(|_| SpriteError::Refused {
                 reason: "The box sent a key this app can't read".into(),
@@ -2254,8 +2260,8 @@ impl Sprite {
         self.secrets.set(SECRET_HOUSEHOLD.into(), unb(&done.household_key)?);
         let paired = Paired {
             addr: addr.to_string(),
-            cert_pem: info.cert_pem,
-            fingerprint: seen,
+            cert_pem,
+            fingerprint,
             box_id: done.box_id,
             device_id: done.device_id,
             person_id: done.person_id,

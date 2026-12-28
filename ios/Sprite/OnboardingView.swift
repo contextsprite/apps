@@ -5,13 +5,19 @@ import SwiftUI
 struct OnboardingView: View {
     @EnvironmentObject var model: AppModel
 
-    enum Step: Int, CaseIterable { case welcome, how, ready, name, connect, typed, done, join, joinTyped, waiting }
+    enum Step: Int, CaseIterable { case welcome, how, ready, name, connect, typed, done, join, joinTyped, waiting, restore }
 
     @State private var step: Step = .welcome
     @State private var name = ""
     @State private var addr = ""
     @State private var code = ""
     @State private var boxKey: String?
+    /// For filling a new box from a backup: its link, and what opens the backup.
+    @State private var newBox: String?
+    @State private var needsAddress = false
+    @State private var keyId = ""
+    @State private var storageKey = ""
+    @State private var recoveryCode = ""
     @State private var busy = false
     @State private var problem: String?
     @State private var scanning = false
@@ -36,6 +42,7 @@ struct OnboardingView: View {
                 case .join: join
                 case .joinTyped: joinTyped
                 case .waiting: waiting
+                case .restore: restore
                 }
             }
             .transition(.opacity)
@@ -117,6 +124,7 @@ struct OnboardingView: View {
                   "iOS will ask whether Sprite may find devices on your network. Choose Allow, or Sprite can't reach the box.")
         } actions: {
             Button("My box is running") { step = .name }.buttonStyle(PrimaryButtonStyle())
+            Button("Restore from a backup") { step = .restore }.buttonStyle(SecondaryButtonStyle())
             Link("I don't have a box yet", destination: URL(string: "https://github.com/contextsprite/hub")!)
                 .buttonStyle(SecondaryButtonStyle())
         }
@@ -216,6 +224,64 @@ struct OnboardingView: View {
             }
         }
         .onChange(of: addr) { boxKey = nil }
+    }
+
+    /// The box before this one is gone. Only by link: the recovery code must
+    /// reach the person's own new box and nothing else at that address.
+    private var restore: some View {
+        Page {
+            Text("Restore from a backup").font(.largeTitle.bold())
+            Text("Your new box takes over from the one before it, with everything the last backup held.")
+                .font(.title3).foregroundStyle(.secondary)
+            if newBox != nil {
+                Label("New box found", systemImage: "checkmark.circle.fill").font(.headline)
+            } else {
+                #if !targetEnvironment(macCatalyst)
+                if CodeScanner.supported {
+                    Button { scanning = true } label: { Label("Scan the QR code in its log", systemImage: "camera.fill") }
+                        .buttonStyle(SecondaryButtonStyle())
+                }
+                #endif
+                HStack(spacing: 8) {
+                    Text("Have the link instead?").font(.subheadline).foregroundStyle(.secondary)
+                    PasteButton(payloadType: String.self) { strings in
+                        if let link = strings.first { Task { @MainActor in pair(link: link) } }
+                    }
+                    .labelStyle(.titleAndIcon).buttonBorderShape(.capsule)
+                }
+            }
+            if needsAddress {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Box address").font(.subheadline.weight(.medium))
+                    TextField("192.168.1.20:8443", text: $addr)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
+                        .fieldStyle()
+                }
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Recovery code").font(.subheadline.weight(.medium))
+                TextField("Seven groups of four", text: $recoveryCode)
+                    .textInputAutocapitalization(.characters).autocorrectionDisabled()
+                    .font(.body.monospaced())
+                    .fieldStyle()
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Backblaze key ID").font(.subheadline.weight(.medium))
+                TextField("keyID", text: $keyId)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .fieldStyle()
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Backblaze key").font(.subheadline.weight(.medium))
+                SecureField("applicationKey", text: $storageKey).fieldStyle()
+            }
+            if busy { Working("Restoring your Sprite. This can take a few minutes\u{2026}") }
+            if let problem { Problem(problem) }
+        } actions: {
+            Button("Restore") { restoreBox() }
+                .buttonStyle(PrimaryButtonStyle())
+                .disabled(busy || newBox == nil || recoveryCode.isEmpty || keyId.isEmpty || storageKey.isEmpty || (needsAddress && addr.isEmpty))
+        }
     }
 
     private var join: some View {
@@ -380,7 +446,7 @@ struct OnboardingView: View {
         case .ready: return 2
         case .name: return 3
         case .connect, .typed, .done: return 4
-        case .join, .joinTyped, .waiting: return 4
+        case .join, .joinTyped, .waiting, .restore: return 4
         }
     }
 
@@ -391,6 +457,7 @@ struct OnboardingView: View {
         case .typed: step = .connect
         case .join: step = model.joinWaiting ? .waiting : .welcome
         case .joinTyped: step = .join
+        case .restore: step = .ready
         default: if let previous = Step(rawValue: step.rawValue - 1) { step = previous }
         }
     }
@@ -404,7 +471,7 @@ struct OnboardingView: View {
     private func linkArrived() {
         guard let link = model.pendingLink, !busy else { return }
         // Joining needs no name, so a join link is used wherever it arrives.
-        if step == .connect || step == .typed || (link.hasPrefix("sprite://join") && step != .done) {
+        if step == .connect || step == .typed || step == .restore || (link.hasPrefix("sprite://join") && step != .done) {
             model.pendingLink = nil
             pair(link: link)
         }
@@ -420,12 +487,28 @@ struct OnboardingView: View {
             run(where: nil) { try await model.join(link: link) }
             return
         }
+        if step == .restore {
+            problem = nil
+            do {
+                needsAddress = try !model.sprite.linkHasAddress(link: link)
+                newBox = link
+            } catch { problem = explain(error, addr: nil) }
+            return
+        }
         guard step == .connect || step == .typed else {
             problem = "That is the code of a new box. Choose Back, then Get started, to set it up."
             return
         }
         let name = trimmedName
         run(where: nil) { try await model.claim(link: link, name: name) }
+    }
+
+    private func restoreBox() {
+        guard let newBox else { return }
+        let (addr, recoveryCode, keyId, storageKey) = (needsAddress ? fullAddress : nil, recoveryCode, keyId, storageKey)
+        run(where: addr) {
+            try await model.restore(link: newBox, addr: addr, recoveryCode: recoveryCode, keyId: keyId, key: storageKey)
+        }
     }
 
     private func findBox() {
