@@ -58,3 +58,19 @@ fn questions_are_on_the_page_and_answered_there() {
 
     sprite_box.rt.shutdown_timeout(std::time::Duration::from_secs(2));
 }
+
+#[test]
+fn a_workflow_that_comes_with_the_box_is_switched_on() {
+    let tmp = tempfile::tempdir().unwrap();
+    let sprite_box = TestBox::start(&tmp.path().join("box"));
+    let phone = Sprite::open(tmp.path().join("phone").to_string_lossy().into_owned(), Secrets::new(&Arc::default())).unwrap();
+    phone.claim_with_link(sprite_box.link(), None, "Samira".into(), "iPhone".into()).unwrap();
+    let ready = phone.ready_workflows().unwrap();
+    let (now, later) = (ready.first().unwrap(), ready.last().unwrap());
+    assert!(now.missing.is_empty() && !now.replaces && !later.missing.is_empty(), "{ready:?}");
+    phone.turn_on_ready(now.id.clone()).unwrap();
+    assert!(phone.turn_on_ready(later.id.clone()).is_err());
+    assert!(phone.workflows().unwrap().iter().any(|w| w.name == now.name && w.enabled));
+    assert_eq!(phone.ready_workflows().unwrap().len(), ready.len() - 1);
+    sprite_box.rt.shutdown_timeout(std::time::Duration::from_secs(2));
+}

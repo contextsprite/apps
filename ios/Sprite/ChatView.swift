@@ -770,14 +770,32 @@ struct ChatBubble: View {
 
     /// The box writes simple Markdown; the person's own words are shown as typed.
     private var words: AttributedString {
-        if !message.mine,
-           let rich = try? AttributedString(
-               markdown: message.text,
-               options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-           ) {
-            return rich
+        message.mine ? AttributedString(message.text) : AttributedString(sprite: message.text)
+    }
+}
+
+extension AttributedString {
+    /// The simple Markdown Sprite writes: bold, italics, code and links,
+    /// a list with bullets, and a heading as a bold line.
+    init(sprite text: String) {
+        var out = AttributedString()
+        for (index, line) in text.components(separatedBy: "\n").enumerated() {
+            if index > 0 { out += AttributedString("\n") }
+            let indent = String(line.prefix { $0 == " " })
+            var rest = String(line.dropFirst(indent.count))
+            var heading = false
+            if let mark = rest.range(of: "^#{1,6} +", options: .regularExpression) {
+                rest.removeSubrange(mark)
+                heading = true
+            } else if let mark = rest.range(of: "^[-*+] +", options: .regularExpression) {
+                rest.replaceSubrange(mark, with: "\u{2022} ")
+            }
+            let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+            var words = (try? AttributedString(markdown: rest, options: options)) ?? AttributedString(rest)
+            if heading { words.inlinePresentationIntent = .stronglyEmphasized }
+            out += AttributedString(indent) + words
         }
-        return AttributedString(message.text)
+        self = out
     }
 }
 
