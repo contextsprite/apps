@@ -26,7 +26,7 @@ impl Sprite {
     pub fn browser_next(&self, seconds: u32) -> Result<Option<BrowserStepRow>> {
         let client = client_of(&self.lock())?.clone();
         let got: Option<sprite_proto::BrowserDelivery> = client.get_slow(
-            &format!("/v1/browser/next?executor=in_app&wait={}", seconds.min(55)),
+            &format!("/v1/browser/next?executor=in_app&behind=true&wait={}", seconds.min(55)),
             u64::from(seconds.min(55)) + 10,
         )?;
         got.map(|d| {

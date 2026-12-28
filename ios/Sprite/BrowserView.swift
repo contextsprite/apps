@@ -1,10 +1,60 @@
 import SwiftUI
 import WebKit
 
+/// Holds the one web view, which moves between the browser's screen and
+/// its place behind the app: the holder made last has it.
 struct BrowserSurface: UIViewRepresentable {
     let web: WKWebView
-    func makeUIView(context: Context) -> WKWebView { web }
-    func updateUIView(_ uiView: WKWebView, context: Context) {}
+    func makeUIView(context: Context) -> UIView {
+        let holder = UIView()
+        web.frame = holder.bounds
+        web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        holder.addSubview(web)
+        return holder
+    }
+    func updateUIView(_ holder: UIView, context: Context) {}
+}
+
+/// The page Sprite works on, behind the app. It has the size of a phone's
+/// screen, so that it is laid out as one.
+struct BrowserBehind: View {
+    @ObservedObject var browser: BrowserController
+    var body: some View {
+        if browser.working, let web = browser.web {
+            BrowserSurface(web: web)
+                .frame(width: 390, height: 760)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+/// What Sprite does on a website now, with a way to look and to stop it.
+struct BrowserBar: View {
+    @ObservedObject var browser: BrowserController
+    var body: some View {
+        if browser.working {
+            HStack(spacing: 12) {
+                ProgressView().tint(.white)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(URL(string: browser.address)?.host ?? "On a website").font(.subheadline.weight(.semibold)).lineLimit(1)
+                    if !browser.why.isEmpty { Text(browser.why).font(.footnote).lineLimit(1) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Button("Show") { browser.watch() }.frame(minHeight: 44)
+                Button("Stop") { browser.close() }.frame(minHeight: 44)
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.white)
+            .tint(.spriteAmber)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 2)
+            .background(Color.spriteNavy, in: RoundedRectangle(cornerRadius: 16))
+            .padding(.horizontal, 12)
+            .padding(.top, 4)
+            .transition(.move(edge: .top).combined(with: .opacity))
+        }
+    }
 }
 
 struct BrowserView: View {
@@ -50,7 +100,12 @@ struct BrowserView: View {
             }
             .navigationTitle("Browser")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { browser.close() } } }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Close") { browser.close() } }
+                if !browser.personDrives {
+                    ToolbarItem(placement: .confirmationAction) { Button("Hide") { browser.hide() } }
+                }
+            }
             .sheet(item: $browser.question) { question in
                 VStack(alignment: .leading, spacing: 18) {
                     Text(question.title).font(.title2.bold())
