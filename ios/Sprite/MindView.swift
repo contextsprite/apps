@@ -123,7 +123,7 @@ private struct MindThingView: View {
         VStack(alignment: .leading, spacing: 10) {
             Button(action: toggle) {
                 HStack(alignment: .firstTextBaseline, spacing: 14) {
-                    Text(thing.line).font(font).foregroundStyle(tint).multilineTextAlignment(.leading)
+                    Text(AttributedString(sprite: thing.line)).font(font).foregroundStyle(tint).multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
                     if !thing.choices.isEmpty {
                         Circle().fill(Color.spriteAmber).frame(width: 10, height: 10).accessibilityHidden(true)
@@ -136,10 +136,10 @@ private struct MindThingView: View {
             .accessibilityValue(thing.choices.isEmpty ? "" : "Waiting for you")
             .accessibilityHint(open ? "Close" : "Read more")
             if open {
-                if !thing.think.isEmpty { Text(thing.think).textSelection(.enabled) }
+                if !thing.think.isEmpty { Text(AttributedString(sprite: thing.think)).textSelection(.enabled) }
                 if !thing.picture.isEmpty { PhotoThumb(id: thing.picture, side: 220) }
                 if !thing.next.isEmpty {
-                    Text(thing.next).font(.subheadline.weight(.semibold)).foregroundStyle(Color.spriteSky)
+                    Text(AttributedString(sprite: thing.next)).font(.subheadline.weight(.semibold)).foregroundStyle(Color.spriteSky)
                 }
                 if !thing.choices.isEmpty { MindAnswers(thing: thing) }
                 if thing.own {
@@ -209,9 +209,9 @@ private struct MissingRow: View {
     var body: some View {
         HStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(thing.line).font(.callout.weight(.semibold))
+                Text(AttributedString(sprite: thing.line)).font(.callout.weight(.semibold))
                 if !thing.think.isEmpty {
-                    Text(thing.think).font(.subheadline).foregroundStyle(Color.mindQuiet)
+                    Text(AttributedString(sprite: thing.think)).font(.subheadline).foregroundStyle(Color.mindQuiet)
                 }
             }
             Spacer(minLength: 0)
@@ -247,7 +247,7 @@ private struct ThoughtView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(when).font(.footnote).foregroundStyle(Color.mindQuiet)
-            Text(thought.text).font(.callout)
+            Text(AttributedString(sprite: thought.text)).font(.callout)
             if thought.thread.isEmpty {
                 Text(thought.came).font(.subheadline.weight(.semibold)).foregroundStyle(Color.spriteSky)
             } else {
@@ -274,7 +274,7 @@ struct ThoughtPathView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                Text(thing.line).font(.title.bold())
+                Text(AttributedString(sprite: thing.line)).font(.title.bold())
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(thing.how.enumerated()), id: \.offset) { index, step in
                         HStack(alignment: .top, spacing: 14) {
@@ -290,14 +290,14 @@ struct ThoughtPathView: View {
                             .accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(step.step).font(.subheadline.weight(.semibold)).foregroundStyle(Color.spriteSky)
-                                Text(step.text)
+                                Text(AttributedString(sprite: step.text))
                             }
                             .padding(.bottom, 22)
                         }
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityElement(children: .combine)
                     }
-                    if thing.how.isEmpty { Text(thing.think) }
+                    if thing.how.isEmpty { Text(AttributedString(sprite: thing.think)) }
                 }
                 if !thing.choices.isEmpty { MindAnswers(thing: thing) }
             }
@@ -356,8 +356,8 @@ private struct MattersView: View {
                 Section {
                     ForEach(mind.guesses, id: \.id) { guess in
                         VStack(alignment: .leading, spacing: 8) {
-                            Text(guess.text).font(.headline)
-                            Text(guess.why).font(.subheadline).foregroundStyle(Color.mindQuiet)
+                            Text(AttributedString(sprite: guess.text)).font(.headline)
+                            Text(AttributedString(sprite: guess.why)).font(.subheadline).foregroundStyle(Color.mindQuiet)
                             HStack(spacing: 8) {
                                 Button("That's right") { answer(guess, "yes") }.buttonStyle(MindPill(main: true))
                                 Button("No") { answer(guess, "no") }.buttonStyle(MindPill())
@@ -375,7 +375,7 @@ private struct MattersView: View {
                         .mindRow()
                 }
                 ForEach(mind.told, id: \.id) { rule in
-                    Text(rule.text).padding(.vertical, 6).mindRow(line: true)
+                    Text(AttributedString(sprite: rule.text)).padding(.vertical, 6).mindRow(line: true)
                         .swipeActions { Button("Forget", role: .destructive) { Task { await model.putAway(mind: rule.id) } } }
                 }
             } header: { MindHeader("I go by this") }
