@@ -208,6 +208,79 @@ pub struct GoalRow {
     pub state: String,
 }
 
+/// Why a goal stands as it does.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct GoalPage {
+    pub goal: GoalRow,
+    /// How far, how far it should be by now, and what is left.
+    pub why: String,
+    /// The running period's first and last day, as YYYY-MM-DD.
+    pub from: String,
+    pub until: String,
+    /// What was counted in it, the latest first.
+    pub counted: Vec<GoalCountedRow>,
+    /// More was counted than is listed.
+    pub more: bool,
+    /// The periods before it, the latest first.
+    pub before: Vec<GoalPeriodRow>,
+}
+
+/// One thing that counted towards a goal.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct GoalCountedRow {
+    pub title: String,
+    pub day: String,
+    pub figure: String,
+}
+
+/// How a goal went in an earlier period.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct GoalPeriodRow {
+    pub from: String,
+    pub value: f64,
+    pub held: bool,
+}
+
+fn goal_row(g: sprite_proto::Goal) -> GoalRow {
+    GoalRow {
+        id: g.id,
+        title: g.title,
+        per: g.per,
+        target: g.target,
+        at_most: g.at_most,
+        value: g.value,
+        state: g.state,
+    }
+}
+
+fn goal_page(d: sprite_proto::GoalDetail) -> GoalPage {
+    GoalPage {
+        goal: goal_row(d.goal),
+        why: d.why,
+        from: d.from,
+        until: d.until,
+        counted: d
+            .counted
+            .into_iter()
+            .map(|c| GoalCountedRow {
+                title: c.title,
+                day: c.day,
+                figure: c.figure,
+            })
+            .collect(),
+        more: d.more,
+        before: d
+            .before
+            .into_iter()
+            .map(|p| GoalPeriodRow {
+                from: p.from,
+                value: p.value,
+                held: p.held,
+            })
+            .collect(),
+    }
+}
+
 /// A reminder or chore still to do.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct TodoRow {
@@ -1657,18 +1730,26 @@ impl Sprite {
     pub fn goals(&self) -> Result<Vec<GoalRow>> {
         let inner = self.lock();
         let all: Vec<sprite_proto::Goal> = client_of(&inner)?.get("/v1/goals")?;
-        Ok(all
-            .into_iter()
-            .map(|g| GoalRow {
-                id: g.id,
-                title: g.title,
-                per: g.per,
-                target: g.target,
-                at_most: g.at_most,
-                value: g.value,
-                state: g.state,
-            })
-            .collect())
+        Ok(all.into_iter().map(goal_row).collect())
+    }
+
+    /// Why a goal stands as it does, counted now.
+    pub fn goal(&self, id: String) -> Result<GoalPage> {
+        let client = client_of(&self.lock())?.clone();
+        Ok(goal_page(client.get(&format!("/v1/goals/{id}"))?))
+    }
+
+    /// Hold to another number from now on.
+    pub fn set_goal(&self, id: String, target: f64) -> Result<GoalPage> {
+        let client = client_of(&self.lock())?.clone();
+        Ok(goal_page(client.post(&format!("/v1/goals/{id}"), &sprite_proto::GoalChange { target })?))
+    }
+
+    /// No longer hold to a goal.
+    pub fn stop_goal(&self, id: String) -> Result<()> {
+        let client = client_of(&self.lock())?.clone();
+        let _: serde_json::Value = client.delete(&format!("/v1/goals/{id}"))?;
+        Ok(())
     }
 
     /// The reminders and chores still to do, the soonest first.

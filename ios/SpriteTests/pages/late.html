@@ -1,0 +1,4 @@
+<!doctype html><title>Late</title><body><div style="display:contents"><main></main></div><script>
+const main=document.querySelector('main');
+setTimeout(()=>{main.innerHTML='<button>Follow</button>';main.firstChild.onclick=()=>{main.innerHTML='<div class="spinner">...</div>';setTimeout(()=>{main.innerHTML='<p>Arrives between ten and twelve</p>'},900)}},400);
+</script></body>

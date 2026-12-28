@@ -297,6 +297,8 @@ final class BrowserController: NSObject, ObservableObject, WKNavigationDelegate,
             if !navigationError.isEmpty { throw failure(navigationError) }
             r.execution = "executed"
             if a.op != "close" && a.op != "permit" {
+                // A tap may bring its answer without another page: it gets longer to appear.
+                try await appeared(d, token, least: ["tap", "select"].contains(a.op) ? 1500 : 300)
                 try permit(web.url)
                 let seen = try await js("return spriteBrowser.read()") as? [String: Any] ?? [:]
                 try check(d, token)
@@ -335,6 +337,21 @@ final class BrowserController: NSObject, ObservableObject, WKNavigationDelegate,
             try check(d, token)
             if Date() >= until { web.stopLoading(); throw failure("the page did not finish loading") }
             try await Task.sleep(for: .milliseconds(100))
+        }
+    }
+    /// Wait until the page shows what it fetched by itself. A page that goes
+    /// to another meanwhile is waited for in turn.
+    private func appeared(_ d: BrowserEnvelope, _ token: Int, least: Int) async throws {
+        for _ in 0..<3 {
+            do {
+                _ = try await js("return await spriteBrowser.settled(least, most)", ["least": least, "most": 10_000])
+                try check(d, token)
+                if !web.isLoading { return }
+            } catch {
+                try check(d, token)
+                try await Task.sleep(for: .milliseconds(200))
+            }
+            try await settle(d, token)
         }
     }
     private func ask(_ why: String, _ action: String, title: String = "Allow this step?", until: UInt64) async -> Bool {
