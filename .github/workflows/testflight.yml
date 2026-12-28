@@ -1,5 +1,9 @@
 name: testflight
-# Builds the signed iOS app and uploads it to TestFlight. Started by a tag:
+# Builds the signed iOS app and uploads it to TestFlight, and builds the
+# desktop app for the Mac with the same build number: signed with a Developer
+# ID certificate and notarized by Apple, so it opens on any Mac without a
+# warning. The Mac build is not for the App Store; its disk image is kept as
+# the run's artifact. Started by a tag:
 #   build-N   a new build of the version in ios/project.yml; N is its build
 #             number and has to be higher than every build before it.
 #   vX.Y.Z    a new version, equal to MARKETING_VERSION in ios/project.yml;
@@ -8,6 +12,9 @@ name: testflight
 # Started by hand it takes the next build number the same way.
 # Needs four secrets in the `testflight` environment: APPLE_TEAM_ID,
 # ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_P8 (an App Store Connect API key).
+# The Mac build needs three more there: APPLE_CERTIFICATE (a Developer ID
+# Application certificate with its key, as a base64 .p12),
+# APPLE_CERTIFICATE_PASSWORD and APPLE_SIGNING_IDENTITY.
 # Optional secret APPLE_BUNDLE_ID signs the build under your own bundle id
 # instead of the one in project.yml; the notification extension is signed as
 # that id plus ".notify".
@@ -117,3 +124,48 @@ jobs:
           ISSUER: ${{ secrets.ASC_ISSUER_ID }}
           KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: scripts/asc-certs.rb new "$RUNNER_TEMP/certs-before"
+
+  mac:
+    needs: [number, core]
+    runs-on: macos-26
+    # A stuck build must not hold a Mac.
+    timeout-minutes: 60
+    environment: testflight
+    steps:
+      - uses: actions/checkout@v4
+      # One app for both kinds of Mac.
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: "aarch64-apple-darwin,x86_64-apple-darwin" }
+      - uses: Swatinem/rust-cache@v2
+        with: { key: mac, cache-bin: "true" }
+      - run: command -v cargo-tauri || cargo install tauri-cli --version "^2" --locked
+      - name: Build, sign and notarize
+        working-directory: desktop
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_API_ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+          APPLE_API_KEY: ${{ secrets.ASC_KEY_ID }}
+          KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          export APPLE_API_KEY_PATH="$RUNNER_TEMP/AuthKey_$APPLE_API_KEY.p8"
+          printf '%s\n' "$KEY_P8" > "$APPLE_API_KEY_PATH"
+          trap 'rm -f "$APPLE_API_KEY_PATH"' EXIT
+          cargo tauri build --target universal-apple-darwin --bundles app,dmg \
+            --config '{"bundle":{"active":true,"macOS":{"bundleVersion":"${{ needs.number.outputs.build }}"}}}'
+      # The build is only worth keeping if a Mac that has never seen it will
+      # open it: signed, accepted by Gatekeeper, and carrying Apple's ticket.
+      - name: Check the signature and the notarization
+        run: |
+          set -euo pipefail
+          app="$(ls -d target/universal-apple-darwin/release/bundle/macos/*.app)"
+          codesign --verify --deep --strict "$app"
+          spctl --assess --type execute "$app"
+          xcrun stapler validate "$app"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sprite-mac-build-${{ needs.number.outputs.build }}
+          path: target/universal-apple-darwin/release/bundle/dmg/*.dmg
+          if-no-files-found: error
