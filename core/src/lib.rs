@@ -9,6 +9,7 @@
 //! key, the household key and the lease) in the platform's key store through
 //! [`SecretStore`]; everything else is in the app's own folder.
 
+mod backup;
 mod browser;
 mod client;
 mod devices;
@@ -956,6 +957,8 @@ pub struct SourceRow {
     pub last_ok: u64,
     pub error: String,
     pub items: u64,
+    /// For health, which stays on the box: the types the person shares.
+    pub shared: Vec<String>,
     /// Its newest log lines, newest first. Only filled in by `source`.
     pub log: Vec<String>,
 }
@@ -1007,6 +1010,7 @@ fn source_row(s: sprite_proto::SourceInfo) -> SourceRow {
         last_ok: s.last_ok,
         error: s.error,
         items: s.items,
+        shared: s.shared,
         log: s.log.into_iter().map(|l| l.text).collect(),
     }
 }
@@ -1781,7 +1785,8 @@ impl Sprite {
             from_hour,
             to_hour,
             wake,
-            // Not set from here: left out, each stays as it was.
+            // Not said, so the box keeps what it has: never the defaults,
+            // which would undo what the person chose elsewhere.
             every_minutes: 0,
             tokens_a_day: 0,
             suggest: None,
@@ -1976,9 +1981,6 @@ impl Sprite {
         let names: HashMap<String, String> = list.iter().map(|c| (c.id.clone(), c.name.clone())).collect();
         Ok(list
             .into_iter()
-            // Fed by the phone from Apple Health, which this version of
-            // the app does not read yet: there is nothing to connect.
-            .filter(|c| c.id != "health")
             .map(|c| ConnectorRow {
                 more_room: more_room(&c.asks()),
                 uses: c.uses.iter().map(|id| names.get(id).cloned().unwrap_or_else(|| id.clone())).collect(),
@@ -2053,10 +2055,8 @@ impl Sprite {
     pub fn pause_source(&self, id: String, paused: bool) -> Result<SourceRow> {
         let inner = self.lock();
         let change = sprite_proto::SourceChange {
-            shared: None,
             paused: Some(paused),
-            refresh: false,
-            room: None,
+            ..Default::default()
         };
         Ok(source_row(client_of(&inner)?.post(&format!("/v1/sources/{id}"), &change)?))
     }
@@ -2065,10 +2065,20 @@ impl Sprite {
     pub fn refresh_source(&self, id: String) -> Result<SourceRow> {
         let inner = self.lock();
         let change = sprite_proto::SourceChange {
-            shared: None,
-            paused: None,
             refresh: true,
-            room: None,
+            ..Default::default()
+        };
+        Ok(source_row(client_of(&inner)?.post(&format!("/v1/sources/{id}"), &change)?))
+    }
+
+    /// Choose what of a source that stays on the box, health, may be read
+    /// by the person's models, and by the assistants and workflows they
+    /// let: these types and no others.
+    pub fn share_source(&self, id: String, kinds: Vec<String>) -> Result<SourceRow> {
+        let inner = self.lock();
+        let change = sprite_proto::SourceChange {
+            shared: Some(kinds),
+            ..Default::default()
         };
         Ok(source_row(client_of(&inner)?.post(&format!("/v1/sources/{id}"), &change)?))
     }
@@ -2235,6 +2245,11 @@ impl Sprite {
         };
         let done: ClaimResponse = pinned.post_unsigned("/v1/claim", &req)?;
 
+        self.now_paired(&mut inner, addr, info.cert_pem, seen, &key, done)
+    }
+
+    /// Keep what the box gave this device, and talk to it from now on.
+    fn now_paired(&self, inner: &mut Inner, addr: &str, cert_pem: String, fingerprint: String, key: &DeviceKey, done: ClaimResponse) -> Result<()> {
         let unb = |s: &str| {
             unb64(s).map_err(|_| SpriteError::Refused {
                 reason: "The box sent a key this app can't read".into(),
@@ -2245,8 +2260,8 @@ impl Sprite {
         self.secrets.set(SECRET_HOUSEHOLD.into(), unb(&done.household_key)?);
         let paired = Paired {
             addr: addr.to_string(),
-            cert_pem: info.cert_pem,
-            fingerprint: seen,
+            cert_pem,
+            fingerprint,
             box_id: done.box_id,
             device_id: done.device_id,
             person_id: done.person_id,

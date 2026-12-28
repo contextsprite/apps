@@ -401,6 +401,7 @@ struct DashboardView: View {
                 }
                 // Only the latest thing a run said can still be answered.
                 if answerable(notice) { AnswerButtons(run: notice.run, choices: notice.choices) { await model.refresh() } }
+                if notice.judged { JudgeButtons(notice: notice) { judge(notice, $0) } }
                 // The update itself is started from the list of updates.
                 if notice.aboutUpdate {
                     Button("See updates") { model.showUpdates = true }.buttonStyle(.bordered).controlSize(.small)
@@ -499,6 +500,16 @@ struct DashboardView: View {
         }
     }
 
+    /// The person says how useful a notice was. Not now and Less of this
+    /// take it away: the one until tomorrow, the other for good.
+    private func judge(_ notice: NoticeRow, _ word: String) {
+        if word != "useful" { model.notices.removeAll { $0.seq == notice.seq } }
+        Task {
+            do { try await model.core { try $0.answerNotice(seq: notice.seq, answer: word) } } catch { model.show(error) }
+            await model.refresh()
+        }
+    }
+
     private func answerable(_ notice: NoticeRow) -> Bool { model.canAnswer(notice) }
 }
 
@@ -508,6 +519,26 @@ private struct MindGround: ViewModifier {
     @ViewBuilder
     func body(content: Content) -> some View {
         if on { content.mindGround() } else { content }
+    }
+}
+
+/// How useful something Sprite said by itself was. Sprite goes by it in
+/// what it says next.
+private struct JudgeButtons: View {
+    let notice: NoticeRow
+    let judge: (String) -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Button { judge("useful") } label: { Label("Useful", systemImage: notice.answer == "useful" ? "hand.thumbsup.fill" : "hand.thumbsup") }
+                .disabled(notice.answer == "useful")
+            Button("Not now") { judge("later") }
+            Button("Less of this") { judge("less") }
+        }
+        .font(.footnote)
+        .buttonStyle(.bordered)
+        .controlSize(.small)
+        .lineLimit(1)
     }
 }
 
