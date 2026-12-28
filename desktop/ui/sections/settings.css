@@ -13,8 +13,8 @@
 #settings-root { max-width: calc(2 * var(--key-col) + var(--key-gutter)); }
 #settings-root .group + .group { margin-top: var(--v-group); }
 #settings-root .group > h2 {
-  font-size: 12px; font-weight: 600; line-height: var(--v-line-small); color: var(--sprite-muted);
-  padding-bottom: var(--v-head-gap); border-bottom: 1px solid var(--hair); margin: 0 0 var(--v-head-gap);
+  font-size: 13px; font-weight: 600; line-height: 18px; color: var(--sprite-muted);
+  margin: 0 0 var(--v-head-gap);
   display: flex; justify-content: space-between; align-items: baseline;
 }
 #settings-root .group > h2 span { font-weight: 400; font-variant-numeric: tabular-nums; }
