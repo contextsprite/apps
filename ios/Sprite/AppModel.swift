@@ -341,6 +341,12 @@ final class AppModel: ObservableObject {
         } catch { show(error); return nil }
     }
 
+    /// Take a note off the lists, or put it back.
+    func archive(note id: String, _ archived: Bool = true) async {
+        do { try await core { try $0.archiveNote(id: id, archived: archived) } } catch { show(error) }
+        notes = sprite.notes()
+    }
+
     /// Sync with the box. Offline and locked are states, not errors: notes
     /// stay usable and sync later.
     func refresh() async {

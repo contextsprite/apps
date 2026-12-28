@@ -6,6 +6,12 @@ import SwiftUI
 struct NotesListView: View {
     @EnvironmentObject var model: AppModel
     @State private var draft = ""
+    @State private var writing: Writing?
+
+    /// The note just put away, for as long as it can be had back here.
+    @State private var putAway: NoteRow?
+
+    private struct Writing: Identifiable, Hashable { let id: String }
 
     var body: some View {
         List {
@@ -49,6 +55,37 @@ struct NotesListView: View {
             }
         }
         .navigationTitle("Notes")
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button { Task { if let id = await model.newNote("") { writing = Writing(id: id) } } } label: {
+                    Label("New note", systemImage: "square.and.pencil")
+                }
+            }
+        }
+        .navigationDestination(item: $writing) { new in
+            NoteView(id: new.id, fresh: true)
+        }
+        .safeAreaInset(edge: .bottom) {
+            if let note = putAway {
+                HStack {
+                    Text("Put away: \(note.title.isEmpty ? "Untitled" : note.title)").lineLimit(1)
+                    Spacer(minLength: 12)
+                    Button("Undo") {
+                        putAway = nil
+                        Task { await model.archive(note: note.id, false) }
+                    }
+                    .fontWeight(.semibold)
+                    .frame(minHeight: 44)
+                }
+                .padding(.horizontal, 16)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+                .padding(12)
+                .task(id: note.id) {
+                    try? await Task.sleep(for: .seconds(6))
+                    if !Task.isCancelled { putAway = nil }
+                }
+            }
+        }
         .refreshable { await model.refresh() }
         .task { await model.refresh() }
     }
@@ -65,6 +102,16 @@ struct NotesListView: View {
                         if note.kind != "note" && note.kind != "memory" { Text(note.kind == "task" ? "Task" : note.kind == "reminder" ? "Reminder" : note.kind == "chore" ? "Chore" : note.kind == "goal" ? "Goal" : "List item") }
                         if note.unsynced { Label("Not synced yet", systemImage: "arrow.triangle.2.circlepath").foregroundStyle(Color.spriteAmber) }
                     }.font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                // What Sprite remembers is put away from its own page.
+                if note.kind == "note" {
+                    Button("Put away") {
+                        putAway = note
+                        Task { await model.archive(note: note.id) }
+                    }
+                    .tint(.orange)
                 }
             }
         }

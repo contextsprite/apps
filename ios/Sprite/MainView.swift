@@ -110,9 +110,12 @@ struct SummaryLine: View {
 struct BrowserPresentation: ViewModifier {
     @ObservedObject var browser: BrowserController
     func body(content: Content) -> some View {
-        content.sheet(isPresented: $browser.showing) {
-            BrowserView(browser: browser)
-        }
+        content
+            .background { BrowserBehind(browser: browser) }
+            .overlay(alignment: .top) { BrowserBar(browser: browser).animation(.snappy, value: browser.working) }
+            .sheet(isPresented: $browser.showing) {
+                BrowserView(browser: browser)
+            }
     }
 }
 
