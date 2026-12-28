@@ -7,9 +7,9 @@ fn run(at: &Path, args: &[&str]) {
         .arg(at)
         .args(args)
         .env("GIT_AUTHOR_NAME", "T")
-        .env("GIT_AUTHOR_EMAIL", "t@example.invalid")
+        .env("GIT_AUTHOR_EMAIL", "t@example.com")
         .env("GIT_COMMITTER_NAME", "T")
-        .env("GIT_COMMITTER_EMAIL", "t@example.invalid")
+        .env("GIT_COMMITTER_EMAIL", "t@example.com")
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
         .output()
         .unwrap();
@@ -236,7 +236,7 @@ fn use_is_summed_by_worktree_agent_and_day() {
 fn the_summary_names_what_was_left_and_no_paths() {
     let at = 100 * DAY;
     let mut left = Tree {
-        path: "/home/someone/src/alpha".into(),
+        path: "/home/runner/src/alpha".into(),
         name: "alpha".into(),
         main: true,
         branch: "main".into(),
@@ -246,7 +246,7 @@ fn the_summary_names_what_was_left_and_no_paths() {
     };
     describe(&mut left, true, at);
     let mut fresh = Tree {
-        path: "/home/someone/trees/x".into(),
+        path: "/home/runner/trees/x".into(),
         name: "x".into(),
         branch: "topic".into(),
         changed: 1,
@@ -256,7 +256,7 @@ fn the_summary_names_what_was_left_and_no_paths() {
     describe(&mut fresh, true, at);
     let mut alpha = Repo {
         name: "alpha".into(),
-        path: "/home/someone/src/alpha".into(),
+        path: "/home/runner/src/alpha".into(),
         remote: true,
         touched: at - 60,
         trees: vec![left, fresh],
@@ -282,7 +282,7 @@ fn the_summary_names_what_was_left_and_no_paths() {
     describe_repo(&mut gamma);
     let repos = [alpha, gamma];
     let usage = json!({
-        "trees": { "/home/someone/src/alpha": { "new": 2_500_000 } },
+        "trees": { "/home/runner/src/alpha": { "new": 2_500_000 } },
         "agents": [{ "agent": "Claude Code", "new": 2_500_000, "sessions": 1 }],
     });
     let lines = summary("box-desk", &repos, &usage, Some((500_000_000_000, 1_000_000_000_000)), at);

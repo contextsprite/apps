@@ -57,7 +57,7 @@
   const asking = [
     { seq: 1, mine: true, text: 'Answer the roofer: Tuesday at nine is fine.' },
     { seq: 2, text: 'Here is the reply. It goes out once you allow it.', waits: [{ kind: 'approval', id: 'a1', open: true, title: 'Mail', question: 'Send the reply to the roofer',
-      facts: [['To', 'office@roofer.example'], ['Subject', 'Re: Tuesday']], text: 'Hello, Tuesday at nine is fine. The side gate will be open. Sam', note: 'Sent from Home mail.', choices: [['yes', 'allow'], ['no', 'refuse']] }] },
+      facts: [['To', 'office@example.com'], ['Subject', 'Re: Tuesday']], text: 'Hello, Tuesday at nine is fine. The side gate will be open. Sam', note: 'Sent from Home mail.', choices: [['yes', 'allow'], ['no', 'refuse']] }] },
     { seq: 3, mine: true, text: 'Which day suits the choir?' },
     { seq: 4, text: '', waits: [{ kind: 'run', id: 'r2', open: false, title: 'Choir rota', question: 'Thursday or Friday?', answer: 'You chose Thursday.', choices: [] }] },
   ];
@@ -110,7 +110,7 @@
     .map(([title, snippet], i) => ({ id: 'm' + (i + 1), title, snippet, at: day(i * 3 + 1) }));
   const steps = (...all) => all.map(([ok, text, output]) => ({ ok, text, output: output || '' }));
   const machine = {
-    folder: '/home/sam/sprite/workflows', allow_file: '/home/sam/sprite/allow.json', allow_problem: '',
+    folder: '/home/runner/sprite/workflows', allow_file: '/home/runner/sprite/allow.json', allow_problem: '',
     workflows: [
       { id: 'x1', name: 'File scanned letters', enabled: true, trigger: 'When a PDF appears in ~/Scans',
         lines: [{ kind: 'read', text: 'Read the text of the page' }, { kind: 'ask', text: 'Ask Sprite what kind of letter it is' }, { kind: 'move', text: 'Move it to ~/Documents/Letters under that name' }],
@@ -128,31 +128,31 @@
   const page = '<!doctype html><style>body{font:15px system-ui;margin:0;color:#2c3859;background:#fffbf0}@media(prefers-color-scheme:dark){body{color:#fff6dc;background:#161d30}}</style><h1>Household money</h1><p>Groceries 312.40, bills 141.30, everything else 96.15.</p>';
 
   // Work on this machine: invented repositories, use and figures.
-  const tree = (name, main, branch, badges, line, touched, more = {}) => ({ path: '/home/sam/' + (main ? 'src/' : 'trees/') + name, name, main, branch, upstream: main ? 'origin/' + branch : '', ahead: 0, behind: 0, changed: 0, unpushed: 0, merged: false, missing: false, touched, subject: 'Tidy the seed list', badges, line, left: false, ...more });
+  const tree = (name, main, branch, badges, line, touched, more = {}) => ({ path: '/home/runner/' + (main ? 'src/' : 'trees/') + name, name, main, branch, upstream: main ? 'origin/' + branch : '', ahead: 0, behind: 0, changed: 0, unpushed: 0, merged: false, missing: false, touched, subject: 'Tidy the seed list', badges, line, left: false, ...more });
   const bq = label => ({ tone: 'quiet', label }), bw = label => ({ tone: 'warn', label }), bb = label => ({ tone: 'busy', label });
   const work = {
-    home: '/home/sam', folders: ['/home/sam/src'], note: true, at: now,
+    home: '/home/runner', folders: ['/home/runner/src'], note: true, at: now,
     repos: [
-      { name: 'allotment-planner', path: '/home/sam/src/allotment-planner', remote: true, touched: now - 3 * D, left: 1, badges: [bw('Not pushed'), bq('1 merged')], line: 'Branch main. 2 worktrees. Commits not pushed in 1 folder.', trees: [
+      { name: 'allotment-planner', path: '/home/runner/src/allotment-planner', remote: true, touched: now - 3 * D, left: 1, badges: [bw('Not pushed'), bq('1 merged')], line: 'Branch main. 2 worktrees. Commits not pushed in 1 folder.', trees: [
         tree('allotment-planner', true, 'main', [bq('Clean')], 'Everything is committed and pushed.', now - 6 * D),
         tree('beds', false, 'raised-beds', [bw('3 not pushed')], '3 commits not pushed.', now - 3 * D, { unpushed: 3, left: true }),
         tree('old-import', false, 'import', [bq('Merged')], 'Its branch is merged, so this worktree can go.', now - 9 * D, { merged: true })] },
-      { name: 'choir-site', path: '/home/sam/src/choir-site', remote: true, touched: now - 300, left: 0, badges: [bb('Changing')], line: 'Branch spring-concert. 2 files changed and not committed.', trees: [
+      { name: 'choir-site', path: '/home/runner/src/choir-site', remote: true, touched: now - 300, left: 0, badges: [bb('Changing')], line: 'Branch spring-concert. 2 files changed and not committed.', trees: [
         tree('choir-site', true, 'spring-concert', [bb('Changing')], '2 files changed and not committed.', now - 300, { changed: 2 })] },
-      { name: 'recipes', path: '/home/sam/src/recipes', remote: true, touched: now - 12 * D, left: 0, badges: [bq('Clean')], line: 'Branch main. Everything is committed and pushed.', trees: [
+      { name: 'recipes', path: '/home/runner/src/recipes', remote: true, touched: now - 12 * D, left: 0, badges: [bq('Clean')], line: 'Branch main. Everything is committed and pushed.', trees: [
         tree('recipes', true, 'main', [bq('Clean')], 'Everything is committed and pushed.', now - 12 * D)] },
-      { name: 'bike-log', path: '/home/sam/src/bike-log', remote: false, touched: now - 80 * D, left: 1, badges: [bw('Unsaved'), bq('No remote')], line: 'Branch main. Uncommitted changes in 1 folder.', trees: [
+      { name: 'bike-log', path: '/home/runner/src/bike-log', remote: false, touched: now - 80 * D, left: 1, badges: [bw('Unsaved'), bq('No remote')], line: 'Branch main. Uncommitted changes in 1 folder.', trees: [
         tree('bike-log', true, 'main', [bw('Unsaved'), bq('No remote')], '4 files changed and not committed. Nothing else has a copy of this repository.', now - 80 * D, { changed: 4, left: true })] },
     ],
   };
   const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const workUsage = {
-    total: { new: 6_400_000, cached: 91_000_000 }, elsewhere: { new: 300_000, cached: 2_000_000 }, outside: [{ folder: '/home/sam', new: 300_000 }],
+    total: { new: 6_400_000, cached: 91_000_000 }, elsewhere: { new: 300_000, cached: 2_000_000 }, outside: [{ folder: '/home/runner', new: 300_000 }],
     days: [0.4, 1.1, 0.9, 1.6, 0.2, 0.7, 1.5].map((m, i) => ({ day: '', weekday: weekdays[(new Date().getDay() + 1 + i) % 7], by: { 'Claude Code': Math.round(m * 800_000), Codex: Math.round(m * 200_000) } })),
     agents: [{ agent: 'Claude Code', new: 5_100_000, cached: 80_000_000, sessions: 31, active: 1 }, { agent: 'Codex', new: 1_300_000, cached: 11_000_000, sessions: 9, active: 0 }],
-    trees: { '/home/sam/src/choir-site': { new: 3_900_000, cached: 50_000_000, sessions: 18, today: 2 }, '/home/sam/trees/beds': { new: 2_200_000, cached: 39_000_000, sessions: 12, today: 0 } },
+    trees: { '/home/runner/src/choir-site': { new: 3_900_000, cached: 50_000_000, sessions: 18, today: 2 }, '/home/runner/trees/beds': { new: 2_200_000, cached: 39_000_000, sessions: 12, today: 0 } },
     models: [{ model: 'claude-large', new: 5_100_000 }, { model: 'codex', new: 1_300_000 }],
-    active: [{ agent: 'Claude Code', tree: '/home/sam/src/choir-site', cwd: '/home/sam/src/choir-site' }],
+    active: [{ agent: 'Claude Code', tree: '/home/runner/src/choir-site', cwd: '/home/runner/src/choir-site' }],
     limits: [{ agent: 'Codex', at: now - 2 * H, plan: 'plus', windows: [{ label: '5-hour window', used: 18, resets_at: now + 2 * H, over: false }, { label: 'This week', used: 31, resets_at: now + 4 * D, over: false }] }],
   };
   const workMachine = {
