@@ -42,25 +42,31 @@ struct NotesListView: View {
                     .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
-            Section {
-                ForEach(model.notes, id: \.id) { note in
-                    NavigationLink {
-                        NoteView(id: note.id)
-                    } label: {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(note.title.isEmpty ? "Untitled" : note.title).lineLimit(1)
-                            HStack(spacing: 6) {
-                                Text(Date(timeIntervalSince1970: TimeInterval(note.updatedAt)).formatted(.relative(presentation: .named)))
-                                if note.kind != "note" { Text(note.kind == "task" ? "Task" : note.kind == "reminder" ? "Reminder" : note.kind == "chore" ? "Chore" : note.kind == "goal" ? "Goal" : "List item") }
-                                if note.unsynced { Label("Not synced yet", systemImage: "arrow.triangle.2.circlepath").foregroundStyle(Color.spriteAmber) }
-                            }.font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                }
+            Section { rows(model.notes.filter { $0.kind != "memory" }) }
+            let kept = model.notes.filter { $0.kind == "memory" }
+            if !kept.isEmpty {
+                Section("What Sprite remembers") { rows(kept) }
             }
         }
         .navigationTitle("Notes")
         .refreshable { await model.refresh() }
         .task { await model.refresh() }
+    }
+
+    private func rows(_ notes: [NoteRow]) -> some View {
+        ForEach(notes, id: \.id) { note in
+            NavigationLink {
+                NoteView(id: note.id, title: note.kind == "memory" ? note.title : "")
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(note.title.isEmpty ? "Untitled" : note.title).lineLimit(1)
+                    HStack(spacing: 6) {
+                        Text(Date(timeIntervalSince1970: TimeInterval(note.updatedAt)).formatted(.relative(presentation: .named)))
+                        if note.kind != "note" && note.kind != "memory" { Text(note.kind == "task" ? "Task" : note.kind == "reminder" ? "Reminder" : note.kind == "chore" ? "Chore" : note.kind == "goal" ? "Goal" : "List item") }
+                        if note.unsynced { Label("Not synced yet", systemImage: "arrow.triangle.2.circlepath").foregroundStyle(Color.spriteAmber) }
+                    }.font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
     }
 }

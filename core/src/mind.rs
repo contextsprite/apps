@@ -17,6 +17,8 @@ pub struct MindPage {
     pub guesses: Vec<MindNoteRow>,
     /// What it goes by.
     pub told: Vec<MindNoteRow>,
+    /// The note those are the lines of; empty from a box without one.
+    pub how: String,
     pub model: bool,
 }
 
@@ -36,6 +38,8 @@ pub struct MindRow {
     /// A matter of its own: anything can be said about it, and it can be
     /// put away. The others are questions of a workflow or suggestions.
     pub own: bool,
+    /// The note a matter is written out in; empty when it has none.
+    pub note: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
@@ -90,6 +94,7 @@ fn thing(t: MindThing) -> MindRow {
             })
             .collect(),
         picture: t.picture,
+        note: t.note,
     }
 }
 
@@ -117,6 +122,7 @@ fn page(m: Mind) -> MindPage {
             .collect(),
         guesses: m.guesses.into_iter().map(note).collect(),
         told: m.told.into_iter().map(note).collect(),
+        how: m.how,
         model: m.model,
     }
 }
