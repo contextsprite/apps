@@ -14,8 +14,10 @@ const server=createServer(async(req,res)=>{
     let html=await readFile(new URL('ios/SpriteTests/pages/'+name,root),'utf8');
     const test=expected[name.replace('.html','')];
     if(test) html+=`<script>${script}</script><script>
-      addEventListener('load',()=>{try {
+      addEventListener('load',async()=>{try {
         const check=(v,m)=>{if(!v)throw Error(m)};
+        if(location.pathname.includes('late')) check(spriteBrowser.read().outline==='','the late page should start empty');
+        check(await spriteBrowser.settled(300,8000),'the page did not settle');
         const page=spriteBrowser.read();
         const expected=${JSON.stringify(test)};
         for(const s of expected.contains)check(page.outline.includes(s),'missing '+s+' in '+page.outline);
@@ -44,6 +46,12 @@ const server=createServer(async(req,res)=>{
           refused({op:'tap',document:page.document,reference:original});
           spriteBrowser.invalidate();refused({op:'type',document:page.document,reference:ref('Search'),text:'no'});
         }
+        if(location.pathname.includes('late')) {
+          spriteBrowser.act({op:'tap',document:page.document,reference:ref('Follow')});
+          check(!spriteBrowser.read().outline.includes('Arrives'),'the answer should come later');
+          await spriteBrowser.settled(300,8000);
+          check(spriteBrowser.read().outline==='Arrives between ten and twelve','what came later was missed');
+        }
         document.body.innerHTML='<pre id="test-result">PASS</pre>';
       }catch(e){document.body.innerHTML='<pre id="test-result"></pre>';document.getElementById('test-result').textContent='FAIL '+e.message;}});
     </script>`;
@@ -55,7 +63,7 @@ const dir=await mkdtemp(join(tmpdir(),'sprite-browser-'));
 try {
   for(const name of Object.keys(expected)) {
     const output=await new Promise((resolve,reject)=>{
-      const p=spawn(process.env.CHROMIUM || 'chromium',['--headless','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--no-proxy-server','--user-data-dir='+dir,'--dump-dom','--timeout=10000','--virtual-time-budget=3000',`http://127.0.0.1:${server.address().port}/${name}.html`]);
+      const p=spawn(process.env.CHROMIUM || 'chromium',['--headless','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--no-proxy-server','--user-data-dir='+dir,'--dump-dom','--timeout=10000','--virtual-time-budget=20000',`http://127.0.0.1:${server.address().port}/${name}.html`]);
       let out='',err='';p.stdout.on('data',d=>out+=d);p.stderr.on('data',d=>err+=d);
       p.on('error',reject);p.on('exit',code=>code===0?resolve(out):reject(Error(err)));
     });

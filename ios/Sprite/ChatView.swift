@@ -776,10 +776,14 @@ struct ChatBubble: View {
 
 extension AttributedString {
     /// The simple Markdown Sprite writes: bold, italics, code and links,
-    /// a list with bullets, and a heading as a bold line.
+    /// a list with bullets, a heading as a bold line, and a quote as plain lines.
     init(sprite text: String) {
         var out = AttributedString()
-        for (index, line) in text.components(separatedBy: "\n").enumerated() {
+        // A quote loses its marks; the line of a code fence or a rule is not shown.
+        let lines = text.components(separatedBy: "\n")
+            .map { $0.replacingOccurrences(of: "^( {0,3}> ?)+", with: "", options: .regularExpression) }
+            .filter { $0.range(of: "^ *(`{3,}[^`]*|-{3,}|\\*{3,}|_{3,}) *$", options: .regularExpression) == nil }
+        for (index, line) in lines.enumerated() {
             if index > 0 { out += AttributedString("\n") }
             let indent = String(line.prefix { $0 == " " })
             var rest = String(line.dropFirst(indent.count))

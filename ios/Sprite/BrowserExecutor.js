@@ -15,7 +15,7 @@
   };
   const visible = e => {
     const s = e.ownerDocument.defaultView.getComputedStyle(e);
-    return !e.closest('[hidden],[inert],[aria-hidden="true"]') && s.visibility !== 'hidden' && s.display !== 'none' && e.getClientRects().length > 0;
+    return !e.closest('[hidden],[inert],[aria-hidden="true"]') && s.visibility !== 'hidden' && s.display !== 'none' && (s.display === 'contents' || e.getClientRects().length > 0);
   };
   // A label's words without those of the control it wraps, such as a select's options.
   const named = l => { const c = l.cloneNode(true); c.querySelectorAll('select,textarea,input,button').forEach(x => x.remove()); return c.textContent; };
@@ -77,6 +77,24 @@
     walk(document.body);
     return {document:documentId,outline:lines.join('\n')+(truncated?'\n[outline truncated]':''),truncated};
   }
+  // Many pages fetch what they show after they have loaded, or after a tap,
+  // without going to another page. Wait until the page stopped changing, shows
+  // something, and shows no sign that it is still busy; at most `most` ms.
+  const busy = () => [...document.querySelectorAll('[aria-busy="true"],[role="progressbar"],progress:not([value]),[class*="spinner" i],[class*="skeleton" i],[class*="loader" i]')]
+    .slice(0,50).some(e => visible(e) && !e.hasAttribute('aria-valuenow') && getComputedStyle(e).opacity !== '0');
+  function settled(least, most) {
+    const began=performance.now(); let last=began;
+    const watcher=new MutationObserver(() => { last=performance.now(); });
+    watcher.observe(document.documentElement,{childList:true,subtree:true,characterData:true});
+    return new Promise(done => {
+      const look=() => {
+        const now=performance.now(), quiet=now-last;
+        const ready=now-began>=least && quiet>=500 && (now-began>=most/2 || !busy()) && !!read().outline;
+        if (ready || now-began>=most) { watcher.disconnect(); done(ready); } else setTimeout(look,100);
+      };
+      look();
+    });
+  }
   // A control that sends a form which changes something: the person is asked first.
   const submits = e => {
     const f = e.form || e.closest('form');
@@ -117,5 +135,5 @@
     }
     throw Error('unsupported browser action');
   }
-  globalThis.spriteBrowser={read,inspect,act,invalidate() {documentId=crypto.randomUUID();ids=new WeakMap();targets=new Map();counter=0;}};
+  globalThis.spriteBrowser={read,settled,inspect,act,invalidate() {documentId=crypto.randomUUID();ids=new WeakMap();targets=new Map();counter=0;}};
 })();

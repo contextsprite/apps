@@ -333,18 +333,7 @@ struct DashboardView: View {
             workflowRows(tracking)
         case .goals:
             ForEach(model.goals, id: \.id) { goal in
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(goal.title).font(.headline)
-                        Spacer()
-                        Text(Self.count(goal)).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
-                    }
-                    if goal.target > 0 {
-                        ProgressView(value: min(goal.value / goal.target, 1))
-                            .tint(goal.state == "behind" || goal.state == "over" ? .red : goal.state == "met" ? .green : .accentColor)
-                    }
-                    Text(Self.words(goal)).font(.caption).foregroundStyle(.secondary)
-                }
+                NavigationLink { GoalView(first: goal) } label: { GoalSummary(goal: goal) }
             }
         case .views:
             ForEach(otherViews, id: \.id) { view in
@@ -445,25 +434,6 @@ struct DashboardView: View {
     private var shut: Bool { model.offline || (closed && !path.contains(.notes)) }
 
     private var told: [NoticeRow] { model.dashboardNotices }
-
-    private static func number(_ value: Double) -> String {
-        value == value.rounded() ? String(Int(value)) : String(format: "%.2f", value)
-    }
-
-    private static func count(_ goal: GoalRow) -> String {
-        "\(number(goal.value)) of \(number(goal.target))"
-    }
-
-    private static func words(_ goal: GoalRow) -> String {
-        let period = goal.per == "day" ? "today" : "this \(goal.per)"
-        switch goal.state {
-        case "met": return "Met \(period)"
-        case "behind": return "Behind \(period)"
-        case "over": return "Over \(period)"
-        case "on_track": return goal.atMost ? "Within it \(period)" : "On track \(period)"
-        default: return "Not counted yet"
-        }
-    }
 
     /// What is overdue or due before today ends.
     private var due: [TodoRow] {

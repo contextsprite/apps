@@ -36,7 +36,8 @@ struct MindSections: View {
                 }
                 .mindRow()
                 .swipeActions(edge: .trailing) {
-                    if thing.own {
+                    // Its own matters, and the question of a workflow.
+                    if thing.own || thing.id.hasPrefix("run_") {
                         Button("Put away") { putAway(thing.id) }.tint(.mindRaised)
                     }
                 }
