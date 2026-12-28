@@ -98,7 +98,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with: { key: desktop }
-      - run: cargo test -p sprite-desktop --locked
+      # Built, not tested: the tests start a real box, and the box runs on Linux only.
+      - run: cargo build -p sprite-desktop --locked
 
   android:
     name: AAR
