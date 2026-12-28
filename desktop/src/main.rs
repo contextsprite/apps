@@ -37,8 +37,10 @@ fn device_name() -> String {
     if let Some(name) = std::env::var("SPRITE_DESKTOP_NAME").ok().filter(|n| !n.trim().is_empty()) {
         return name.trim().to_string();
     }
-    let host = std::fs::read_to_string("/etc/hostname").unwrap_or_default();
-    match host.trim() {
+    // The system's own name for the machine, on Linux and on a Mac.
+    let host = sysinfo::System::host_name().unwrap_or_default();
+    // A Mac's name ends in ".local".
+    match host.trim().trim_end_matches(".local") {
         "" => "Desktop".into(),
         host => format!("Desktop ({host})"),
     }

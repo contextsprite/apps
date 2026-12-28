@@ -1,0 +1,150 @@
+name: desktop
+# Builds the desktop app for Linux and for a Mac. Started by a tag:
+#   desktop-vX.Y.Z   X.Y.Z has to be the version in Cargo.toml. The packages
+#                    are put in a draft release of that name; nothing is
+#                    public until the draft is published by hand.
+# Started by hand it builds the same packages and keeps them with the run
+# for a week, without a release.
+#
+# Linux needs no secrets. The Mac app is signed and notarised when the
+# `desktop` environment has these secrets, and is otherwise signed for this
+# run only, which a Mac opens only after "Open Anyway" in its settings:
+#   MAC_CERT_P12        a "Developer ID Application" certificate with its
+#                       key, exported as .p12 and base64-encoded
+#   MAC_CERT_PASSWORD   the password of that .p12
+#   MAC_SIGNING_ID      its name, "Developer ID Application: … (TEAMID)"
+#   ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8
+#                       an App Store Connect API key, for the notary; the
+#                       same three as the testflight environment has
+on:
+  push:
+    tags: ["desktop-v*"]
+  workflow_dispatch:
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TAURI_CLI: "@tauri-apps/cli@2.13.1"
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/leak-check.sh
+      - id: read
+        run: |
+          set -euo pipefail
+          version="$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)"
+          [ -n "$version" ] || { echo "no version in Cargo.toml"; exit 1; }
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "desktop-v$version" ]; then
+            echo "tag $GITHUB_REF_NAME, but Cargo.toml says $version"; exit 1
+          fi
+          echo "Sprite desktop $version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  linux:
+    name: Linux (AppImage, deb, rpm)
+    needs: version
+    # The oldest runner there is: what is built here runs on newer systems, not the other way.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { key: desktop }
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev patchelf rpm file
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - run: cargo test -p sprite-desktop --locked
+      - run: npx --yes "$TAURI_CLI" build --bundles appimage,deb,rpm
+        working-directory: desktop
+      - name: Gather the packages
+        run: |
+          set -euo pipefail
+          mkdir out
+          cp target/release/bundle/appimage/*.AppImage target/release/bundle/deb/*.deb target/release/bundle/rpm/*.rpm out/
+          ls -l out
+      - uses: actions/upload-artifact@v4
+        with: { name: sprite-desktop-linux, path: out/*, retention-days: 7, if-no-files-found: error }
+
+  mac:
+    name: Mac (Apple silicon and Intel)
+    needs: version
+    runs-on: macos-15
+    timeout-minutes: 60
+    environment: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: "aarch64-apple-darwin,x86_64-apple-darwin" }
+      - uses: Swatinem/rust-cache@v2
+        with: { key: desktop }
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - name: Build, sign and notarise
+        working-directory: desktop
+        env:
+          MAC_CERT_P12: ${{ secrets.MAC_CERT_P12 }}
+          MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+          MAC_SIGNING_ID: ${{ secrets.MAC_SIGNING_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          if [ -n "$MAC_CERT_P12" ] && [ -n "$MAC_SIGNING_ID" ]; then
+            # The names Tauri's bundler reads.
+            export APPLE_CERTIFICATE="$MAC_CERT_P12" APPLE_CERTIFICATE_PASSWORD="$MAC_CERT_PASSWORD" APPLE_SIGNING_IDENTITY="$MAC_SIGNING_ID"
+            if [ -n "$ASC_KEY_P8" ]; then
+              key="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
+              printf '%s' "$ASC_KEY_P8" > "$key"
+              export APPLE_API_KEY="$ASC_KEY_ID" APPLE_API_ISSUER="$ASC_ISSUER_ID" APPLE_API_KEY_PATH="$key"
+              echo "Signing with a Developer ID, and sending to the notary."
+            else
+              echo "::warning::Signed with a Developer ID but not notarised: the notary's key is not set."
+            fi
+          else
+            # Signed for this run only: it starts on Apple silicon, and a Mac asks before opening it.
+            export APPLE_SIGNING_IDENTITY="-"
+            echo "::warning::No Developer ID certificate is set: the app is not signed for other Macs."
+          fi
+          npx --yes "$TAURI_CLI" build --target universal-apple-darwin --bundles app,dmg
+      - name: Gather the packages
+        run: |
+          set -euo pipefail
+          mkdir out
+          cp target/universal-apple-darwin/release/bundle/dmg/*.dmg out/
+          codesign -dv --verbose=2 target/universal-apple-darwin/release/bundle/macos/Sprite.app 2>&1 | grep -E 'Authority|Signature|TeamIdentifier|Identifier' || true
+          ls -l out
+      - uses: actions/upload-artifact@v4
+        with: { name: sprite-desktop-mac, path: out/*, retention-days: 7, if-no-files-found: error }
+
+  release:
+    name: Draft release
+    needs: [version, linux, mac]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: out, merge-multiple: true }
+      - name: Checksums, and the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          cd out
+          sha256sum * > SHA256SUMS
+          cat SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+            --title "Sprite desktop $VERSION" \
+            --notes "Sprite for Linux (AppImage, deb, rpm) and for a Mac (dmg, Apple silicon and Intel). How to install each: desktop/README.md." \
+            *
