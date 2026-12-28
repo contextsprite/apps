@@ -117,6 +117,15 @@
     else if (w.problem) out.push(el('p', 'error', w.problem));
 
     if (!w.broken) {
+      // The picture first: what starts it, then its steps, the one a run is at marked.
+      const run = w.runs[0];
+      const here = run && run.state !== 'done' ? run.next : -1;
+      const picture = sprite.flow.figure(sprite.flow.steps(w.trigger, w.lines, here), w.name);
+      if (picture) {
+        const pictureGroup = el('section', 'group wide');
+        pictureGroup.append(el('h2', '', 'Diagram'), picture);
+        out.push(pictureGroup);
+      }
       const stepsGroup = el('section', 'group');
       stepsGroup.append(el('h2', '', 'Steps'));
       const steps = el('div', 'm-steps');

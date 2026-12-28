@@ -102,6 +102,7 @@ const sprite = {
   banner(text) { banners.push(text); },
 };
 </script>
+<script src="../sections/flow.js"></script>
 <script src="../sections/workflows.js"></script>
 <script src="../sections/machine.js"></script>
 <script src="../sections/settings.js"></script>
@@ -184,6 +185,8 @@ const sprite = {
     await wait(60);
     check('4d the open workflow fills the detail pane',
       document.querySelector('#workflows-root .wf-one h1').textContent === 'Seed order');
+    check('4d2 the open machine workflow shows its one step as a diagram',
+      document.querySelectorAll('#workflows-root .wf-one svg.flow .node').length === 1);
     host.machine = { workflows: [], folder: '/tmp/sprite-test', allow_file: 'notes', allow_problem: '' };
     await wait(2500);                       // m1 vanishes; the poll sees it
     check('4e a vanished open workflow clears the detail',

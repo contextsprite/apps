@@ -144,6 +144,13 @@
     oneHead.replaceChildren(oneTitle, oneBadge, oneState, ...headButtons);
 
     const out = [];
+    // The picture first, as on the phone: it is what the workflow does.
+    const picture = sprite.flow.figure(w.graph, w.name);
+    if (picture) {
+      const pictureGroup = el('section', 'group wide');
+      pictureGroup.append(el('h2', '', 'Diagram'), picture);
+      out.push(pictureGroup);
+    }
     const wordsGroup = el('section', 'group');
     wordsGroup.append(el('h2', '', 'In words'));
     const words = el('div', 'words');

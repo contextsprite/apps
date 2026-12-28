@@ -66,3 +66,60 @@
   #workflows-root { --key-list: 200px; }
   .wf-flow > * { max-width: none; }
 }
+
+/* The diagram of the open workflow. It may be wider than the reading column,
+   up to the pane; narrower than it can be read, it scrolls sideways. */
+.wf-flow > .group.wide { max-width: none; }
+.flow-holder { overflow-x: auto; }
+.flow { display: block; }
+
+/* Its colours: Sprite's own, following the theme. Navy (sky in the dark)
+   for what waits, amber for what acts, green and red only for yes and no. */
+.flow {
+  --f-ground: var(--sprite-background);
+  --f-card: color-mix(in srgb, var(--sprite-text) 4%, transparent);
+  --f-ink: var(--sprite-text);
+  --f-muted: var(--sprite-muted);
+  --f-rule: var(--sprite-border);
+  --f-waits: var(--sprite-accent);
+  --f-acts: var(--sprite-main);
+  --f-yes: #2e8b57;
+  --f-no: #c0392b;
+  font-family: var(--sprite-font);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme=light]) .flow { --f-card: color-mix(in srgb, var(--sprite-text) 7%, transparent); --f-yes: #70cf96; --f-no: #ff8a80; }
+}
+:root[data-theme=dark] .flow { --f-card: color-mix(in srgb, var(--sprite-text) 7%, transparent); --f-yes: #70cf96; --f-no: #ff8a80; }
+
+.flow .ic { fill: none; stroke: var(--k); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.flow .k-wait, .flow .k-poll, .flow .k-gate, .flow .k-think { --k: var(--f-waits); }
+.flow .k-action { --k: var(--f-acts); }
+.flow .k-end { --k: var(--f-muted); }
+.flow .node .ground { fill: var(--f-ground); }
+.flow .node .card { fill: var(--f-card); stroke: var(--k); stroke-width: 2; }
+.flow .node.live .card { stroke-width: 3; }
+.flow .node .t { font-size: 14px; font-weight: 700; fill: var(--f-ink); }
+.flow .node .w { font-size: 11px; fill: var(--f-muted); }
+.flow .node .l { font-size: 11.5px; fill: var(--f-ink); }
+.flow .node line { stroke: var(--f-rule); }
+.flow .node .lines .ic { --k: var(--f-muted); }
+.flow .badge { fill: var(--sprite-main); }
+.flow .b { font-size: 11px; font-weight: 800; fill: var(--sprite-on-main, #2c3859); text-anchor: middle; }
+.flow .e-item, .flow .e-reply, .flow .e-time, .flow .e-check, .flow .e-think { --k: var(--f-waits); }
+.flow .e-timer, .flow .e-always { --k: var(--f-acts); }
+.flow .e-stale { --k: var(--f-muted); }
+.flow .e-yes { --k: var(--f-yes); }
+.flow .e-no { --k: var(--f-no); }
+.flow .edge { fill: none; stroke: var(--k); stroke-width: 1.5; stroke-linecap: round; }
+.flow .e-stale .edge { stroke-dasharray: 5 4; }
+.flow .head { fill: var(--k); }
+.flow .lab rect { fill: var(--f-ground); stroke: var(--k); stroke-width: 1; }
+.flow .lab text { font-size: 10.5px; fill: var(--f-ink); }
+.flow .lab .do { --k: var(--f-acts); }
+.flow .stub { --k: var(--f-muted); }
+.flow .stub circle { fill: var(--f-ground); stroke: var(--k); stroke-width: 1.5; }
+.flow .start { --k: var(--f-acts); }
+.flow .start rect { fill: var(--f-card); stroke: var(--k); stroke-width: 1.6; }
+.flow .start .h { font-size: 10px; font-weight: 800; letter-spacing: .14em; fill: var(--f-muted); }
+.flow .start text { font-size: 12px; fill: var(--f-ink); }
