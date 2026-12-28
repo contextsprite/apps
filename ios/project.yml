@@ -70,6 +70,8 @@ targets:
         NSLocalNetworkUsageDescription: Sprite talks to your Sprite box on your home network.
         NSCalendarsFullAccessUsageDescription: With Calendar on, Sprite puts the appointments and deadlines your own Sprite box finds in your mail into your calendar.
         NSContactsUsageDescription: With Contacts on, Sprite gives your contacts to your own Sprite box, and nowhere else, so it can tell people you know from strangers.
+        NSHealthShareUsageDescription: With Health on, Sprite sends a summary of your steps, sleep, workouts, heart rate and weight to your own Sprite box, and nowhere else. Nothing there reads it until you choose what to share.
+        NSHealthUpdateUsageDescription: Sprite only reads from Health and never writes to it.
         NSLocationWhenInUseUsageDescription: With the Location plugin on, Sprite sends where this phone is to your own Sprite box, and nowhere else.
         NSLocationAlwaysAndWhenInUseUsageDescription: With the Location plugin on, Sprite sends where this phone is to your own Sprite box, also while the app is closed, so assistants and workflows you allow can know when you arrive or leave. It goes nowhere else.
         UIBackgroundModes: [location]

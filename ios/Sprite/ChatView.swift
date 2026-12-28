@@ -448,7 +448,7 @@ struct Conversation: View {
                 ForEach(attached, id: \.id) { file in
                     Group {
                         if file.kind == "photo" {
-                            PhotoThumb(file: file, side: 64)
+                            PhotoThumb(id: file.id, side: 64)
                         } else if file.kind == "voice note" {
                             VoiceChip(file: file, mine: false).frame(maxWidth: 240)
                         } else {
@@ -709,7 +709,7 @@ struct ChatBubble: View {
             } else {
                 ForEach(message.files, id: \.id) { file in
                     if file.kind == "photo" {
-                        PhotoThumb(file: file)
+                        PhotoThumb(id: file.id)
                     } else if file.kind == "voice note" {
                         VoiceChip(file: file, mine: message.mine)
                     } else {
@@ -770,14 +770,39 @@ struct ChatBubble: View {
 
     /// The box writes simple Markdown; the person's own words are shown as typed.
     private var words: AttributedString {
-        if !message.mine,
-           let rich = try? AttributedString(
-               markdown: message.text,
-               options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-           ) {
-            return rich
+        message.mine ? AttributedString(message.text) : AttributedString(sprite: message.text)
+    }
+}
+
+extension AttributedString {
+    /// The simple Markdown Sprite writes: bold, italics, code and links,
+    /// a list with bullets, a heading as a bold line, and a quote as plain lines.
+    init(sprite text: String) {
+        var out = AttributedString()
+        // A quote loses its marks; the line of a code fence or a rule is not shown.
+        let lines = text.components(separatedBy: "\n")
+            .map { $0.replacingOccurrences(of: "^( {0,3}> ?)+", with: "", options: .regularExpression) }
+            .filter { $0.range(of: "^ *(`{3,}[^`]*|-{3,}|\\*{3,}|_{3,}) *$", options: .regularExpression) == nil }
+        for (index, line) in lines.enumerated() {
+            if index > 0 { out += AttributedString("\n") }
+            let indent = String(line.prefix { $0 == " " })
+            var rest = String(line.dropFirst(indent.count))
+            var heading = false
+            if let mark = rest.range(of: "^#{1,6} +", options: .regularExpression) {
+                rest.removeSubrange(mark)
+                heading = true
+            } else if let mark = rest.range(of: "^[-*+] +", options: .regularExpression) {
+                rest.replaceSubrange(mark, with: "\u{2022} ")
+            }
+            // An address written out can be tapped, and keeps its underscores.
+            rest = rest.replacingOccurrences(
+                of: "(?<![\\w(<\\[\"'`])https?://[^\\s<>`]*[^\\s<>`.,;:!?)\\]\"'*]", with: "<$0>", options: .regularExpression)
+            let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+            var words = (try? AttributedString(markdown: rest, options: options)) ?? AttributedString(rest)
+            if heading { words.inlinePresentationIntent = .stronglyEmphasized }
+            out += AttributedString(indent) + words
         }
-        return AttributedString(message.text)
+        self = out
     }
 }
 

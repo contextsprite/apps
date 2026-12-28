@@ -1,6 +1,6 @@
 import SwiftUI
 
-enum BoxPage: Hashable { case updates }
+enum BoxPage: Hashable { case updates, backup }
 
 /// "Your box": whether it is open, whether this phone may unlock it unasked
 /// after a restart, updating it, locking it and forgetting it.
@@ -12,6 +12,8 @@ struct BoxView: View {
     @State private var status: BoxStatus?
     @State private var update: UpdateInfo?
     @State private var machine: MachineRow?
+    /// Nil from a box too old for backups, or for someone who did not set it up.
+    @State private var backup: BackupRow?
     @State private var problem: String?
     @State private var confirmLock = false
     @State private var trying = false
@@ -82,6 +84,15 @@ struct BoxView: View {
                     }
                 }
 
+                if let backup {
+                    Section {
+                        NavigationLink(value: BoxPage.backup) {
+                            LabeledContent("Backups", value: BackupView.short(backup))
+                        }
+                        .disabled(model.offline || model.locked)
+                    }
+                }
+
                 if machine != nil { MachineSection(machine: machine) }
 
                 Section {
@@ -103,7 +114,12 @@ struct BoxView: View {
                         }
                 }
             }
-            .navigationDestination(for: BoxPage.self) { _ in UpdatesList() }
+            .navigationDestination(for: BoxPage.self) { page in
+                switch page {
+                case .updates: UpdatesList()
+                case .backup: BackupView()
+                }
+            }
             .navigationTitle("Your box")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
@@ -139,6 +155,7 @@ struct BoxView: View {
             problem = nil
             // An older box does not say what it runs on.
             machine = try? await model.core { try $0.machine() }
+            backup = try? await model.core { try $0.backup() }
         } catch SpriteError.Offline {
             problem = nil
         } catch { problem = model.text(error) }

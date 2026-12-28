@@ -53,11 +53,15 @@ struct BrowserQuestion: Identifiable {
     let action: String
 }
 
-/// The phone executes only while visible. The journal is written before an
+/// The phone executes only while the app is open. Sprite works on a page
+/// behind the app; the browser comes up when the person is needed, or when
+/// they want to watch, and goes again after. The journal is written before an
 /// action so a crash cannot turn a repeated delivery into another click.
 @MainActor
 final class BrowserController: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
     @Published var showing = false
+    /// The person had the browser shown to watch: it stays until they hide it.
+    private var watching = false
     @Published var session = ""
     @Published var paused = false
     @Published var why = ""
@@ -151,7 +155,7 @@ final class BrowserController: NSObject, ObservableObject, WKNavigationDelegate,
             generation += 1
             web?.stopLoading()
             answer(false)
-            if !session.isEmpty { scheduleLifecycle("ended"); session = ""; showing = false }
+            if !session.isEmpty { scheduleLifecycle("ended"); session = ""; showing = false; watching = false }
             // A blocking core poll may finish later. Its generation check prevents execution.
             running?.cancel()
         } else if running == nil {
@@ -224,9 +228,10 @@ final class BrowserController: NSObject, ObservableObject, WKNavigationDelegate,
             try check(d, token)
             guard d.step.executor == "in_app" else { throw failure("this step belongs to another browser") }
             guard session.isEmpty || session == d.step.session else { throw failure("another browser session is active") }
-            session = d.step.session; showing = true; why = d.step.why
+            session = d.step.session; why = d.step.why
+            // A page works only in a view that is in the window.
             let visibleUntil = Date().addingTimeInterval(5)
-            while !surfaceVisible {
+            while web.window == nil {
                 try check(d, token)
                 guard Date() < visibleUntil else { throw failure("open the browser to continue") }
                 try await Task.sleep(for: .milliseconds(50))
@@ -289,7 +294,7 @@ final class BrowserController: NSObject, ObservableObject, WKNavigationDelegate,
                 _ = try? await js("spriteBrowser.invalidate()")
                 try await settle(d, token)
             case "close":
-                web.stopLoading(); showing = false; session = ""
+                web.stopLoading(); showing = false; watching = false; session = ""
             default: throw failure("unsupported browser action")
             }
             try check(d, token)
@@ -297,6 +302,8 @@ final class BrowserController: NSObject, ObservableObject, WKNavigationDelegate,
             if !navigationError.isEmpty { throw failure(navigationError) }
             r.execution = "executed"
             if a.op != "close" && a.op != "permit" {
+                // A tap may bring its answer without another page: it gets longer to appear.
+                try await appeared(d, token, least: ["tap", "select"].contains(a.op) ? 1500 : 300)
                 try permit(web.url)
                 let seen = try await js("return spriteBrowser.read()") as? [String: Any] ?? [:]
                 try check(d, token)
@@ -337,7 +344,37 @@ final class BrowserController: NSObject, ObservableObject, WKNavigationDelegate,
             try await Task.sleep(for: .milliseconds(100))
         }
     }
+    /// Wait until the page shows what it fetched by itself. A page that goes
+    /// to another meanwhile is waited for in turn.
+    private func appeared(_ d: BrowserEnvelope, _ token: Int, least: Int) async throws {
+        for _ in 0..<3 {
+            do {
+                _ = try await js("return await spriteBrowser.settled(least, most)", ["least": least, "most": 10_000])
+                try check(d, token)
+                if !web.isLoading { return }
+            } catch {
+                try check(d, token)
+                try await Task.sleep(for: .milliseconds(200))
+            }
+            try await settle(d, token)
+        }
+    }
+    /// Bring the browser up for the person, and give it a moment to be there:
+    /// a question asked before its screen shows can be lost.
+    private func bringUp() async {
+        showing = true
+        let until = Date().addingTimeInterval(3)
+        while !surfaceVisible && Date() < until { try? await Task.sleep(for: .milliseconds(50)) }
+    }
+    /// The person did their part: out of their way again.
+    private func stepAside() {
+        if !watching && !paused && !session.isEmpty { showing = false }
+    }
     private func ask(_ why: String, _ action: String, title: String = "Allow this step?", until: UInt64) async -> Bool {
+        let token = generation
+        await bringUp()
+        guard active, token == generation else { return false }
+        defer { stepAside() }
         let id = UUID()
         question = BrowserQuestion(title: title, why: why, action: action)
         confirmationID = id
@@ -352,6 +389,10 @@ final class BrowserController: NSObject, ObservableObject, WKNavigationDelegate,
     func answer(_ yes: Bool) { let pending = confirmation; confirmation = nil; confirmationID = nil; question = nil; asking = nil; pending?.resume(returning: yes) }
     /// Show the person what to do in the page and wait until they say it is done.
     private func request(_ text: String, until: UInt64) async -> Bool {
+        let token = generation
+        await bringUp()
+        guard active, token == generation else { return false }
+        defer { stepAside() }
         let id = UUID()
         asking = text
         confirmationID = id
@@ -456,9 +497,14 @@ final class BrowserController: NSObject, ObservableObject, WKNavigationDelegate,
         } catch { problem = error.localizedDescription }
     }
     func surface(_ visible: Bool) { surfaceVisible = visible }
+    /// Whether Sprite works on a page out of sight.
+    var working: Bool { !session.isEmpty && !showing }
+    func watch() { watching = true; showing = true }
+    /// Out of sight again; Sprite goes on.
+    func hide() { watching = false; showing = false }
     func close() {
         generation += 1; answer(false); web?.stopLoading(); scheduleLifecycle("ended")
-        session = ""; showing = false; paused = false
+        session = ""; showing = false; paused = false; watching = false
     }
     func openManual() async {
         do { try await prepare(); sites = try await call { try $0.browserSites() }; paused = true; showing = true }
@@ -534,7 +580,7 @@ final class BrowserController: NSObject, ObservableObject, WKNavigationDelegate,
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { address = cleanURL(webView.url) }
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { navigationError = "the page could not load" }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { if navigationError.isEmpty { navigationError = "the page could not load" } }
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { takeOver(); problem = "The browser stopped. Reload the page." }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { takeOver(); showing = true; problem = "The browser stopped. Reload the page." }
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         if let url = navigationAction.request.url, url.scheme?.lowercased() == "blob" { fetchMade(url); return nil }
         do { try permit(navigationAction.request.url); webView.load(navigationAction.request) }

@@ -228,6 +228,33 @@ fn phone_note_agent_edit_merge_and_restart() {
     assert_eq!(phone.notes().len(), 2);
     assert!(phone.access_log(10).unwrap().iter().any(|e| e.agent == "claude" && e.tool == "save"));
 
+    // ---- the editor: what a line is, where it is, and the title ----
+    let mine = phone.create_note("Packing\nsocks\nshoes".into()).unwrap();
+    let list = phone.clone().open_note(mine.clone()).unwrap();
+    let ids: Vec<String> = list.blocks().into_iter().map(|b| b.id).collect();
+    list.set_kind(ids[0].clone(), "heading".into(), 2).unwrap();
+    list.set_kind(ids[1].clone(), "task".into(), 0).unwrap();
+    list.set_kind(ids[2].clone(), "task".into(), 1).unwrap();
+    assert!(list.set_kind(ids[2].clone(), "table".into(), 0).is_err());
+    list.move_line(ids[2].clone(), false).unwrap();
+    list.move_line(ids[1].clone(), true).unwrap();
+    assert_eq!(list.markdown(), "## Packing\n\n  - [ ] shoes\n- [ ] socks");
+    list.move_line(ids[2].clone(), true).unwrap();
+    assert_eq!(list.markdown(), "## Packing\n\n- [ ] socks\n  - [ ] shoes");
+    assert_eq!(list.own_title(), "");
+    list.set_title("Trip".into()).unwrap();
+    assert_eq!(list.own_title(), "Trip");
+    list.sync().unwrap();
+    // Put away, it is off the lists here and for good; back, it is as it was.
+    let there = |phone: &Sprite| phone.notes().iter().any(|n| n.id == mine);
+    phone.archive_note(mine.clone(), true).unwrap();
+    phone.sync().unwrap();
+    assert!(!there(&phone));
+    phone.archive_note(mine.clone(), false).unwrap();
+    phone.sync().unwrap();
+    assert!(there(&phone));
+    phone.archive_note(mine.clone(), true).unwrap();
+
     // ---- a photo and a voice note handed to the box come back as they went ----
     let photo = [b"\x89PNG\r\n\x1a\n".as_slice(), &[7; 32]].concat();
     let kept = phone.attach("IMG_1".into(), photo.clone(), String::new()).unwrap();

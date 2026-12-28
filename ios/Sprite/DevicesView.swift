@@ -58,7 +58,7 @@ struct DevicesView: View {
             }
             if carried {
                 Section {
-                    Toggle("Ask me on another device first", isOn: Binding(get: { askFirst ?? false }, set: { ask($0) }))
+                    Toggle("Ask me on another device first", isOn: Binding(get: { askFirst ?? true }, set: { ask($0) }))
                         .disabled(askFirst == nil)
                 } footer: {
                     Text(askFirst == nil ? "Your Sprite has not said yet whether this is on. It is read again in a moment." : "A device that joins through iCloud waits until you allow it here or on another device you already use. If nobody answers within ten minutes it is turned away. A device you add with a code never waits.")
@@ -99,10 +99,14 @@ struct DevicesView: View {
             Text(device.name.isEmpty ? "A new device" : device.name).font(.headline)
             Text("Asks to join through iCloud. Allow it only if it is yours.")
                 .font(.footnote).foregroundStyle(.secondary)
-            HStack(spacing: 10) {
-                Button("Allow") { answer(device, allow: true) }.buttonStyle(.borderedProminent)
-                Button("Refuse", role: .destructive) { answer(device, allow: false) }.buttonStyle(.bordered)
+            // The app's own two buttons, one under the other, as on its other
+            // questions. Each has a style of its own, so in a list row each
+            // answers only a tap on itself and the row around them does nothing.
+            VStack(spacing: 4) {
+                Button("Allow") { answer(device, allow: true) }.buttonStyle(PrimaryButtonStyle())
+                Button("Refuse", role: .destructive) { answer(device, allow: false) }.buttonStyle(SecondaryButtonStyle())
             }
+            .padding(.top, 4)
             .disabled(answering != nil)
         }
         .padding(.vertical, 4)
@@ -227,8 +231,8 @@ struct DevicesView: View {
             // On was asked for and the box keeps another device's key
             // that has not reached this one.
             if on && !now { throw NotCarried() }
-            // Switching it on switches asking first on with it: the screen
-            // is read again once this is done.
+            // Asking first is on unless it was switched off here before,
+            // and stays as it was: the screen is read again once this is done.
         }
     }
 }

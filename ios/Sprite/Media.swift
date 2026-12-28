@@ -57,10 +57,11 @@ final class MediaStore {
     }
 }
 
-/// A photo in a conversation: small in the message, large on a tap.
+/// A photo in a conversation or a notice, by the id the box gave it:
+/// small where it stands, large on a tap.
 struct PhotoThumb: View {
     @EnvironmentObject var model: AppModel
-    let file: ChatFileRow
+    let id: String
     var side: CGFloat = 180
     @State private var image: UIImage?
     @State private var large = false
@@ -83,8 +84,8 @@ struct PhotoThumb: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Photo")
-        .task(id: file.id) {
-            if let data = await MediaStore.shared.load(file.id, with: model) { image = UIImage(data: data) }
+        .task(id: id) {
+            if let data = await MediaStore.shared.load(id, with: model) { image = UIImage(data: data) }
         }
         .fullScreenCover(isPresented: $large) { PhotoPage(image: image) }
     }

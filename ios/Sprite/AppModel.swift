@@ -28,7 +28,7 @@ final class AppModel: ObservableObject {
     @Published var showUpdates = false
     /// What the box says about a newer version of itself.
     @Published var boxUpdate: UpdateInfo?
-    /// The tab showing: 0 Today, 1 the box and its settings, 4 the conversation.
+    /// The tab showing: 0 Mind, 1 the box and its settings, 4 the conversation.
     @Published var tab = 4
     /// The pages open under Settings, so other screens can lead into one.
     @Published var settingsPath = NavigationPath()
@@ -42,6 +42,17 @@ final class AppModel: ObservableObject {
     /// The reminders and chores still to do.
     @Published var todo: [TodoRow] = []
     @Published var goals: [GoalRow] = []
+    /// What is on Sprite's mind; nil on a box from before it kept that.
+    @Published var mind: MindPage?
+    /// Something just put away or off, while that can still be undone.
+    @Published var leaving: Leaving?
+    private var leavingTask: Task<Void, Never>?
+
+    struct Leaving: Equatable {
+        let thing: MindRow
+        /// Back tomorrow; otherwise it is put away.
+        let later: Bool
+    }
     @Published var shownView: ViewLink?
     /// The kinds of source this box has, and the ones this person set up.
     @Published var plugins: [ConnectorRow] = []
@@ -57,6 +68,8 @@ final class AppModel: ObservableObject {
     @Published var activity: [AccessRow] = []
     @Published var showApprovals = false
     @Published var workflows: [WorkflowRow] = []
+    /// The workflows that come with the box and are not on yet.
+    @Published var ready: [ReadyRow] = []
     /// The latest things the box told this person, newest first.
     @Published var notices: [NoticeRow] = []
     @Published var cards: [CardRow] = []
@@ -99,6 +112,8 @@ final class AppModel: ObservableObject {
     let browser: BrowserController
     /// Sends this phone's position to the box, when the person turned that on.
     let location: LocationFeeder
+    /// Sends summaries from Apple Health to the box, when the person turned that on.
+    let health: HealthFeeder
     private let work = DispatchQueue(label: "sprite.core", qos: .userInitiated)
     private var watching = false
 
@@ -106,6 +121,7 @@ final class AppModel: ObservableObject {
         sprite = Core.shared
         browser = BrowserController(sprite: Core.shared)
         location = LocationFeeder(sprite: sprite)
+        health = HealthFeeder(sprite: sprite)
         paired = sprite.isPaired()
         joinWaiting = sprite.joinWaiting()
         notes = sprite.notes()
@@ -198,6 +214,7 @@ final class AppModel: ObservableObject {
         // Unpairing is not switching it off: the next box gets a lease again.
         if backgroundUnlock { await dropLease() }
         location.stop()
+        health.stop()
         do { try await core { try $0.forget() } } catch { show(error) }
         paired = false
         joinWaiting = false
@@ -234,6 +251,19 @@ final class AppModel: ObservableObject {
     func claim(addr: String, code: String, name: String) async throws {
         let device = UIDevice.current.name
         try await core { try $0.claimWithCode(addr: addr, code: code, personName: name, deviceName: device) }
+        await didPair()
+    }
+
+    /// Fill a new box from a backup of the one before it. Beside the other
+    /// calls: fetching and opening the backup can take minutes.
+    func restore(link: String, addr: String?, recoveryCode: String, keyId: String, key: String) async throws {
+        let device = UIDevice.current.name
+        // The box goes on when the screen locks, but the person is watching.
+        UIApplication.shared.isIdleTimerDisabled = true
+        defer { UIApplication.shared.isIdleTimerDisabled = false }
+        _ = try await coreWaiting {
+            try $0.restoreWithLink(link: link, addr: addr, recoveryCode: recoveryCode, keyId: keyId, key: key, deviceName: device)
+        }
         await didPair()
     }
 
@@ -312,6 +342,12 @@ final class AppModel: ObservableObject {
             await refresh()
             return id
         } catch { show(error); return nil }
+    }
+
+    /// Take a note off the lists, or put it back.
+    func archive(note id: String, _ archived: Bool = true) async {
+        do { try await core { try $0.archiveNote(id: id, archived: archived) } } catch { show(error) }
+        notes = sprite.notes()
     }
 
     /// Sync with the box. Offline and locked are states, not errors: notes
@@ -431,7 +467,9 @@ final class AppModel: ObservableObject {
         var seen: [String] = []
         for plugin in plugins where mine.contains(plugin.id) {
             // A named place is a setting, not something that happens.
-            for kind in plugin.writes where kind != "place" && !seen.contains(kind) { seen.append(kind) }
+            // Of health, a workflow reads only what is shared.
+            let open = plugin.id == "health" ? sources.filter { $0.connector == "health" }.flatMap(\.shared) : plugin.writes
+            for kind in open where kind != "place" && !seen.contains(kind) { seen.append(kind) }
         }
         return seen
     }
@@ -442,6 +480,11 @@ final class AppModel: ObservableObject {
             do { _ = try await core { try $0.pauseSource(id: source.id, paused: !on) } } catch { show(error) }
             // Off means this phone stops watching where it is, too.
             if connector == "location" { if on { location.start(source: source.id) } else { location.stop() } }
+            if connector == "health" {
+                if !on { health.stop() } else if HealthFeeder.available {
+                    do { try await health.start(source: source.id) } catch { show(error) }
+                }
+            }
         }
         await loadOverview()
     }
@@ -474,8 +517,10 @@ final class AppModel: ObservableObject {
         if let list = try? await core({ try $0.assistants() }) { assistants = list.filter { !$0.revoked } }
         if let list = try? await core({ try $0.accessLog(limit: 8) }) { activity = list }
         if let list = try? await core({ try $0.workflows() }) { workflows = list }
+        if let list = try? await core({ try $0.readyWorkflows() }) { ready = list }
         if let list = try? await core({ try $0.notices(limit: 20) }) { notices = list }
         if let list = try? await core({ try $0.cards() }) { cards = list }
+        await loadMind()
         if let list = try? await core({ try $0.views() }) { views = list }
         if let list = try? await core({ try $0.todo() }) { todo = list }
         await CalendarKeeper.shared.run(self)
@@ -485,6 +530,8 @@ final class AppModel: ObservableObject {
         // Places named from chat are watched from here on.
         await location.loadPlaces()
         location.flush()
+        // Not waited for: the first time it reads three months.
+        Task { await health.sendIfDue() }
     }
 
     func show(_ error: Error) {
@@ -493,6 +540,86 @@ final class AppModel: ObservableObject {
 
     func text(_ error: Error) -> String {
         (error as? SpriteError)?.text ?? error.localizedDescription
+    }
+
+    /// Switch on workflows that come with the box.
+    func turnOn(ready ids: [String]) async {
+        do {
+            for id in ids { try await core { try $0.turnOnReady(id: id) } }
+        } catch { show(error) }
+        await loadOverview()
+    }
+
+    func loadMind() async {
+        if let page = try? await core({ try $0.mind() }), page != mind { mind = page }
+    }
+
+    /// The person's word on something on Sprite's mind. When it goes on in
+    /// a conversation, that opens. False: the word did not arrive.
+    @discardableResult
+    func answer(mind thing: MindRow, word: String, picked: [String] = []) async -> Bool {
+        do {
+            let (id, title) = (thing.id, thing.line)
+            let thread = try await core { try $0.answerMind(id: id, word: word, picked: picked) }
+            await loadOverview()
+            if !thread.isEmpty { openThread(thread, title: title) }
+            return true
+        } catch {
+            show(error)
+            await loadMind()
+            return false
+        }
+    }
+
+    func answer(guess id: String, word: String) async {
+        do { _ = try await core { try $0.answerMind(id: id, word: word, picked: []) } } catch { show(error) }
+        await loadMind()
+    }
+
+    /// Take it off the page at once, and tell the box after a few seconds
+    /// in which it can be undone. One at a time: the one before goes first.
+    func leave(mind thing: MindRow, later: Bool) {
+        leavingTask?.cancel()
+        // Without a task the one before is on its way to the box already.
+        let before = leavingTask == nil ? nil : leaving
+        let now = Leaving(thing: thing, later: later)
+        leaving = now
+        leavingTask = Task {
+            if let before, before != now { await tell(before) }
+            guard (try? await Task.sleep(for: .seconds(5))) != nil, leaving == now else { return }
+            leavingTask = nil
+            await tell(now)
+            if leaving == now { leaving = nil }
+        }
+    }
+
+    func undoLeaving() {
+        guard let task = leavingTask else { return }
+        task.cancel()
+        leavingTask = nil
+        leaving = nil
+    }
+
+    private func tell(_ left: Leaving) async {
+        let id = left.thing.id
+        if left.later {
+            do { mind = try await core { try $0.laterMind(id: id) } } catch {
+                show(error)
+                await loadMind()
+            }
+        } else if left.thing.own || id.hasPrefix("run_") {
+            await putAway(mind: id)
+        } else {
+            // A suggestion: putting it away is a no.
+            await answer(guess: id, word: "no")
+        }
+    }
+
+    func putAway(mind id: String) async {
+        do { mind = try await core { try $0.putAwayMind(id: id) } } catch {
+            show(error)
+            await loadMind()
+        }
     }
 
     func loadThreads() async {

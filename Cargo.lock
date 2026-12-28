@@ -5538,8 +5538,8 @@ dependencies = [
 
 [[package]]
 name = "sprite-flow"
-version = "0.2.11"
-source = "git+https://github.com/contextsprite/hub?branch=relay%2Fdevices#9d6cbb0f7e1575fd81b704b9aca19ae90fb72cea"
+version = "0.2.24"
+source = "git+https://github.com/contextsprite/hub#501e29279849d05e763069653b7379f39659c09c"
 dependencies = [
  "chrono",
  "indexmap 2.14.2",
@@ -5550,8 +5550,8 @@ dependencies = [
 
 [[package]]
 name = "sprite-init"
-version = "0.2.11"
-source = "git+https://github.com/contextsprite/hub?branch=relay%2Fdevices#9d6cbb0f7e1575fd81b704b9aca19ae90fb72cea"
+version = "0.2.24"
+source = "git+https://github.com/contextsprite/hub#501e29279849d05e763069653b7379f39659c09c"
 dependencies = [
  "libc",
  "serde_json",
@@ -5561,8 +5561,8 @@ dependencies = [
 
 [[package]]
 name = "sprite-notes"
-version = "0.2.11"
-source = "git+https://github.com/contextsprite/hub?branch=relay%2Fdevices#9d6cbb0f7e1575fd81b704b9aca19ae90fb72cea"
+version = "0.2.24"
+source = "git+https://github.com/contextsprite/hub#501e29279849d05e763069653b7379f39659c09c"
 dependencies = [
  "loro",
  "serde",
@@ -5580,8 +5580,8 @@ dependencies = [
 
 [[package]]
 name = "sprite-proto"
-version = "0.2.11"
-source = "git+https://github.com/contextsprite/hub?branch=relay%2Fdevices#9d6cbb0f7e1575fd81b704b9aca19ae90fb72cea"
+version = "0.2.24"
+source = "git+https://github.com/contextsprite/hub#501e29279849d05e763069653b7379f39659c09c"
 dependencies = [
  "base64 0.22.1",
  "chacha20poly1305",
@@ -5599,15 +5599,19 @@ dependencies = [
 
 [[package]]
 name = "sprite-testkit"
-version = "0.2.11"
-source = "git+https://github.com/contextsprite/hub?branch=relay%2Fdevices#9d6cbb0f7e1575fd81b704b9aca19ae90fb72cea"
+version = "0.2.24"
+source = "git+https://github.com/contextsprite/hub#501e29279849d05e763069653b7379f39659c09c"
 dependencies = [
+ "axum",
+ "futures-util",
+ "hex",
  "libc",
  "reqwest",
  "rmcp",
  "rustls",
  "serde",
  "serde_json",
+ "sha1",
  "sprite-init",
  "sprite-notes",
  "sprite-proto",
@@ -5617,8 +5621,8 @@ dependencies = [
 
 [[package]]
 name = "sprite-wasm"
-version = "0.2.11"
-source = "git+https://github.com/contextsprite/hub?branch=relay%2Fdevices#9d6cbb0f7e1575fd81b704b9aca19ae90fb72cea"
+version = "0.2.24"
+source = "git+https://github.com/contextsprite/hub#501e29279849d05e763069653b7379f39659c09c"
 dependencies = [
  "anyhow",
  "bytes",
@@ -5626,6 +5630,7 @@ dependencies = [
  "reqwest",
  "rustls-platform-verifier",
  "sha2 0.11.3",
+ "socket2",
  "tokio",
  "tokio-rustls",
  "wasmtime",
@@ -5634,8 +5639,8 @@ dependencies = [
 
 [[package]]
 name = "sprited"
-version = "0.2.11"
-source = "git+https://github.com/contextsprite/hub?branch=relay%2Fdevices#9d6cbb0f7e1575fd81b704b9aca19ae90fb72cea"
+version = "0.2.24"
+source = "git+https://github.com/contextsprite/hub#501e29279849d05e763069653b7379f39659c09c"
 dependencies = [
  "anyhow",
  "axum",
@@ -5655,6 +5660,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
+ "sha1",
  "sha2 0.11.3",
  "sprite-flow",
  "sprite-notes",

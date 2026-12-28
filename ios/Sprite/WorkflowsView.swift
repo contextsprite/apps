@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The Workflows page, under Today. A workflow waits for something a source brings in,
+/// The Workflows page, under Mind. A workflow waits for something a source brings in,
 /// such as arriving somewhere or a new email, and then does its steps on
 /// the box. An assistant writes it; here the person reads it in words,
 /// says yes, switches it off and on, and sees what its runs did.
@@ -62,6 +62,7 @@ struct WorkflowsView: View {
                     }
                 }
             }
+            if !model.ready.isEmpty { ReadySection() }
             Section {
                 ForEach(asks, id: \.self) { ask in
                     Label(ask, systemImage: "quote.opening").font(.callout)
@@ -101,6 +102,52 @@ struct WorkflowsView: View {
     }
 }
 
+/// What the box can do for the person and does not yet.
+private struct ReadySection: View {
+    @EnvironmentObject var model: AppModel
+    @State private var busy: Set<String> = []
+
+    /// New ones only: replacing the person's own is asked one by one.
+    private var now: [String] { model.ready.filter { $0.missing.isEmpty && !$0.replaces }.map(\.id) }
+
+    var body: some View {
+        Section("Ready for you") {
+            if now.count > 1 {
+                Button("Turn on all \(now.count)") { turnOn(now) }
+                    .actionRow()
+                    .disabled(!busy.isEmpty)
+            }
+            ForEach(model.ready, id: \.id) { one in
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(one.name).font(.headline)
+                        Text(one.about).font(.subheadline).foregroundStyle(.secondary)
+                        if !one.missing.isEmpty {
+                            Text("\(one.missing) first").font(.footnote.weight(.semibold))
+                        } else if one.replaces {
+                            Text("Another version of yours").font(.footnote.weight(.semibold))
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    if one.missing.isEmpty {
+                        Button(one.replaces ? "Replace" : "Turn on") { turnOn([one.id]) }
+                            .buttonStyle(.bordered)
+                            .disabled(!busy.isEmpty)
+                    }
+                }
+            }
+        }
+    }
+
+    private func turnOn(_ ids: [String]) {
+        busy = Set(ids)
+        Task {
+            await model.turnOn(ready: ids)
+            busy = []
+        }
+    }
+}
+
 extension WorkflowRow {
     var status: String {
         if !enabled { return "Off" }
@@ -128,19 +175,43 @@ struct AnswerButtons: View {
     let choices: [String]
     @EnvironmentObject var model: AppModel
     var after: () async -> Void = {}
+    @State private var answering = false
 
     var body: some View {
-        HStack(spacing: 10) {
-            ForEach(choices, id: \.self) { word in
-                Button(word.prefix(1).uppercased() + word.dropFirst()) {
-                    Task {
-                        await model.reply(run: run, word: word)
-                        await after()
+        if run.hasPrefix(NoticeDestination.deviceRun) {
+            // "Allow a new device?" has the app's own two buttons, one under
+            // the other, as on the Devices screen. Each has a style of its
+            // own, so in a list row each answers only a tap on itself.
+            VStack(spacing: 4) {
+                ForEach(choices, id: \.self) { word in
+                    if word == "allow" {
+                        Button(title(word)) { answer(word) }.buttonStyle(PrimaryButtonStyle())
+                    } else {
+                        Button(title(word), role: word == "refuse" ? .destructive : nil) { answer(word) }
+                            .buttonStyle(SecondaryButtonStyle())
                     }
                 }
-                .buttonStyle(.bordered)
-                .tint(word == "no" || word == "refuse" ? .red : word == "yes" || word == "allow" ? .green : .accentColor)
             }
+            .disabled(answering)
+        } else {
+            HStack(spacing: 10) {
+                ForEach(choices, id: \.self) { word in
+                    Button(title(word)) { answer(word) }
+                        .buttonStyle(.bordered)
+                        .tint(word == "no" || word == "refuse" ? .red : word == "yes" || word == "allow" ? .green : .accentColor)
+                }
+            }
+        }
+    }
+
+    private func title(_ word: String) -> String { word.prefix(1).uppercased() + word.dropFirst() }
+
+    private func answer(_ word: String) {
+        answering = true
+        Task {
+            await model.reply(run: run, word: word)
+            await after()
+            answering = false
         }
     }
 }

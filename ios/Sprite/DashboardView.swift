@@ -1,14 +1,18 @@
 import MapKit
 import SwiftUI
 
-/// The Today tab: what waits for the person's answer, what their day
-/// holds, and what they keep on the box: notes, workflows and views.
+/// The Mind tab: what is on Sprite's mind, what waits for the person's
+/// answer, and under it their day and what they keep on the box: notes,
+/// workflows and views. A box from before Mind shows the last three.
 /// One list with one left edge, the title's. Nothing here is about the
 /// box or how it is set up; that lives under Box.
 struct DashboardView: View {
     @EnvironmentObject var model: AppModel
 
     @State private var path: [Page] = []
+    /// The thing on Sprite's mind that is open.
+    @State private var openThing: String?
+    @State private var thought: MindRow?
 
     private enum Page: String, Hashable {
         case tasks = "To do"
@@ -18,10 +22,26 @@ struct DashboardView: View {
         case earlier = "Earlier"
         case notes = "Notes"
         case workflows = "Workflows"
+        case people = "People and companies"
     }
 
+    /// What waits for the person and is not among what is on Sprite's mind.
     private var waiting: Int {
-        model.attentionItems.count
+        waitingCards.count + waitingNotices.count + model.waitingApprovals + model.waitingWorkflows
+    }
+
+    private var onMind: Set<String> {
+        guard let mind = model.mind else { return [] }
+        return Set((mind.things + mind.missing).map(\.id))
+    }
+
+    /// A card with a map says more than its line on Sprite's mind.
+    private var waitingCards: [CardRow] {
+        priority.filter { !onMind.contains($0.run) || !$0.route.isEmpty || !$0.marks.isEmpty }
+    }
+
+    private var waitingNotices: [NoticeRow] {
+        told.filter { answerable($0) && !onMind.contains($0.run) }
     }
 
     var body: some View {
@@ -31,18 +51,19 @@ struct DashboardView: View {
                     Section {
                         attentionRows
                     } header: {
-                        HStack {
-                            Text("Needs attention")
-                            Text(waiting.formatted()).font(.caption.bold())
-                                .padding(.horizontal, 7).frame(minHeight: 22)
-                                .foregroundStyle(Color.spriteNavy)
-                                .background(Color.spriteAmber, in: Capsule())
+                        if model.mind == nil {
+                            Text("Needs you").textCase(nil)
+                        } else {
+                            MindHeader("Needs you")
                         }
-                        .textCase(nil)
                     }
+                    .listRowBackground(ground)
                 }
-                Section("Today") { today }
-                Section("Kept") { kept }
+                if let mind = model.mind {
+                    MindSections(mind: mind, shown: Set(waitingCards.map(\.run)), headed: waiting > 0, open: $openThing, path: $thought)
+                }
+                Section("Today") { today }.listRowBackground(ground)
+                Section("Kept") { kept }.listRowBackground(ground)
             }
             // Plain, so every row starts where the title does.
             .listStyle(.plain)
@@ -56,7 +77,7 @@ struct DashboardView: View {
                                 }
                             }
                         }
-                        ProblemButton(place: "Today")
+                        ProblemButton(place: "Mind")
                     } label: {
                         Label("More", systemImage: "ellipsis.circle")
                     }
@@ -82,11 +103,15 @@ struct DashboardView: View {
                     }
                 }
             }
-            .navigationTitle(Date.now.formatted(.dateTime.weekday(.wide)))
+            .navigationTitle(model.mind == nil ? Date.now.formatted(.dateTime.weekday(.wide)) : "On my mind")
+            .navigationBarTitleDisplayMode(model.mind == nil ? .large : .inline)
+            .modifier(MindGround(on: model.mind != nil))
+            .navigationDestination(item: $thought) { ThoughtPathView(id: $0.id, first: $0) }
             .navigationDestination(for: Page.self) { page in
                 switch page {
                 case .notes: NotesListView()
                 case .workflows: WorkflowsView()
+                case .people: PeopleView()
                 default:
                     List { rows(page) }
                         .navigationTitle(page.rawValue)
@@ -99,6 +124,7 @@ struct DashboardView: View {
                 }
             }
             .refreshable { await reload() }
+            .safeAreaInset(edge: .bottom) { LeavingBar() }
             .task { await model.refresh() }
         }
         .disabled(shut)
@@ -129,6 +155,8 @@ struct DashboardView: View {
         }
     }
 
+    private var ground: Color? { model.mind == nil ? nil : .mindGround }
+
     private func reload() async {
         await model.refresh()
         await model.loadOverview()
@@ -143,13 +171,14 @@ struct DashboardView: View {
         case .earlier: return earlier.count
         case .notes: return model.notes.count
         case .workflows: return model.workflows.count
+        case .people: return 0
         }
     }
 
     @ViewBuilder
     private var attentionRows: some View {
-        workflowRows(priority)
-        noticeRows(told.filter(answerable))
+        workflowRows(waitingCards)
+        noticeRows(waitingNotices)
         ForEach(model.approvals.filter { $0.state == "waiting" }, id: \.id) { ask in
             Button { model.showApprovals = true } label: {
                 WaitingLine(title: ask.subject.isEmpty ? ask.about : ask.subject,
@@ -258,6 +287,7 @@ struct DashboardView: View {
     @ViewBuilder
     private var kept: some View {
         page(.notes, "note.text", detail: model.notes.isEmpty ? "" : model.notes.count.formatted())
+        page(.people, "person.2", detail: "")
         page(.workflows, "arrow.triangle.branch", detail: workflowsLine, alert: model.waitingWorkflows > 0)
         if count(.views) > 0 {
             page(.views, "rectangle.on.rectangle", detail: otherViews.count.formatted())
@@ -266,6 +296,8 @@ struct DashboardView: View {
 
     private var workflowsLine: String {
         if model.waitingWorkflows > 0 { return "\(model.waitingWorkflows) to review" }
+        let ready = model.ready.filter { $0.missing.isEmpty && !$0.replaces }.count
+        if ready > 0 { return "\(ready) ready to turn on" }
         let on = model.workflows.filter(\.enabled).count
         return on == 0 ? "" : "\(on) on"
     }
@@ -303,18 +335,7 @@ struct DashboardView: View {
             workflowRows(tracking)
         case .goals:
             ForEach(model.goals, id: \.id) { goal in
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(goal.title).font(.headline)
-                        Spacer()
-                        Text(Self.count(goal)).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
-                    }
-                    if goal.target > 0 {
-                        ProgressView(value: min(goal.value / goal.target, 1))
-                            .tint(goal.state == "behind" || goal.state == "over" ? .red : goal.state == "met" ? .green : .accentColor)
-                    }
-                    Text(Self.words(goal)).font(.caption).foregroundStyle(.secondary)
-                }
+                NavigationLink { GoalView(first: goal) } label: { GoalSummary(goal: goal) }
             }
         case .views:
             ForEach(otherViews, id: \.id) { view in
@@ -329,7 +350,7 @@ struct DashboardView: View {
             }
         case .earlier:
             noticeRows(earlier)
-        case .notes, .workflows:
+        case .notes, .workflows, .people:
             // Pages of their own: see the destination above.
             EmptyView()
         }
@@ -346,7 +367,8 @@ struct DashboardView: View {
                             Text(notice.title).font(.title.bold())
                             Text(Date(timeIntervalSince1970: TimeInterval(notice.at)), format: .dateTime.day().month(.wide).year().hour().minute())
                                 .font(.subheadline).foregroundStyle(.secondary)
-                            Text(notice.text).textSelection(.enabled)
+                            Text(AttributedString(sprite: notice.text)).textSelection(.enabled)
+                            if !notice.picture.isEmpty { PhotoThumb(id: notice.picture, side: 260) }
                             if answerable(notice) {
                                 AnswerButtons(run: notice.run, choices: notice.choices) { await model.refresh() }
                             }
@@ -370,6 +392,7 @@ struct DashboardView: View {
                 }
                 // Only the latest thing a run said can still be answered.
                 if answerable(notice) { AnswerButtons(run: notice.run, choices: notice.choices) { await model.refresh() } }
+                if notice.judged { JudgeButtons(notice: notice) { judge(notice, $0) } }
                 // The update itself is started from the list of updates.
                 if notice.aboutUpdate {
                     Button("See updates") { model.showUpdates = true }.buttonStyle(.bordered).controlSize(.small)
@@ -414,25 +437,6 @@ struct DashboardView: View {
 
     private var told: [NoticeRow] { model.dashboardNotices }
 
-    private static func number(_ value: Double) -> String {
-        value == value.rounded() ? String(Int(value)) : String(format: "%.2f", value)
-    }
-
-    private static func count(_ goal: GoalRow) -> String {
-        "\(number(goal.value)) of \(number(goal.target))"
-    }
-
-    private static func words(_ goal: GoalRow) -> String {
-        let period = goal.per == "day" ? "today" : "this \(goal.per)"
-        switch goal.state {
-        case "met": return "Met \(period)"
-        case "behind": return "Behind \(period)"
-        case "over": return "Over \(period)"
-        case "on_track": return goal.atMost ? "Within it \(period)" : "On track \(period)"
-        default: return "Not counted yet"
-        }
-    }
-
     /// What is overdue or due before today ends.
     private var due: [TodoRow] {
         guard let end = Calendar.current.dateInterval(of: .day, for: .now)?.end.timeIntervalSince1970 else { return [] }
@@ -468,7 +472,46 @@ struct DashboardView: View {
         }
     }
 
+    /// The person says how useful a notice was. Not now and Less of this
+    /// take it away: the one until tomorrow, the other for good.
+    private func judge(_ notice: NoticeRow, _ word: String) {
+        if word != "useful" { model.notices.removeAll { $0.seq == notice.seq } }
+        Task {
+            do { try await model.core { try $0.answerNotice(seq: notice.seq, answer: word) } } catch { model.show(error) }
+            await model.refresh()
+        }
+    }
+
     private func answerable(_ notice: NoticeRow) -> Bool { model.canAnswer(notice) }
+}
+
+private struct MindGround: ViewModifier {
+    let on: Bool
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if on { content.mindGround() } else { content }
+    }
+}
+
+/// How useful something Sprite said by itself was. Sprite goes by it in
+/// what it says next.
+private struct JudgeButtons: View {
+    let notice: NoticeRow
+    let judge: (String) -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Button { judge("useful") } label: { Label("Useful", systemImage: notice.answer == "useful" ? "hand.thumbsup.fill" : "hand.thumbsup") }
+                .disabled(notice.answer == "useful")
+            Button("Not now") { judge("later") }
+            Button("Less of this") { judge("less") }
+        }
+        .font(.footnote)
+        .buttonStyle(.bordered)
+        .controlSize(.small)
+        .lineLimit(1)
+    }
 }
 
 private struct WaitingLine: View {

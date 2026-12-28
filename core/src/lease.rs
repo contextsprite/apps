@@ -222,6 +222,10 @@ pub struct NoticeText {
     /// it has none.
     pub route: Vec<crate::workflows::MapPoint>,
     pub marks: Vec<crate::workflows::MapMark>,
+    /// A picture to show with it and what its file is called; empty when
+    /// it has none.
+    pub picture: Vec<u8>,
+    pub picture_name: String,
 }
 
 /// The phone was woken with news from its box: ask the box what it is.
@@ -235,7 +239,15 @@ pub fn notice_text(secrets: Arc<dyn SecretStore>, number: u64) -> Option<NoticeT
     let client = Client::pinned(&paired.addr, &paired.cert_pem, paired.device_id.clone(), key).ok()?;
     let notice: sprite_proto::Notice = client.get(&format!("/v1/notices/{number}")).ok()?;
     let map = notice.map.unwrap_or_default();
+    // The words are shown without the picture when it does not come in time.
+    let picture = Some(&notice.picture)
+        .filter(|id| !id.is_empty())
+        .and_then(|id| client.get_slow::<sprite_proto::FileDown>(&format!("/v1/files/{id}"), 12).ok())
+        .and_then(|file| Some((file.name, sprite_proto::unb64(&file.data).ok()?)));
+    let (picture_name, picture) = picture.unwrap_or_default();
     Some(NoticeText {
+        picture_name,
+        picture,
         from_chat: notice.by.starts_with("chat:"),
         thread: notice.by.strip_prefix("chat:").unwrap_or("").to_string(),
         source: notice.by,
@@ -279,7 +291,7 @@ pub fn answer_run(secrets: Arc<dyn SecretStore>, run: String, word: String) -> b
                 .map(|_| ());
         }
         client
-            .post::<sprite_proto::WfRun>(&format!("/v1/runs/{run}/reply"), &sprite_proto::RunReply { word: word.clone() })
+            .post::<sprite_proto::WfRun>(&format!("/v1/runs/{run}/reply"), &sprite_proto::RunReply { word: word.clone(), ..Default::default() })
             .ok()
             .map(|_| ())
     };

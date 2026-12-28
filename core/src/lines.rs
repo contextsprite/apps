@@ -116,17 +116,24 @@ pub fn apply_lines(note: &Note, base: &[BlockRow], lines: &[String]) -> Result<V
             None if shown.is_empty() => Place::Start,
             None => Place::End,
         };
+        // A list goes on in the next line, and so does a quote.
+        let (kind, level) = match shown.last().map(|b| (b.kind.as_str(), b.level)) {
+            Some(("list_item", level)) => (BlockKind::ListItem, level),
+            Some(("task", level)) => (BlockKind::Task, level),
+            Some(("quote", _)) => (BlockKind::Quote, 0),
+            _ => (BlockKind::Paragraph, 0),
+        };
         let block = NewBlock {
-            kind: BlockKind::Paragraph,
-            level: 0,
+            kind,
+            level,
             checked: false,
             text: text.clone(),
         };
         let id = note.apply(&[Edit::InsertBlock { place, block }])?.remove(0);
         shown.push(BlockRow {
             id: id.clone(),
-            kind: "paragraph".into(),
-            level: 0,
+            kind: kind.as_str().into(),
+            level,
             checked: false,
             text: text.clone(),
         });
@@ -178,6 +185,18 @@ mod tests {
         }
         // The first line kept its block through all of that.
         assert!(rows(&note).iter().any(|b| b.id == ids[0]));
+    }
+
+    #[test]
+    fn a_new_line_goes_on_as_the_list_above_it() {
+        let note = Note::from_markdown(1, "device:a", "", "# Shopping\n\n- [x] milk").unwrap();
+        let mut shown = rows(&note);
+        for step in ["Shopping\nmilk\neggs", "Shopping\nfor Sunday\nmilk\neggs"] {
+            shown = apply_lines(&note, &shown, &lines(step)).unwrap();
+            assert_eq!(shown, rows(&note));
+        }
+        let kinds: Vec<_> = shown.iter().map(|b| (b.kind.as_str(), b.checked)).collect();
+        assert_eq!(kinds, [("heading", false), ("paragraph", false), ("task", true), ("task", false)]);
     }
 
     #[test]

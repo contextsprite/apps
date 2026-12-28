@@ -25,7 +25,9 @@ final class NotificationService: UNNotificationServiceExtension {
                 if number > 0, let notice = noticeText(secrets: KeychainSecrets(), number: number) {
                     // A route to show: a picture of it on the map. Drawn
                     // before the words are set, since it can take a moment.
-                    let picture = notice.route.count > 1 ? RoutePicture.attachment(route: notice.route, marks: notice.marks) : nil
+                    let picture = notice.route.count > 1
+                        ? RoutePicture.attachment(route: notice.route, marks: notice.marks)
+                        : Self.photo(notice.picture, name: notice.pictureName)
                     self.lock.lock()
                     if let picture { self.content?.attachments = [picture] }
                     self.content?.title = notice.title
@@ -63,6 +65,16 @@ final class NotificationService: UNNotificationServiceExtension {
             self.lock.unlock()
             self.deliver()
         }
+    }
+
+    /// The picture that came with a notice, such as who rang. The system
+    /// moves the file into its own store when the notification is shown.
+    private static func photo(_ data: Data, name: String) -> UNNotificationAttachment? {
+        let ending = (name as NSString).pathExtension.lowercased()
+        guard !data.isEmpty, ["jpg", "jpeg", "png", "gif"].contains(ending) else { return nil }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension(ending)
+        guard (try? data.write(to: file)) != nil else { return nil }
+        return try? UNNotificationAttachment(identifier: "picture", url: file)
     }
 
     /// A notification category whose buttons are these words, registered

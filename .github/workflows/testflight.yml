@@ -63,13 +63,18 @@ jobs:
   ios:
     needs: [number, core]
     runs-on: macos-26
+    # A build takes well under this; a stuck one must not hold a Mac.
+    timeout-minutes: 45
     environment: testflight
     steps:
       - uses: actions/checkout@v4
+      # The archive is for iPhone and iPad, so the core is built for those
+      # only: one target instead of five keeps the time on a Mac short.
       - uses: dtolnay/rust-toolchain@stable
-        with: { targets: "aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios,aarch64-apple-ios-macabi,x86_64-apple-ios-macabi" }
+        with: { targets: "aarch64-apple-ios" }
       - uses: Swatinem/rust-cache@v2
-      - run: scripts/build-ios.sh
+        with: { key: device }
+      - run: scripts/build-ios.sh device
       - run: brew install xcodegen && xcodegen
         working-directory: ios
       # Xcode makes a development certificate on each run, and an account

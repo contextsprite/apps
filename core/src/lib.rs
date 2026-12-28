@@ -9,6 +9,7 @@
 //! key, the household key and the lease) in the platform's key store through
 //! [`SecretStore`]; everything else is in the app's own folder.
 
+mod backup;
 mod browser;
 mod client;
 mod devices;
@@ -19,9 +20,12 @@ mod lines;
 mod local;
 pub mod note_host;
 mod memory;
+mod mind;
+mod people;
 mod workflows;
 
-pub use lease::{LeaseOutcome, answer_lease, answer_lease_unwoken, answer_run};
+pub use lease::{LeaseOutcome, answer_lease, answer_lease_unwoken, answer_run, notice_text};
+pub use mind::{MindNoteRow, MindPage, MindRow, MindStepRow, PickRow, ThoughtRow};
 pub use workflows::{CardPart, WorkflowRow};
 
 use std::collections::HashMap;
@@ -207,6 +211,79 @@ pub struct GoalRow {
     pub value: f64,
     /// `met`, `on_track`, `behind`, `over` or `unknown`.
     pub state: String,
+}
+
+/// Why a goal stands as it does.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct GoalPage {
+    pub goal: GoalRow,
+    /// How far, how far it should be by now, and what is left.
+    pub why: String,
+    /// The running period's first and last day, as YYYY-MM-DD.
+    pub from: String,
+    pub until: String,
+    /// What was counted in it, the latest first.
+    pub counted: Vec<GoalCountedRow>,
+    /// More was counted than is listed.
+    pub more: bool,
+    /// The periods before it, the latest first.
+    pub before: Vec<GoalPeriodRow>,
+}
+
+/// One thing that counted towards a goal.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct GoalCountedRow {
+    pub title: String,
+    pub day: String,
+    pub figure: String,
+}
+
+/// How a goal went in an earlier period.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct GoalPeriodRow {
+    pub from: String,
+    pub value: f64,
+    pub held: bool,
+}
+
+fn goal_row(g: sprite_proto::Goal) -> GoalRow {
+    GoalRow {
+        id: g.id,
+        title: g.title,
+        per: g.per,
+        target: g.target,
+        at_most: g.at_most,
+        value: g.value,
+        state: g.state,
+    }
+}
+
+fn goal_page(d: sprite_proto::GoalDetail) -> GoalPage {
+    GoalPage {
+        goal: goal_row(d.goal),
+        why: d.why,
+        from: d.from,
+        until: d.until,
+        counted: d
+            .counted
+            .into_iter()
+            .map(|c| GoalCountedRow {
+                title: c.title,
+                day: c.day,
+                figure: c.figure,
+            })
+            .collect(),
+        more: d.more,
+        before: d
+            .before
+            .into_iter()
+            .map(|p| GoalPeriodRow {
+                from: p.from,
+                value: p.value,
+                held: p.held,
+            })
+            .collect(),
+    }
 }
 
 /// A reminder or chore still to do.
@@ -712,7 +789,8 @@ fn file_row(f: sprite_proto::ChatFile) -> ChatFileRow {
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct NoteRow {
     pub id: String,
-    /// `note`, `task` or `list_item`.
+    /// `note`, `task`, `list_item` and others; `memory` for a note Sprite
+    /// keeps for itself, which the person may change.
     pub kind: String,
     pub title: String,
     /// Seconds since 1970, UTC.
@@ -960,6 +1038,8 @@ pub struct SourceRow {
     pub last_ok: u64,
     pub error: String,
     pub items: u64,
+    /// For health, which stays on the box: the types the person shares.
+    pub shared: Vec<String>,
     /// Its newest log lines, newest first. Only filled in by `source`.
     pub log: Vec<String>,
 }
@@ -1011,6 +1091,7 @@ fn source_row(s: sprite_proto::SourceInfo) -> SourceRow {
         last_ok: s.last_ok,
         error: s.error,
         items: s.items,
+        shared: s.shared,
         log: s.log.into_iter().map(|l| l.text).collect(),
     }
 }
@@ -1340,6 +1421,20 @@ impl Sprite {
         }))
     }
 
+    /// Take a note off the lists, or put it back; what it says is kept.
+    pub fn archive_note(&self, id: String, archived: bool) -> Result<()> {
+        let mut inner = self.lock();
+        // One made out of reach is on the box first.
+        if inner.index.notes.get(&id).is_some_and(|e| e.unsynced) {
+            self.sync_one(&mut inner, &id, None)?;
+        }
+        let _: serde_json::Value = client_of(&inner)?.post(&format!("/v1/notes/{id}/archive"), &serde_json::json!({ "archived": archived }))?;
+        if let Some(entry) = inner.index.notes.get_mut(&id) {
+            entry.archived = archived;
+        }
+        local::save_index(&self.dir, &inner.index)
+    }
+
     /// Bring this device and the box up to date with each other: send every
     /// unsynced note, fetch every note the box changed. Returns the ids of
     /// notes that changed on this device.
@@ -1365,6 +1460,14 @@ impl Sprite {
                 changed.push(summary.id.clone());
             }
         }
+        for summary in &list.notes {
+            if let Some(entry) = inner.index.notes.get_mut(&summary.id).filter(|e| e.archived != summary.archived) {
+                entry.archived = summary.archived;
+                changed.push(summary.id.clone());
+            }
+        }
+        changed.sort();
+        changed.dedup();
         inner.seq = inner.seq.max(list.seq);
         inner.index.seq = inner.seq;
         local::save_index(&self.dir, &inner.index)?;
@@ -1657,18 +1760,26 @@ impl Sprite {
     pub fn goals(&self) -> Result<Vec<GoalRow>> {
         let inner = self.lock();
         let all: Vec<sprite_proto::Goal> = client_of(&inner)?.get("/v1/goals")?;
-        Ok(all
-            .into_iter()
-            .map(|g| GoalRow {
-                id: g.id,
-                title: g.title,
-                per: g.per,
-                target: g.target,
-                at_most: g.at_most,
-                value: g.value,
-                state: g.state,
-            })
-            .collect())
+        Ok(all.into_iter().map(goal_row).collect())
+    }
+
+    /// Why a goal stands as it does, counted now.
+    pub fn goal(&self, id: String) -> Result<GoalPage> {
+        let client = client_of(&self.lock())?.clone();
+        Ok(goal_page(client.get(&format!("/v1/goals/{id}"))?))
+    }
+
+    /// Hold to another number from now on.
+    pub fn set_goal(&self, id: String, target: f64) -> Result<GoalPage> {
+        let client = client_of(&self.lock())?.clone();
+        Ok(goal_page(client.post(&format!("/v1/goals/{id}"), &sprite_proto::GoalChange { target })?))
+    }
+
+    /// No longer hold to a goal.
+    pub fn stop_goal(&self, id: String) -> Result<()> {
+        let client = client_of(&self.lock())?.clone();
+        let _: serde_json::Value = client.delete(&format!("/v1/goals/{id}"))?;
+        Ok(())
     }
 
     /// The reminders and chores still to do, the soonest first.
@@ -1785,6 +1896,12 @@ impl Sprite {
             from_hour,
             to_hour,
             wake,
+            // Not said, so the box keeps what it has: never the defaults,
+            // which would undo what the person chose elsewhere.
+            every_minutes: 0,
+            tokens_a_day: 0,
+            suggest: None,
+            leave_out: None,
         };
         Ok(rounds_row(client_of(&inner)?.put("/v1/rounds", &rounds)?))
     }
@@ -2051,8 +2168,7 @@ impl Sprite {
         let inner = self.lock();
         let change = sprite_proto::SourceChange {
             paused: Some(paused),
-            refresh: false,
-            room: None,
+            ..Default::default()
         };
         Ok(source_row(client_of(&inner)?.post(&format!("/v1/sources/{id}"), &change)?))
     }
@@ -2061,9 +2177,20 @@ impl Sprite {
     pub fn refresh_source(&self, id: String) -> Result<SourceRow> {
         let inner = self.lock();
         let change = sprite_proto::SourceChange {
-            paused: None,
             refresh: true,
-            room: None,
+            ..Default::default()
+        };
+        Ok(source_row(client_of(&inner)?.post(&format!("/v1/sources/{id}"), &change)?))
+    }
+
+    /// Choose what of a source that stays on the box, health, may be read
+    /// by the person's models, and by the assistants and workflows they
+    /// let: these types and no others.
+    pub fn share_source(&self, id: String, kinds: Vec<String>) -> Result<SourceRow> {
+        let inner = self.lock();
+        let change = sprite_proto::SourceChange {
+            shared: Some(kinds),
+            ..Default::default()
         };
         Ok(source_row(client_of(&inner)?.post(&format!("/v1/sources/{id}"), &change)?))
     }
@@ -2142,8 +2269,8 @@ impl Sprite {
     /// Have the box install a plugin from its index, or update it.
     pub fn install_plugin(&self, id: String) -> Result<()> {
         let inner = self.lock();
-        let _: serde_json::Value = client_of(&inner)?.post_slow(&format!("/v1/plugins/{id}"), &serde_json::json!({}), 180)?;
-        Ok(())
+        let done: Result<serde_json::Value> = client_of(&inner)?.post_slow(&format!("/v1/plugins/{id}"), &serde_json::json!({}), 180);
+        done.map(|_| ()).map_err(plainly)
     }
 
     /// Remove an installed plugin from the box.
@@ -2230,6 +2357,11 @@ impl Sprite {
         };
         let done: ClaimResponse = pinned.post_unsigned("/v1/claim", &req)?;
 
+        self.now_paired(&mut inner, addr, info.cert_pem, seen, &key, done)
+    }
+
+    /// Keep what the box gave this device, and talk to it from now on.
+    fn now_paired(&self, inner: &mut Inner, addr: &str, cert_pem: String, fingerprint: String, key: &DeviceKey, done: ClaimResponse) -> Result<()> {
         let unb = |s: &str| {
             unb64(s).map_err(|_| SpriteError::Refused {
                 reason: "The box sent a key this app can't read".into(),
@@ -2240,8 +2372,8 @@ impl Sprite {
         self.secrets.set(SECRET_HOUSEHOLD.into(), unb(&done.household_key)?);
         let paired = Paired {
             addr: addr.to_string(),
-            cert_pem: info.cert_pem,
-            fingerprint: seen,
+            cert_pem,
+            fingerprint,
             box_id: done.box_id,
             device_id: done.device_id,
             person_id: done.person_id,
@@ -2401,6 +2533,35 @@ impl OpenNote {
         self.edit(&[Edit::SetChecked { block, checked }]).map(|_| ())
     }
 
+    /// Make a block a heading, a list item and so on. `level` is how large
+    /// a heading is, from 1, or how deep a list item is, from 0.
+    pub fn set_kind(&self, block: String, kind: String, level: u8) -> Result<()> {
+        let kind = BlockKind::parse(&kind).ok_or_else(|| SpriteError::invalid("Unknown kind of block"))?;
+        self.edit(&[Edit::SetKind { block, kind, level }]).map(|_| ())
+    }
+
+    /// Swap a block with the one above or below it. At either end it stays.
+    pub fn move_line(&self, block: String, down: bool) -> Result<()> {
+        let ids: Vec<String> = self.doc().blocks().into_iter().map(|b| b.id).collect();
+        let Some(at) = ids.iter().position(|id| *id == block) else { return Ok(()) };
+        let place = if down {
+            ids.get(at + 1).cloned().map(Place::After)
+        } else {
+            at.checked_sub(1).map(|i| Place::Before(ids[i].clone()))
+        };
+        let Some(place) = place else { return Ok(()) };
+        self.edit(&[Edit::MoveBlock { block, place }]).map(|_| ())
+    }
+
+    /// The title it was given; empty when it goes by its first line.
+    pub fn own_title(&self) -> String {
+        self.doc().title()
+    }
+
+    pub fn set_title(&self, title: String) -> Result<()> {
+        self.edit(&[Edit::SetTitle { title }]).map(|_| ())
+    }
+
     /// Remember where the caret is before a sync, as bytes to hand back to
     /// [`OpenNote::resolve`] afterwards.
     pub fn anchor(&self, block: String, offset: u32) -> Result<Vec<u8>> {
@@ -2481,6 +2642,30 @@ fn row(id: &str, e: &NoteEntry) -> NoteRow {
         title: e.title.clone(),
         updated_at: e.updated_at,
         unsynced: e.unsynced,
+    }
+}
+
+/// A box too old for a plugin says so with what its loader made of it:
+/// what the person can do is all they need.
+fn plainly(e: SpriteError) -> SpriteError {
+    match e {
+        SpriteError::Refused { reason } if reason.contains("the box may need an update first") => SpriteError::Refused {
+            reason: "Update your box first. This plugin needs the newer version.".into(),
+        },
+        other => other,
+    }
+}
+
+#[cfg(test)]
+mod plainly_tests {
+    use super::*;
+
+    #[test]
+    fn a_plugin_that_needs_a_newer_box_says_only_that() {
+        let refused = |reason: &str| plainly(SpriteError::Refused { reason: reason.into() }).to_string();
+        let said = "home-assistant is not a plugin this box can run: it needs something this box does not offer; the box may need an update first: component imports instance";
+        assert_eq!(refused(said), "Update your box first. This plugin needs the newer version.");
+        assert_eq!(refused("no such plugin"), "no such plugin");
     }
 }
 

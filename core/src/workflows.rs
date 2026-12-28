@@ -10,6 +10,19 @@ use sprite_proto::{RunReply, WfRun, WorkflowChange, WorkflowInfo, Zone};
 
 use crate::{Result, Sprite, client_of};
 
+/// A workflow that comes with the box and is not on yet, or is there in
+/// another version.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ReadyRow {
+    pub id: String,
+    pub name: String,
+    pub about: String,
+    /// What to do first, such as "Connect your bank"; empty: it can be on now.
+    pub missing: String,
+    /// It would take the place of the person's own of the same name.
+    pub replaces: bool,
+}
+
 /// A line of the workflow in words. `kind` picks its picture; `depth` is
 /// 0 for a state and 1 for what belongs to it.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -258,6 +271,14 @@ pub struct NoticeRow {
     /// The box found a newer version of itself; it is installed from
     /// "Your box".
     pub about_update: bool,
+    /// A picture to show with it, as the id of a file on the box; empty
+    /// when it has none.
+    pub picture: String,
+    /// Whether the person can say how useful it was (`answer_notice`);
+    /// false from a box too old to be told.
+    pub judged: bool,
+    /// What they said: `useful`, `later`, `less`, or empty.
+    pub answer: String,
 }
 
 /// A place on a card's map.
@@ -476,11 +497,34 @@ impl Sprite {
         Ok(())
     }
 
+    /// The workflows the box can offer. A box from before them has none:
+    /// asking is then an error.
+    pub fn ready_workflows(&self) -> Result<Vec<ReadyRow>> {
+        let inner = self.lock();
+        let all: Vec<sprite_proto::ReadyWorkflow> = client_of(&inner)?.get("/v1/workflows/ready")?;
+        Ok(all
+            .into_iter()
+            .map(|r| ReadyRow {
+                id: r.id,
+                name: r.name,
+                about: r.about,
+                missing: r.missing,
+                replaces: !r.replaces.is_empty(),
+            })
+            .collect())
+    }
+
+    pub fn turn_on_ready(&self, id: String) -> Result<()> {
+        let inner = self.lock();
+        let _: WorkflowInfo = client_of(&inner)?.post(&format!("/v1/workflows/ready/{id}"), &serde_json::json!({}))?;
+        Ok(())
+    }
+
     /// Answer a run: yes or no to its question, or one of the words its
     /// message offered.
     pub fn reply_run(&self, run: String, word: String) -> Result<RunRow> {
         let inner = self.lock();
-        Ok(run_row(client_of(&inner)?.post(&format!("/v1/runs/{run}/reply"), &RunReply { word })?))
+        Ok(run_row(client_of(&inner)?.post(&format!("/v1/runs/{run}/reply"), &RunReply { word, ..Default::default() })?))
     }
 
     /// Tell the box what time zone this phone is in, in minutes east of
@@ -553,6 +597,14 @@ impl Sprite {
         Ok(())
     }
 
+    /// The person says how useful a notice was: `useful`, `later` (away
+    /// until tomorrow) or `less` (away, and less like it).
+    pub fn answer_notice(&self, seq: u64, answer: String) -> Result<()> {
+        let inner = self.lock();
+        let _: serde_json::Value = client_of(&inner)?.post(&format!("/v1/notices/{seq}/answer"), &sprite_proto::NoticeAnswer { answer })?;
+        Ok(())
+    }
+
     /// The latest things the box told this person, newest first.
     pub fn notices(&self, limit: u32) -> Result<Vec<NoticeRow>> {
         let inner = self.lock();
@@ -568,6 +620,9 @@ impl Sprite {
                 about_update: n.by == "update",
                 run: n.run,
                 choices: n.choices,
+                picture: n.picture,
+                judged: n.judged,
+                answer: n.answer,
             })
             .collect())
     }
