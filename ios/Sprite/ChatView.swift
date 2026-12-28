@@ -794,6 +794,9 @@ extension AttributedString {
             } else if let mark = rest.range(of: "^[-*+] +", options: .regularExpression) {
                 rest.replaceSubrange(mark, with: "\u{2022} ")
             }
+            // An address written out can be tapped, and keeps its underscores.
+            rest = rest.replacingOccurrences(
+                of: "(?<![\\w(<\\[\"'`])https?://[^\\s<>`]*[^\\s<>`.,;:!?)\\]\"'*]", with: "<$0>", options: .regularExpression)
             let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
             var words = (try? AttributedString(markdown: rest, options: options)) ?? AttributedString(rest)
             if heading { words.inlinePresentationIntent = .stronglyEmphasized }
