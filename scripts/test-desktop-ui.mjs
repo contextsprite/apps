@@ -145,6 +145,8 @@ async function framed(cdp, sid) {
 const MOCK_HOST = `
 (() => {
   const now = Math.floor(Date.now() / 1000);
+  // These tests are of Today; the window opens on Mind unless told.
+  localStorage.setItem('section', 'dashboard');
   window.__calls = [];
   window.__scale = 1.25;
   window.__pendingDashboard = [];
@@ -333,8 +335,10 @@ try {
         ...document.querySelectorAll('#s-dashboard .asks li'),
         ...document.querySelectorAll('#s-dashboard .tile'),
         ...document.querySelectorAll('#s-dashboard aside section.group:nth-of-type(1) li'),
-        ...document.querySelectorAll('#s-dashboard aside section.group:nth-of-type(2) li'),
       ];
+      // Goals have their own page, and Today lists only what is due today.
+      assert(document.querySelectorAll('#s-dashboard aside section.group').length === 2, 'Today should have Due today and Pages beside it');
+      assert(document.querySelector('#s-dashboard aside section.group li.check'), 'what is due today should be listed with its box');
       for (const el of nonPick) {
         assert(!el.classList.contains('pick'), 'unexpected .pick on ' + el.className);
         assert(getComputedStyle(el).cursor !== 'pointer', 'unexpected pointer cursor on ' + el.textContent.slice(0, 20));
@@ -425,15 +429,15 @@ try {
       document.querySelector('#s-dashboard .view-page button').click();
       await wait(50);
 
-      // 5. Rail Dashboard icon is Sprite mark inline SVG, 16x16, centered
-      const dashBtn = document.querySelector('#sections button[data-section="dashboard"]');
+      // 5. Mind's icon in the sidebar is the Sprite mark, inline SVG, 16x16, centered
+      const dashBtn = document.querySelector('#sections button[data-section="mind"]');
       const svg = dashBtn.querySelector('svg');
       const br = dashBtn.getBoundingClientRect();
       const sr = svg.getBoundingClientRect();
-      assert(svg.querySelector('circle') && svg.querySelector('path'), 'Dashboard icon should be the Sprite mark SVG');
+      assert(svg.querySelector('circle') && svg.querySelector('path'), 'Mind icon should be the Sprite mark SVG');
       assert(Math.abs(sr.width - 16) < 0.5 && Math.abs(sr.height - 16) < 0.5, 'icon should be 16x16');
       // The sidebar's rows are an icon and then a word: the icon starts the row, level with the word.
-      assert(dashBtn.querySelector('span')?.textContent === 'Today', 'the row should carry its name');
+      assert(dashBtn.querySelector('span')?.textContent === 'Mind', 'the row should carry its name');
       assert(Math.abs((sr.top + sr.bottom) / 2 - (br.top + br.bottom) / 2) < 0.5, 'icon not vertically centered');
 
       return {

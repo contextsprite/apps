@@ -388,8 +388,7 @@
       draw();
       usage = await call('work_usage', { trees: repos.repos.flatMap(r => r.trees.map(t => t.path)) });
       draw();
-      $('pane-sub').textContent = count(repos.repos.length, 'repository', 'repositories') + ' in ' + repos.folders.map(home).join(', ');
-      $('pane-sub').hidden = false;
+      sprite.sub('work', count(repos.repos.length, 'repository', 'repositories') + ' in ' + repos.folders.map(home).join(', '));
     } catch (e) { sprite.banner(String(e)); }
     busy = false;
   }
@@ -400,6 +399,8 @@
 
   sprite.section('work', {
     local: true,
+    // From another page: this repository, with its folders on the right.
+    open(path) { picked = { kind: 'repo', path }; sprite.go('work'); },
     show() {
       build();
       if (!repos) parts.repos.replaceChildren(el('p', 'empty', 'Looking through the repositories…'));

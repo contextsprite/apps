@@ -29,26 +29,37 @@ impl Open {
     }
 }
 
-fn list(sprite: &Sprite) -> Vec<Value> {
+/// Whose a note is: `sprite` for one Sprite keeps for itself (its memory)
+/// or writes from this desktop (the Work summary), `mine` for the rest.
+fn whose(kind: &str, id: &str, written_here: &str) -> &'static str {
+    if kind == "memory" || (!written_here.is_empty() && id == written_here) {
+        "sprite"
+    } else {
+        "mine"
+    }
+}
+
+fn list(sprite: &Sprite, written_here: &str) -> Vec<Value> {
     sprite
         .notes()
         .into_iter()
-        .filter(|n| n.kind == "note")
-        .map(|n| json!({ "id": n.id, "title": n.title, "at": n.updated_at, "unsent": n.unsynced }))
+        .filter(|n| n.kind == "note" || n.kind == "memory")
+        .map(|n| json!({ "id": n.id, "title": n.title, "at": n.updated_at, "unsent": n.unsynced, "by": whose(&n.kind, &n.id, written_here) }))
         .collect()
 }
 
 /// The notes on this desktop. With `fetch`, the box is asked first: notes
 /// written here while it was away go up, and its new ones come down.
 #[tauri::command]
-pub async fn notes_list(app: tauri::State<'_, App>, fetch: bool) -> Result<Value, String> {
+pub async fn notes_list(app: tauri::State<'_, App>, work: tauri::State<'_, Arc<crate::work::Work>>, fetch: bool) -> Result<Value, String> {
+    let written_here = work.note_id();
     off(&app, move |sprite| {
         let offline = match fetch.then(|| sprite.sync()) {
             Some(Err(SpriteError::Offline { .. })) => true,
             Some(Err(e)) => return Err(e),
             _ => false,
         };
-        Ok(json!({ "notes": list(&sprite), "offline": offline }))
+        Ok(json!({ "notes": list(&sprite, &written_here), "offline": offline }))
     })
     .await
 }
@@ -177,6 +188,14 @@ pub fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sprites_own_notes_and_the_one_written_from_here_are_marked_as_its() {
+        assert_eq!(whose("memory", "n1", ""), "sprite");
+        assert_eq!(whose("note", "n2", "n2"), "sprite");
+        assert_eq!(whose("note", "n3", "n2"), "mine");
+        assert_eq!(whose("note", "", ""), "mine");
+    }
 
     #[test]
     fn only_the_main_window_runs_the_send_pending_step_at_closing() {

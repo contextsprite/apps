@@ -20,6 +20,7 @@ mod chat;
 mod dashboard;
 mod machine;
 mod memory;
+mod mind;
 mod notes;
 mod pairing;
 mod settings;
@@ -416,6 +417,14 @@ fn main() {
             work::work_set_note,
             work::work_send_note,
             work::work_open,
+            mind::mind,
+            mind::mind_answer,
+            mind::mind_leave,
+            mind::tasks,
+            mind::goals,
+            mind::goal,
+            mind::goal_set,
+            mind::goal_stop,
             capture::capture_save,
             capture::capture_close,
             zoom_get,

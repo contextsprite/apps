@@ -1,5 +1,5 @@
-// Dashboard: what waits for the person, what the workflows show, what is
-// still to do, and how the goals stand.
+// Today (the section is still named dashboard): what waits for an answer,
+// what the workflows show, what is due today, and the pages drawn for the person.
 (() => {
   const { call, list, ago, pick } = sprite;
   const root = $('s-dashboard');
@@ -11,7 +11,6 @@
   let pageGen = 0;
 
   const day = at => at ? new Date(at * 1000).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) : '';
-  const goalWords = { met: 'Met', on_track: 'On track', behind: 'Behind', over: 'Over', unknown: '' };
 
   // The parts of a card, here and under an answer in Chat.
   sprite.cardParts = parts => parts.flatMap(p => {
@@ -27,7 +26,10 @@
 
   function card(c) {
     const node = el('article', 'tile' + (c.urgent ? ' urgent' : ''));
-    node.append(el('small', '', c.name));
+    const name = el('small', '', c.name);
+    // Pressing is said with a word, not a dot.
+    if (c.urgent) name.append(sprite.badge('Pressing', 'warn'));
+    node.append(name);
     if (c.headline) node.append(el('strong', '', c.headline));
     if (c.parts.length) {
       node.append(...sprite.cardParts(c.parts));
@@ -93,7 +95,11 @@
       group(main, 'Latest', list(d.notices.map(n => item(n.title || n.text, n.title ? n.text : '', ago(n.at)))));
     }
 
-    group(side, 'To do', list(d.todo.map(t => {
+    // What is due today or late. The whole list is the Tasks page; the goals have their own.
+    const end = new Date(); end.setHours(24, 0, 0, 0);
+    const due = d.todo.filter(t => t.due_at && t.due_at < end.getTime() / 1000);
+    const start = end.getTime() / 1000 - 86400;
+    const dueList = list(due.map(t => {
       const done = el('input');
       done.type = 'checkbox';
       done.setAttribute('aria-label', 'Mark done: ' + t.title);
@@ -102,29 +108,19 @@
         try { await call('todo_done', { id: t.id }); }
         catch (e) { done.checked = false; done.disabled = false; return sprite.banner(String(e)); }
         load();
+        if (sprite.loadTasks) sprite.loadTasks();
       };
-      const due = [day(t.due_at), t.every && 'every ' + t.every].filter(Boolean).join(' · ');
-      const row = item(t.title, '', due);
+      const row = item(t.title, '', t.due_at < start ? sprite.badge('Late', 'bad') : '');
       row.classList.add('check');
       row.prepend(done);
       return row;
-    }), 'Nothing to do.'), d.todo.length);
-
-    if (d.goals.length) {
-      group(side, 'Goals', list(d.goals.map(g => {
-        const progress = el('span', 'num', g.value + ' of ' + g.target);
-        const row = item(g.title, (g.at_most ? 'At most ' : '') + g.target + ' a ' + g.per, progress);
-        if (goalWords[g.state]) progress.title = goalWords[g.state];
-        if (g.target > 0 && Number.isFinite(g.value)) {
-          const bar = el('span', 'goal' + (g.state === 'over' ? ' over' : ''));
-          const fill = el('i');
-          fill.style.width = Math.max(0, Math.min(100, 100 * g.value / g.target)) + '%';
-          bar.append(fill);
-          progress.after(bar);
-        }
-        return row;
-      })));
-    }
+    }), 'Nothing is due today.');
+    const all = el('button', 'quiet all-tasks', d.todo.length > due.length ? 'All ' + d.todo.length + ' tasks' : 'Tasks');
+    all.type = 'button';
+    all.onclick = () => sprite.go('tasks');
+    const dueBox = el('div');
+    dueBox.append(dueList, all);
+    group(side, 'Due today', dueBox, due.length);
     if (d.views.length) {
       group(side, 'Pages', list(d.views.map(v => {
         const row = item(v.title, v.about, ago(v.updated_at));

@@ -1,0 +1,61 @@
+/* Mind, Tasks and Goals. The page's two columns, its rows and its badges are
+   the Work page's (work.css, .w-…); what is here is only their own. */
+
+/* Sprite's words: the simple Markdown it writes. */
+.md { line-height: 1.5; overflow-wrap: anywhere; }
+.md > * { margin: 0; }
+.md > * + * { margin-top: 8px; }
+.md a { color: var(--sprite-accent); text-decoration: underline; text-underline-offset: 2px; }
+.md :is(ul, ol) { padding-left: 20px; }
+.md code { font-family: ui-monospace, monospace; font-size: 12px; }
+
+/* Mind: the page in one sentence, above its groups. */
+.m-say { margin: 0; padding: 0 12px; font-size: 19px; font-weight: 500; line-height: 1.45; max-width: 640px; }
+.m-say:empty { display: none; }
+.w-page .w-inner > .w-group + .w-group { margin-top: 0; }
+.w-page .w-main > .w-inner > .w-note { padding: 0 12px; }
+.w-page small.m-clip { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.w-page .w-group > .w-more { margin-left: 6px; }
+
+.m-top { display: flex; align-items: center; gap: 10px; margin-top: -10px; }
+.m-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.m-steps b { display: block; font-size: 13px; font-weight: 600; line-height: 18px; color: var(--sprite-accent); }
+.m-answers { display: flex; flex-direction: column; gap: 8px; }
+.m-answers label.check { margin: 0; align-items: flex-start; line-height: 1.45; }
+.m-answers label.check input { margin-top: 3px; }
+.m-reply { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.m-reply textarea { resize: vertical; min-height: 52px; line-height: 1.45; }
+.w-page .w-side .m-foot { margin-top: auto; padding-top: 14px; border-top: 1px solid var(--hair); }
+.m-rule { display: flex; align-items: flex-start; gap: 8px; }
+.m-rule .md { flex: 1; min-width: 0; }
+.w-page .w-side .m-rule button { height: 24px; flex: none; }
+.m-thought { display: flex; flex-direction: column; gap: 2px; }
+.m-thought + .m-thought { margin-top: 6px; }
+.w-page .w-side button.m-link { align-self: flex-start; height: 24px; padding: 0; color: var(--sprite-accent); }
+.w-page .w-side button.m-link:hover { background: none; text-decoration: underline; }
+
+/* Tasks: one column, a box to tick, and the day as a word. */
+#s-tasks .t-inner { max-width: 760px; display: flex; flex-direction: column; gap: 28px; padding-top: 8px; }
+#s-tasks h2 { display: flex; align-items: baseline; gap: 10px; margin: 0 0 6px; padding: 0 12px; font-size: 13px; line-height: 18px; }
+#s-tasks .w-sub { font-weight: 400; }
+.t-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.t-row { display: flex; align-items: flex-start; gap: 12px; padding: 9px 12px; border-radius: 9px; }
+.t-row:hover { background: color-mix(in srgb, var(--sprite-text) 5%, transparent); }
+.t-row input { width: 17px; height: 17px; margin-top: 3px; }
+.t-row .w-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.t-row strong { font-size: 15px; font-weight: 500; line-height: 22px; overflow-wrap: anywhere; }
+.t-row small { font-size: 13px; line-height: 1.45; color: var(--sprite-muted); }
+.t-row.done strong { text-decoration: line-through; color: var(--sprite-muted); }
+#s-tasks .empty { padding: 0 12px; }
+
+/* Goals: how far, as a bar under the words. */
+.g-bar { display: flex; align-items: center; gap: 10px; margin-top: 4px; max-width: 320px; }
+.g-bar .w-bar { flex: 1; height: 6px; border-radius: 3px; }
+.g-bar .w-bar > span { border-radius: 3px; }
+.g-bar .num { flex: none; font-size: 13px; color: var(--sprite-muted); font-variant-numeric: tabular-nums; }
+.g-counted { list-style: none; margin: 0; padding: 0; font-variant-numeric: tabular-nums; }
+.g-counted li { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 10px; line-height: 26px; }
+.g-counted li > :first-child, .g-counted li > :last-child { color: var(--sprite-muted); }
+.g-counted li > :nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.g-change { display: flex; align-items: center; gap: 8px; }
+.w-page .w-side .g-change input { width: 84px; height: 30px; }

@@ -1,4 +1,4 @@
-// Memory: what the box holds, by type. Types on the left, the records of
+// Records (the section is still named memory): what the box holds, by type. Types on the left, the records of
 // one type in the middle, one record in full on the right.
 (() => {
   const { call } = sprite;
@@ -8,7 +8,7 @@
   navCol.dataset.pane = 'list';
   oneCol.dataset.pane = 'main';
   const typesHead = el('header', 'strip side');
-  typesHead.append(el('h1', '', 'Memory'));
+  typesHead.append(el('h1', '', 'Records'));
   const typesBody = el('div', 'm-body');
   typesCol.append(typesHead, typesBody);
 

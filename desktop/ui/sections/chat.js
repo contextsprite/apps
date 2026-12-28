@@ -362,6 +362,8 @@
       watch();
     },
     fresh,
+    // From another page: the thread something goes on in.
+    open(id) { thread = id; },
     // The quick question from the sidebar: said in the main conversation.
     async ask(text) {
       thread = '';

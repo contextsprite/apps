@@ -23,15 +23,29 @@
   const add = el('button', '', '+');
   add.title = 'New note (Ctrl N)';
   head.append(el('h1', '', 'Notes'), add);
+  // Whose notes are listed: every note says whose it is, and this narrows the list.
+  const WHOSE = { mine: 'Mine', sprite: 'Sprite' };
+  let whose = localStorage.getItem('notes-whose') || 'all';
+  const narrow = el('div', 'notes-whose');
+  narrow.setAttribute('role', 'group');
+  narrow.setAttribute('aria-label', 'Whose notes');
+  for (const [key, word] of [['all', 'All'], ['mine', 'Mine'], ['sprite', 'Sprite']]) {
+    const b = el('button', '', word);
+    b.type = 'button';
+    b.dataset.whose = key;
+    b.onclick = () => { whose = key; localStorage.setItem('notes-whose', key); draw(); };
+    narrow.append(b);
+  }
   const rows = el('nav', 'notes-list');
-  side.append(head, rows);
+  side.append(head, narrow, rows);
   const pane = el('div', 'notes-pane');
   pane.dataset.pane = 'main';
   const bar = el('header', 'strip');
   const title = el('h1', 'notes-title');
   const mark = el('span', 'notes-mark state');
   const said = el('span', 'notes-said');
-  bar.append(title, said, mark);
+  const by = el('span', 'notes-by muted');
+  bar.append(title, by, said, mark);
   const holder = el('div', 'notes-editor');
   const none = el('p', 'empty', 'No note is open. Ctrl N makes one.');
   pane.append(bar, holder, none);
@@ -220,9 +234,10 @@
 
   // ---- the list ----
   function updateHeader() {
-    if (!open) { title.textContent = ''; return; }
+    if (!open) { title.textContent = by.textContent = ''; return; }
     const note = notes.find(n => n.id === open.id);
     title.textContent = (note && note.title) || 'New note';
+    by.textContent = note && note.by === 'sprite' ? 'Sprite keeps this note. You can change it.' : '';
   }
 
   function retitle(id, newTitle, unsent) {
@@ -236,16 +251,26 @@
   }
 
   function draw() {
-    rows.replaceChildren(...notes.map(note => {
+    for (const b of narrow.children) {
+      const on = b.dataset.whose === whose;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', String(on));
+      const n = b.dataset.whose === 'all' ? notes.length : notes.filter(note => note.by === b.dataset.whose).length;
+      b.title = n + (n === 1 ? ' note' : ' notes');
+    }
+    const shown = notes.filter(note => whose === 'all' || note.by === whose);
+    rows.replaceChildren(...shown.map(note => {
       // A row is a link, not a button: it takes none of the app's control sizes.
       const row = el('a', open && open.id === note.id ? 'on' : '');
       row.href = '#';
-      row.append(el('span', 'title', note.title || 'New note'),
-        el('span', 'last', (ago(note.at) || '') + (note.unsent ? ' · not on the box yet' : '')));
+      const top = el('span', 'top');
+      // Whose it is, as a word: the person's own, or one Sprite keeps for itself.
+      top.append(el('span', 'title', note.title || 'New note'), sprite.badge(WHOSE[note.by] || 'Mine', note.by === 'sprite' ? 'busy' : ''));
+      row.append(top, el('span', 'last', (ago(note.at) || '') + (note.unsent ? ' · not on the box yet' : '')));
       row.onclick = event => { event.preventDefault(); pick(note.id); };
       return row;
     }));
-    if (!notes.length) rows.append(el('p', 'empty', 'No notes yet.'));
+    if (!shown.length) rows.append(el('p', 'empty', !notes.length ? 'No notes yet.' : whose === 'sprite' ? 'Sprite keeps no notes of its own yet.' : 'No notes of yours yet. Ctrl N makes one.'));
   }
 
   async function load(fetch) {
@@ -342,8 +367,10 @@
       await load(false);
       const answer = await load(true);
       if (answer && answer.offline && !open) sprite.banner('The box cannot be reached. These are the notes on this desktop.');
-      if (open) { watch(true); sync(); return open.editor.focus(); }
       const last = localStorage.getItem('note');
+      // Another page asked for a note: that one, not the one left open.
+      if (open && last && last !== open.id && notes.some(n => n.id === last)) return pick(last);
+      if (open) { watch(true); sync(); return open.editor.focus(); }
       const first = notes.find(n => n.id === last) || notes[0];
       if (first) pick(first.id);
     },

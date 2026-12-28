@@ -1008,6 +1008,11 @@ impl Work {
 
     /// While the app runs: look every ten minutes whether a summary is due.
     /// A box that is not paired, locked or away is tried again next time.
+    /// The note the summary is written to; empty before the first one.
+    pub fn note_id(&self) -> String {
+        std::fs::read_to_string(self.dir.join("work-note")).map(|id| id.trim().to_string()).unwrap_or_default()
+    }
+
     pub fn keep_sending(self: Arc<Self>, sprite: Arc<Sprite>) {
         std::thread::spawn(move || {
             loop {

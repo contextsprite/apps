@@ -11,9 +11,9 @@
   .dash { max-width: calc(2 * var(--key-col) + var(--key-gutter)); grid-template-columns: minmax(0, 1fr); }
   .dash > div { grid-column: auto; }
 }
-.dash .group + .group { margin-top: 24px; }
+.dash .group + .group { margin-top: 28px; }
 #s-dashboard .group h2 {
-  margin: 0; padding-bottom: 8px; border-bottom: 1px solid var(--hair);
+  margin: 0; padding-bottom: 6px; font-size: 13px; line-height: 18px;
   display: flex; justify-content: space-between; align-items: baseline;
 }
 .dash h2 span { font-weight: 400; font-variant-numeric: tabular-nums; }
@@ -29,11 +29,8 @@
 @media (max-width: 748px) { .today { grid-template-columns: minmax(0, 1fr); } }
 .tile { min-width: 0; overflow-wrap: anywhere; line-height: 20px; }
 .tile small { display: block; font-size: 12px; line-height: 16px; color: var(--sprite-muted); }
-.tile.urgent small { display: flex; gap: 8px; }
-.tile.urgent small::after {
-  content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--sprite-accent);
-  flex: none; margin-top: 4px;
-}
+.tile.urgent small { display: flex; align-items: center; gap: 8px; }
+.tile.urgent small .w-badge { height: 18px; padding: 0 6px; font-size: 11px; }
 .tile strong { display: block; font-size: 14px; font-weight: 600; margin: 2px 0 4px; }
 .tile b { display: block; margin-top: 4px; color: var(--sprite-muted); font-weight: 600; }
 .tile p { margin: 0; max-width: 44ch; white-space: pre-wrap; }
@@ -56,3 +53,5 @@
 .dash .goal { width: 56px; height: 5px; border-radius: 3px; background: var(--sprite-surface); overflow: hidden; }
 .dash .goal i { display: block; height: 100%; background: var(--sprite-accent); }
 .dash .goal.over i { background: var(--sprite-danger); }
+
+.dash .all-tasks { margin: 6px 0 0 -6px; color: var(--sprite-accent); }

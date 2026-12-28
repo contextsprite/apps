@@ -12,8 +12,12 @@ const el = (tag, cls, text) => {
   return node;
 };
 
+const today = () => new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
 const STRIPS = {
-  dashboard: () => ['Today', new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })],
+  dashboard: () => ['Today', today()],
+  mind: () => ['Mind', today()],
+  tasks: () => ['Tasks', ''],
+  goals: () => ['Goals', ''],
   workflows: () => ['Workflows', ''],
   work: () => ['Work', 'On this machine'],
   settings: () => ['Settings', ''],
@@ -21,7 +25,7 @@ const STRIPS = {
 
 const sprite = {
   call: window.__TAURI__.core.invoke,
-  order: ['dashboard', 'chat', 'notes', 'memory', 'work', 'sources', 'workflows', 'settings'],
+  order: ['mind', 'dashboard', 'chat', 'tasks', 'goals', 'notes', 'work', 'sources', 'workflows', 'memory', 'settings'],
   sections: {},
   current: '',
   ready: false,    // paired, and the box is open and in reach
@@ -114,6 +118,90 @@ const sprite = {
 };
 window.sprite = sprite;
 
+// Sprite's own words: the simple Markdown it writes, as text that can be copied.
+sprite.words = (text, cls) => {
+  const box = el('div', 'md ' + (cls || ''));
+  if (globalThis.spriteMarkdown) globalThis.spriteMarkdown.patch(box, text || '');
+  else box.textContent = text || '';
+  return box;
+};
+// A link on any page opens in the system's browser, never in this window.
+// Chat's answers and the note editor see to their own.
+function openLink(event) {
+  const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
+  if (!link || link.closest('#messages, .notes-editor, .notes-list')) return;
+  const raw = link.getAttribute('href');
+  if (!/^(https?:|mailto:)/i.test(raw)) return;
+  event.preventDefault();
+  if (event.type === 'auxclick' && event.button !== 1) return;
+  const url = globalThis.spriteMarkdown ? globalThis.spriteMarkdown.safeUrl(raw) : raw;
+  if (url) sprite.call('open_link', { url }).catch(e => sprite.banner(String(e)));
+}
+addEventListener('click', openLink);
+addEventListener('auxclick', openLink);
+
+// ---- pieces the pages share (styles: sections/work.css, .w-…) ----
+
+// A word in a badge: `tone` is '', 'bad', 'warn' or 'busy'; the colour only backs the word up.
+sprite.badge = (label, tone) => el('span', 'w-badge ' + (tone || ''), label);
+// "now", "12 min", "3 h", "2 days": how long since.
+sprite.since = at => {
+  if (!at) return '';
+  const s = Math.max(0, Date.now() / 1000 - at);
+  if (s < 120) return 'now';
+  if (s < 3600) return Math.round(s / 60) + ' min';
+  if (s < 86400) return Math.round(s / 3600) + ' h';
+  const days = Math.round(s / 86400);
+  return days + (days === 1 ? ' day' : ' days');
+};
+// A button that is off while what it started runs, and says what went wrong.
+sprite.act = (text, cls, run) => {
+  const b = el('button', cls, text);
+  b.type = 'button';
+  b.onclick = async event => {
+    event.stopPropagation();
+    b.disabled = true;
+    try { await run(b); } catch (e) { sprite.banner(String(e)); }
+    b.disabled = false;
+  };
+  return b;
+};
+// A group's heading, with a quieter word after it.
+sprite.heading = (text, sub) => {
+  const h = el('h2', '', text);
+  if (sub) h.append(el('span', 'w-sub', sub));
+  return h;
+};
+// A titled block in the right column.
+sprite.block = (title, ...nodes) => {
+  const box = el('div', 'w-block');
+  if (title) box.append(el('h3', '', title));
+  box.append(...nodes.filter(Boolean));
+  return box;
+};
+// A row that opens something on the right: by a click, or Enter or Space.
+sprite.opens = (node, on, open) => {
+  node.classList.toggle('on', on);
+  node.tabIndex = 0;
+  node.setAttribute('role', 'button');
+  node.setAttribute('aria-pressed', String(on));
+  node.onclick = open;
+  node.onkeydown = event => { if ((event.key === 'Enter' || event.key === ' ') && event.target === node) { event.preventDefault(); open(); } };
+  return node;
+};
+// The quiet word after the page's title, and the number beside an area's name.
+sprite.sub = (name, text) => {
+  if (sprite.current !== name) return;
+  $('pane-sub').textContent = text;
+  $('pane-sub').hidden = !text;
+};
+sprite.count = (id, text, title) => {
+  const node = $(id);
+  node.hidden = !text;
+  node.textContent = text || '';
+  node.title = title || '';
+};
+
 let again = 0;          // the timer that looks at a locked or unreachable box again
 
 async function begin() {
@@ -128,7 +216,7 @@ async function begin() {
   if (!state.paired) return $('join-addr').focus();
   if (!sprite.current) {
     const saved = localStorage.getItem('section');
-    sprite.go(sprite.order.includes(saved) ? saved : 'dashboard');
+    sprite.go(sprite.order.includes(saved) ? saved : 'mind');
   }
   if (state.needs_keys && !state.error) {
     // Joined while the box was locked: the keys come once another device opens it.
@@ -142,6 +230,8 @@ async function begin() {
   if (state.locked || state.error) { again = setTimeout(begin, 10000); return; }
   sprite.ready = true;
   sprite.go(sprite.current);
+  // The number beside Tasks, whichever page is open.
+  if (sprite.loadTasks && sprite.current !== 'tasks') sprite.loadTasks();
 }
 sprite.begin = begin;
 
@@ -271,7 +361,7 @@ addEventListener('keydown', event => {
   if (key === '-' || key === '_') { event.preventDefault(); return void stepZoom(-1); }
   if (key === '0') { event.preventDefault(); return void setZoom(SCALE_DEFAULT); }
   if (event.shiftKey || $('app').hidden) return;
-  if (key >= '1' && key <= String(sprite.order.length)) sprite.go(sprite.order[key - 1]);
+  if (key >= '1' && key <= '9') sprite.go(sprite.order[key - 1]);
   else if (key === 'n') fresh();
   else if (key === 'k') { if ($('ask-overlay').hidden) openAsk(); else closeAsk(); }
   else return;

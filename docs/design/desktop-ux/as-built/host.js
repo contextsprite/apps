@@ -6,7 +6,7 @@
   const [state, overlay] = (location.hash.slice(1) || 'dashboard').split('+');   // '+grid' draws the keylines over it
   const now = Math.floor(Date.now() / 1000), H = 3600, D = 86400;
   const empty = state.startsWith('empty-');
-  const section = { join: '', claim: '', capture: '', ask: 'dashboard', page: 'dashboard', machine: 'workflows', 'chat-ask': 'chat', 'memory-edit': 'memory' }[state] ?? state.replace('empty-', '');
+  const section = { join: '', claim: '', capture: '', ask: 'dashboard', page: 'dashboard', 'mind-thing': 'mind', machine: 'workflows', 'chat-ask': 'chat', 'memory-edit': 'memory' }[state] ?? state.replace('empty-', '');
   localStorage.setItem('section', section || 'dashboard');
   localStorage.setItem('note', 'n1');
 
@@ -74,7 +74,37 @@
     block('b9', 'paragraph', 'Ask Priya whether the water butt can be shared with plot 15 again this year.'),
   ];
   const notes = [['Allotment plan for spring', 60], ['Questions for the roofer', 5 * H], ['Book club: The Lighthouse Stevensons', D], ['Packing list, Lisbon', 2 * D], ['Bread: what worked', 3 * D], ['Bike service notes', 6 * D], ['Present ideas', 9 * D], ['Reading list', 12 * D], ['Choir rota', 20 * D]]
-    .map(([title, ago], i) => ({ id: 'n' + (i + 1), title, at: now - ago }));
+    .map(([title, ago], i) => ({ id: 'n' + (i + 1), title, at: now - ago, by: 'mine' }))
+    .concat([['How Sam likes things', 2 * H], ['The roof repair', 7 * H], ['Work on this machine', 40 * 60]].map(([title, ago], i) => ({ id: 'k' + (i + 1), title, at: now - ago, by: 'sprite' })))
+    .sort((a, b) => b.at - a.at);
+  const thing = (id, line, think, next, weight, ago, more) => ({ id, line, think, next, weight, at: now - ago, choices: [], picks: [], how: [], own: id.startsWith('mnd'), note: '', asks: false, picture: false, ...more });
+  const mind = {
+    things: [
+      thing('w1', 'Two parcels are at the depot. Which should come on Saturday?', 'The depot holds them until Tuesday.\n- Seed order\n- Bike tyres', 'Waiting for your answer', 5, 25 * 60, { asks: true, choices: ['both', 'neither'], picks: [{ id: 'p1', name: 'Seed order' }, { id: 'p2', name: 'Bike tyres' }] }),
+      thing('mnd1', 'The roofer has not answered in six days', 'He said he would send a quote by the 20th. Nothing has come by mail or message, and rain is forecast from Thursday.', 'Waiting for your answer: ring him, or look for another roofer?', 4, 3 * H, { asks: true, note: 'k2', how: [{ step: 'I noticed', text: 'His last mail said "quote by Friday the 20th".' }, { step: 'I looked', text: 'No mail, call or message from him since.' }, { step: 'I think', text: 'A reminder now still leaves time before the rain.' }] }),
+      thing('w2', 'Pay the electricity bill by Friday', 'Northgrid, 84.20. It is not marked paid.', 'I ask again on Thursday.', 5, 5 * H, { asks: true, choices: ['paid', 'remind me Thursday'] }),
+      thing('mnd2', 'The allotment tenancy runs out next month', 'The renewal form came on the 12th and is in your mail. It is on your tasks for Wednesday.', 'Nothing to do until Wednesday.', 3, D),
+      thing('mnd3', 'Lisbon: flights are booked, the hotel is not', 'Prices for the week you chose have gone up a little since Monday.', 'I look again on Friday.', 2, 2 * D),
+    ],
+    missing: [thing('mis1', 'The March card statement', 'The card was debited on the 3rd. With the statement I can check the insurance payment.', '', 3, 4 * D, { choices: ['not needed'] })],
+    thoughts: [
+      { at: now - 50 * 60, text: 'Checked the depot page: both parcels are still held.', came: 'From the parcel workflow', thread: '' },
+      { at: now - 4 * H, text: 'Looked for a reply from the roofer. None yet.', came: 'Open the thread', thread: 'th2' },
+      { at: now - D, text: 'The tenancy form asks for last year\'s plot number. It is in the 2025 letter.', came: 'From your mail', thread: '' },
+    ],
+    guesses: [{ id: 'g1', text: 'You do not want calls before nine.', why: 'You moved three morning calls to later this month.' }],
+    told: [{ id: 'r1', text: 'Nothing after ten at night.', why: '' }, { id: 'r2', text: 'Bills over 200 need a word from me first.', why: '' }],
+    how: 'k1', model: true,
+  };
+  const goalList = [
+    { id: 'go1', title: 'Run', target: 3, per: 'week', value: 1, at_most: false, state: 'behind' },
+    { id: 'go2', title: 'Eating out', target: 120, per: 'month', value: 96.5, at_most: true, state: 'on_track' },
+    { id: 'go3', title: 'Read', target: 20, per: 'day', value: 20, at_most: false, state: 'met' },
+  ];
+  const iso = n => new Date((now - n * D) * 1000).toISOString().slice(0, 10);
+  const goalPage = { goal: goalList[0], why: '1 of 3 done with two days left in the week. Two more runs are still possible.', from: iso(5), until: iso(-1), more: false,
+    counted: [{ title: 'Morning run, river loop', day: iso(3), figure: '5.2 km' }],
+    before: [{ from: iso(12), value: 3, held: true }, { from: iso(19), value: 2, held: false }, { from: iso(26), value: 3, held: true }] };
   const day = n => new Date((now - n * D) * 1000).toISOString();
   const records = [['Electricity, March', 'Northgrid · 84.20 due 28 March'], ['Water, quarter 1', 'Dalewater · 61.75 due 2 April'], ['Broadband', 'Fibrelane · 32.00 paid'], ['Council tax', 'Instalment 11 of 12 · 148.00'], ['Home insurance', 'Renewal quote · 212.40'], ['Mobile, Sam', 'Tello · 14.00 paid'], ['Gas, March', 'Northgrid · 57.10 due 30 March'], ['TV licence', 'Annual · 174.50 paid']]
     .map(([title, snippet], i) => ({ id: 'm' + (i + 1), title, snippet, at: day(i * 3 + 1) }));
@@ -133,6 +163,9 @@
     work_repos: empty ? { ...work, repos: [] } : work, work_usage: empty ? { ...workUsage, days: workUsage.days.map(d => ({ ...d, by: {} })), total: { new: 0, cached: 0 }, agents: [], trees: {}, models: [], active: [], limits: [], elsewhere: { new: 0, cached: 0 } } : workUsage, work_machine: workMachine,
     start: { paired: state !== 'join' && state !== 'claim', locked: false, kept: true, person: 'Sam', box_name: 'Home box', version: '0.9.4', unlocks: true },
     theme: { os: 'linux' }, zoom_get: 1.25,
+    mind: empty ? { things: [], missing: [], thoughts: [], guesses: [], told: [], how: '', model: true } : mind, mind_leave: mind, mind_answer: '',
+    tasks: { tasks: empty ? [] : [{ id: 't0', kind: 'reminder', title: 'Send the signed form back', due_at: now - 3 * D, every: '' }, ...dashboard.todo.map(t => ({ ...t, kind: t.every ? 'chore' : 'reminder', every: t.every === 'day' ? '1d' : '' }))] },
+    goals: { goals: empty ? [] : goalList }, goal: goalPage, goal_set: goalPage,
     dashboard: empty ? { approvals: [], cards: [], todo: [], goals: [], views: [], notices: [] } : dashboard,
     view_page: { page: '1', scripted: false },
     threads: empty ? [] : threads,
@@ -185,6 +218,8 @@
     if (state === 'page') (await until('the page row', () => row('Household money'))).click();
     if (state === 'workflows') (await until('its row', () => row('Bill reminders'))).click();
     if (state === 'machine') (await until('its row', () => row('File scanned letters'))).click();
+    if (state === 'mind-thing') (await until('its row', () => [...document.querySelectorAll('.w-row')].find(r => r.textContent.includes('roofer')))).click();
+    if (state === 'goals') await until('the goal', () => $$('.g-counted'));
     if (state === 'notes') await until('the note', () => $$('[data-block-id]'));
     if (state === 'memory') { (await until('types', () => row('Bill'))).click(); (await until('records', () => row('Electricity, March'))).click(); }
     if (state === 'memory-edit') { (await until('records', () => row('Electricity, March'))).click(); (await until('Edit', () => [...document.querySelectorAll('button')].find(b => b.textContent === 'Edit'))).click(); }
