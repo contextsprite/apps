@@ -16,8 +16,8 @@ pub use browser::{BrowserHistoryRow, BrowserStepRow};
 pub use devices::{CarriedSprite, DeviceRow, JoinCodeRow, JoinWait, SECRET_PERSON};
 mod lease;
 mod lines;
-mod mind;
 mod local;
+mod mind;
 mod workflows;
 
 pub use lease::{LeaseOutcome, answer_lease, answer_lease_unwoken, answer_run, notice_text};
@@ -707,7 +707,8 @@ fn file_row(f: sprite_proto::ChatFile) -> ChatFileRow {
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct NoteRow {
     pub id: String,
-    /// `note`, `task` or `list_item`.
+    /// `note`, `task`, `list_item` and others; `memory` for a note Sprite
+    /// keeps for itself, which the person may change.
     pub kind: String,
     pub title: String,
     /// Seconds since 1970, UTC.
@@ -1975,6 +1976,9 @@ impl Sprite {
         let names: HashMap<String, String> = list.iter().map(|c| (c.id.clone(), c.name.clone())).collect();
         Ok(list
             .into_iter()
+            // Fed by the phone from Apple Health, which this version of
+            // the app does not read yet: there is nothing to connect.
+            .filter(|c| c.id != "health")
             .map(|c| ConnectorRow {
                 more_room: more_room(&c.asks()),
                 uses: c.uses.iter().map(|id| names.get(id).cloned().unwrap_or_else(|| id.clone())).collect(),
@@ -2049,6 +2053,7 @@ impl Sprite {
     pub fn pause_source(&self, id: String, paused: bool) -> Result<SourceRow> {
         let inner = self.lock();
         let change = sprite_proto::SourceChange {
+            shared: None,
             paused: Some(paused),
             refresh: false,
             room: None,
@@ -2060,6 +2065,7 @@ impl Sprite {
     pub fn refresh_source(&self, id: String) -> Result<SourceRow> {
         let inner = self.lock();
         let change = sprite_proto::SourceChange {
+            shared: None,
             paused: None,
             refresh: true,
             room: None,
@@ -2141,8 +2147,8 @@ impl Sprite {
     /// Have the box install a plugin from its index, or update it.
     pub fn install_plugin(&self, id: String) -> Result<()> {
         let inner = self.lock();
-        let _: serde_json::Value = client_of(&inner)?.post_slow(&format!("/v1/plugins/{id}"), &serde_json::json!({}), 180)?;
-        Ok(())
+        let done: Result<serde_json::Value> = client_of(&inner)?.post_slow(&format!("/v1/plugins/{id}"), &serde_json::json!({}), 180);
+        done.map(|_| ()).map_err(plainly)
     }
 
     /// Remove an installed plugin from the box.
@@ -2480,6 +2486,30 @@ fn row(id: &str, e: &NoteEntry) -> NoteRow {
         title: e.title.clone(),
         updated_at: e.updated_at,
         unsynced: e.unsynced,
+    }
+}
+
+/// A box too old for a plugin says so with what its loader made of it:
+/// what the person can do is all they need.
+fn plainly(e: SpriteError) -> SpriteError {
+    match e {
+        SpriteError::Refused { reason } if reason.contains("the box may need an update first") => SpriteError::Refused {
+            reason: "Update your box first. This plugin needs the newer version.".into(),
+        },
+        other => other,
+    }
+}
+
+#[cfg(test)]
+mod plainly_tests {
+    use super::*;
+
+    #[test]
+    fn a_plugin_that_needs_a_newer_box_says_only_that() {
+        let refused = |reason: &str| plainly(SpriteError::Refused { reason: reason.into() }).to_string();
+        let said = "home-assistant is not a plugin this box can run: it needs something this box does not offer; the box may need an update first: component imports instance";
+        assert_eq!(refused(said), "Update your box first. This plugin needs the newer version.");
+        assert_eq!(refused("no such plugin"), "no such plugin");
     }
 }
 

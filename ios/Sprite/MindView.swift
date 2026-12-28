@@ -297,9 +297,13 @@ struct ThoughtPathView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityElement(children: .combine)
                     }
-                    if thing.how.isEmpty { Text(AttributedString(sprite: thing.think)) }
+                    if thing.how.isEmpty || !thing.note.isEmpty { Text(AttributedString(sprite: thing.think)) }
                 }
                 if !thing.choices.isEmpty { MindAnswers(thing: thing) }
+                if !thing.note.isEmpty {
+                    NavigationLink("Open the note") { NoteView(id: thing.note, title: thing.line) }
+                        .font(.subheadline.weight(.semibold)).tint(.spriteSky)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(20)
@@ -350,7 +354,7 @@ private struct MattersView: View {
     @EnvironmentObject var model: AppModel
 
     var body: some View {
-        let mind = model.mind ?? MindPage(things: [], missing: [], thoughts: [], guesses: [], told: [], model: false)
+        let mind = model.mind ?? MindPage(things: [], missing: [], thoughts: [], guesses: [], told: [], how: "", model: false)
         List {
             if !mind.guesses.isEmpty {
                 Section {
@@ -377,6 +381,11 @@ private struct MattersView: View {
                 ForEach(mind.told, id: \.id) { rule in
                     Text(AttributedString(sprite: rule.text)).padding(.vertical, 6).mindRow(line: true)
                         .swipeActions { Button("Forget", role: .destructive) { Task { await model.putAway(mind: rule.id) } } }
+                }
+                if !mind.how.isEmpty {
+                    NavigationLink("Write in it yourself") { NoteView(id: mind.how, title: "How I like things") }
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Color.spriteSky)
+                        .mindRow(line: true)
                 }
             } header: { MindHeader("I go by this") }
             Section {

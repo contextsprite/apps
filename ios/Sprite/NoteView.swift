@@ -11,6 +11,7 @@ import UIKit
 struct NoteView: View {
     @EnvironmentObject var model: AppModel
     let id: String
+    var title = ""
     @State private var note: OpenNote?
 
     var body: some View {
@@ -21,9 +22,12 @@ struct NoteView: View {
                 ProgressView()
             }
         }
+        .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .task {
             let id = id
+            // One Sprite just wrote may not be on this phone yet.
+            if !model.notes.contains(where: { $0.id == id }) { await model.refresh() }
             do { note = try await model.core { try $0.openNote(id: id) } } catch { model.show(error) }
         }
     }

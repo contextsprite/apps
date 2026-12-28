@@ -16,7 +16,8 @@ fn questions_are_on_the_page_and_answered_there() {
     let sprite_box = TestBox::start(&tmp.path().join("box"));
     let phone = Sprite::open(tmp.path().join("phone").to_string_lossy().into_owned(), Secrets::new(&Arc::default())).unwrap();
     phone.claim_with_link(sprite_box.link(), None, "Samira".into(), "iPhone".into()).unwrap();
-    assert_eq!(phone.mind().unwrap(), Default::default());
+    let empty = phone.mind().unwrap();
+    assert!(empty.things.is_empty() && empty.told.is_empty() && !empty.how.is_empty(), "{empty:?}");
 
     let setup = phone.add_agent("claude".into()).unwrap();
     let config: serde_json::Value = serde_json::from_str(&setup.config_json).unwrap();
@@ -72,5 +73,33 @@ fn a_workflow_that_comes_with_the_box_is_switched_on() {
     assert!(phone.turn_on_ready(later.id.clone()).is_err());
     assert!(phone.workflows().unwrap().iter().any(|w| w.name == now.name && w.enabled));
     assert_eq!(phone.ready_workflows().unwrap().len(), ready.len() - 1);
+    sprite_box.rt.shutdown_timeout(std::time::Duration::from_secs(2));
+}
+
+#[test]
+fn how_i_like_things_is_a_note_to_write_in() {
+    let tmp = tempfile::tempdir().unwrap();
+    let sprite_box = TestBox::start(&tmp.path().join("box"));
+    let phone = Sprite::open(tmp.path().join("phone").to_string_lossy().into_owned(), Secrets::new(&Arc::default())).unwrap();
+    phone.claim_with_link(sprite_box.link(), None, "Samira".into(), "iPhone".into()).unwrap();
+    let how = phone.mind().unwrap().how;
+    phone.sync().unwrap();
+    let row = phone.notes().into_iter().find(|n| n.id == how).unwrap();
+    assert_eq!((row.kind.as_str(), row.title.as_str()), ("memory", "How I like things"));
+
+    // Written as the editor does it: from an empty note, a line at a time.
+    let note = phone.clone().open_note(how.clone()).unwrap();
+    let shown = note.apply_lines(note.blocks(), vec!["Chase a refund after a week".into()]).unwrap();
+    note.apply_lines(shown, vec!["Chase a refund after a week".into(), "Nothing after ten".into()])
+        .unwrap();
+    note.sync().unwrap();
+    let page = phone.mind().unwrap();
+    let told: Vec<&str> = page.told.iter().map(|t| t.text.as_str()).collect();
+    assert_eq!(told, ["Chase a refund after a week", "Nothing after ten"]);
+
+    // Forgotten on the page, it leaves the note as well.
+    phone.put_away_mind(page.told[0].id.clone()).unwrap();
+    note.sync().unwrap();
+    assert_eq!(note.blocks().iter().map(|b| b.text.as_str()).collect::<Vec<_>>(), ["Nothing after ten"]);
     sprite_box.rt.shutdown_timeout(std::time::Duration::from_secs(2));
 }
