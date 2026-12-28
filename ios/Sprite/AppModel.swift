@@ -44,6 +44,15 @@ final class AppModel: ObservableObject {
     @Published var goals: [GoalRow] = []
     /// What is on Sprite's mind; nil on a box from before it kept that.
     @Published var mind: MindPage?
+    /// Something just put away or off, while that can still be undone.
+    @Published var leaving: Leaving?
+    private var leavingTask: Task<Void, Never>?
+
+    struct Leaving: Equatable {
+        let thing: MindRow
+        /// Back tomorrow; otherwise it is put away.
+        let later: Bool
+    }
     @Published var shownView: ViewLink?
     /// The kinds of source this box has, and the ones this person set up.
     @Published var plugins: [ConnectorRow] = []
@@ -539,10 +548,10 @@ final class AppModel: ObservableObject {
     /// The person's word on something on Sprite's mind. When it goes on in
     /// a conversation, that opens. False: the word did not arrive.
     @discardableResult
-    func answer(mind thing: MindRow, word: String) async -> Bool {
+    func answer(mind thing: MindRow, word: String, picked: [String] = []) async -> Bool {
         do {
             let (id, title) = (thing.id, thing.line)
-            let thread = try await core { try $0.answerMind(id: id, word: word) }
+            let thread = try await core { try $0.answerMind(id: id, word: word, picked: picked) }
             await loadOverview()
             if !thread.isEmpty { openThread(thread, title: title) }
             return true
@@ -554,8 +563,47 @@ final class AppModel: ObservableObject {
     }
 
     func answer(guess id: String, word: String) async {
-        do { _ = try await core { try $0.answerMind(id: id, word: word) } } catch { show(error) }
+        do { _ = try await core { try $0.answerMind(id: id, word: word, picked: []) } } catch { show(error) }
         await loadMind()
+    }
+
+    /// Take it off the page at once, and tell the box after a few seconds
+    /// in which it can be undone. One at a time: the one before goes first.
+    func leave(mind thing: MindRow, later: Bool) {
+        leavingTask?.cancel()
+        // Without a task the one before is on its way to the box already.
+        let before = leavingTask == nil ? nil : leaving
+        let now = Leaving(thing: thing, later: later)
+        leaving = now
+        leavingTask = Task {
+            if let before, before != now { await tell(before) }
+            guard (try? await Task.sleep(for: .seconds(5))) != nil, leaving == now else { return }
+            leavingTask = nil
+            await tell(now)
+            if leaving == now { leaving = nil }
+        }
+    }
+
+    func undoLeaving() {
+        guard let task = leavingTask else { return }
+        task.cancel()
+        leavingTask = nil
+        leaving = nil
+    }
+
+    private func tell(_ left: Leaving) async {
+        let id = left.thing.id
+        if left.later {
+            do { mind = try await core { try $0.laterMind(id: id) } } catch {
+                show(error)
+                await loadMind()
+            }
+        } else if left.thing.own || id.hasPrefix("run_") {
+            await putAway(mind: id)
+        } else {
+            // A suggestion: putting it away is a no.
+            await answer(guess: id, word: "no")
+        }
     }
 
     func putAway(mind id: String) async {
