@@ -1,0 +1,88 @@
+<!doctype html>
+<!-- Page test for sections/flow.js, the workflow diagram:
+       1. a diagram as the box sends it draws its start box, states, arrows,
+          labels, the count of runs in a state and the end mark of a stub;
+       2. a diagram the app got empty draws nothing;
+       3. a machine workflow's steps become one column, the step a run is at
+          marked, a yes drawn as a question;
+       4. words too long for their box are cut short, not left hanging out.
+     All text is invented.
+     Run: chromium --headless --dump-dom --virtual-time-budget=5000 <this file>
+     and read #test-result. -->
+<html lang="en">
+<head><meta charset="utf-8"><title>Workflow diagram page test</title></head>
+<body>
+<div id="out"></div>
+<pre id="test-result">RUNNING</pre>
+<script>
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text != null) node.textContent = text;
+  return node;
+};
+const sprite = {};
+</script>
+<script src="../sections/flow.js"></script>
+<script>
+(async () => {
+  const out = [];
+  let failures = 0;
+  const check = (name, ok) => { out.push((ok ? 'pass ' : 'FAIL ') + name); if (!ok) failures++; };
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  try {
+    const graph = {
+      width: 400, height: 340, start: ['Starts when a location item comes in'], start_box: [10, 40, 380, 64],
+      nodes: [{ id: 'THERE', kind: 'wait', title: 'There', waits: 'waits for location',
+        lines: [['tell', 'Tell you: “You are at ‹place›”'], ['', 'and more']], x: 80, y: 170, w: 240, h: 120, live: 1 }],
+      edges: [{ from: 'THERE', to: 'END', kind: 'reply', label: ['you answer “done”', '⚡ keep a note'],
+        points: [[200, 290], [200, 300], [210, 310], [220, 320]], lx: 200, ly: 300, lw: 120, lh: 48, stub: true }],
+    };
+    const svg = sprite.flow.draw(graph, 'At the gym');
+    check('1a the picture has the size the box gave', svg.getAttribute('viewBox') === '0 0 400 340');
+    check('1b the start box drops "Starts" from its first line',
+      [...svg.querySelectorAll('.start text')].map(t => t.textContent).join('|') === 'STARTS|when a location item comes in');
+    check('1c one state, of its kind, with its title and lines',
+      svg.querySelectorAll('.node').length === 1 && svg.querySelector('.node.k-wait.live .t').textContent === 'There' &&
+      svg.querySelectorAll('.node .lines text').length === 2 && svg.querySelectorAll('.node .lines .ic').length === 1);
+    check('1d the state says how many runs are in it', svg.querySelector('.node .b').textContent === '1');
+    check('1e the arrow, its head and its end mark', svg.querySelectorAll('g.e-reply > .edge').length === 1 &&
+      svg.querySelectorAll('g.e-reply > .head').length === 1 && svg.querySelectorAll('.stub circle').length === 1);
+    check('1f the label shows what is done on the way without the bolt character',
+      [...svg.querySelectorAll('.lab text')].map(t => t.textContent).join('|') === 'you answer “done”|keep a note' &&
+      svg.querySelectorAll('.lab .do').length === 1);
+
+    check('2a an empty diagram draws nothing', sprite.flow.draw({ width: 0, height: 0, start: [], start_box: [0, 0, 0, 0], nodes: [], edges: [] }) === null);
+    check('2b no diagram draws nothing', sprite.flow.figure(undefined, 'x') === null);
+
+    const steps = sprite.flow.steps('When a file appears in /tmp/inbox', [
+      { kind: 'read', text: 'Read /tmp/inbox/list.txt' },
+      { kind: 'approve', text: 'Wait for your yes: Order the seeds?' },
+      { kind: 'tell', text: 'Tell Sprite in "Garden": The seeds are ordered.' }], 1);
+    check('3a one state for each step, joined top to bottom', steps.nodes.length === 3 && steps.edges.length === 2 &&
+      steps.nodes.every((n, i) => i === 0 || n.y > steps.nodes[i - 1].y + steps.nodes[i - 1].h));
+    check('3b the step a run is at is marked, and only that one', steps.nodes.map(n => n.live).join('') === '010');
+    check('3c a yes is a question, the others act', steps.nodes.map(n => n.kind).join(' ') === 'action gate action');
+    check('3d everything is inside the picture', steps.nodes.every(n => n.x >= 0 && n.x + n.w <= steps.width && n.y + n.h <= steps.height));
+    check('3e a word longer than a line is cut into lines', sprite.flow.wrap('a/very/long/path/with/no/spaces/in/it/at/all', 12, 9).every(l => l.length <= 12));
+    check('3f a workflow with no steps is just what starts it', sprite.flow.steps('When you press Run now', [], -1).nodes.length === 0);
+
+    const long = JSON.parse(JSON.stringify(graph));
+    long.nodes[0].title = 'A title that is much too long to fit inside a box this narrow at all';
+    const holder = sprite.flow.figure(long, 'Long');
+    $('out').append(holder);
+    await wait(200);
+    const title = holder.querySelector('.node .t');
+    check('4a words too long for their box are cut short', title.textContent.endsWith('…') && title.getComputedTextLength() <= 184 * 1.12 + 1);
+    check('4b the picture is never larger than drawn', Number(holder.querySelector('svg').getAttribute('width')) <= 400);
+  } catch (e) {
+    out.push('FAIL threw: ' + (e && e.message));
+    failures++;
+  }
+  out.push(failures ? 'SOME FAILED (' + failures + ')' : 'ALL PASS');
+  document.getElementById('test-result').textContent = out.join('\n');
+})();
+</script>
+</body>
+</html>
