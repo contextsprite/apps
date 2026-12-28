@@ -11,6 +11,9 @@ use crate::{Result, Sprite, SpriteError, client_of};
 
 /// Fetching a copy, opening it and reading it through takes a while.
 const RESTORE_SECS: u64 = 3600;
+/// How often in a row the box may not answer at all before the phone gives
+/// up on it: some five minutes.
+const RESTORE_MISSES: u32 = 60;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
 pub struct BackupRow {
@@ -112,15 +115,38 @@ impl Sprite {
             from: BackupSet { key_id, key },
             device_name: device_name.trim().to_string(),
             device_key: device.public_b64(),
+            confirms: true,
+            have: false,
         };
-        let done: RestoreResponse =
-            Client::pinned(addr, &info.cert_pem, String::new(), again())?.post_unsigned_slow("/v1/restore", &req, RESTORE_SECS)?;
+        let new = Client::pinned(addr, &info.cert_pem, String::new(), again())?;
+        // The box goes on by itself. A phone that was locked or lost its
+        // network meanwhile asks the same again, and gets the same answer.
+        let mut misses = 0;
+        let done: RestoreResponse = loop {
+            let asked = std::time::Instant::now();
+            match new.post_unsigned_slow("/v1/restore", &req, RESTORE_SECS) {
+                Err(SpriteError::Offline { .. }) if misses < RESTORE_MISSES => {
+                    misses = if asked.elapsed() > Duration::from_secs(30) { 0 } else { misses + 1 };
+                    std::thread::sleep(Duration::from_secs(3));
+                }
+                other => break other?,
+            }
+        };
         // From here on the box is the one that was lost, certificate and all.
         let der = client::pem_to_der(&done.cert_pem).ok_or_else(|| SpriteError::Refused {
             reason: "The backup holds no box key this app can read".into(),
         })?;
         let device_id = done.claim.device_id.clone();
         self.now_paired(&mut inner, addr, done.cert_pem.clone(), sha256_hex(&der), &device, done.claim)?;
+        // Only now may the box start again. One from before it waited for
+        // this has done so already, and does not answer.
+        let have = RestoreRequest { have: true, ..req };
+        for _ in 0..5 {
+            match new.post_unsigned_slow::<RestoreResponse>("/v1/restore", &have, 10) {
+                Err(SpriteError::Offline { .. }) => std::thread::sleep(Duration::from_secs(1)),
+                _ => break,
+            }
+        }
         // It starts again. Without waiting, the first thing the person saw
         // would be that it cannot be reached.
         let back = Client::pinned(addr, &done.cert_pem, device_id, again())?;

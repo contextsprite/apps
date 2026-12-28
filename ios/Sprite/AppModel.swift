@@ -258,6 +258,9 @@ final class AppModel: ObservableObject {
     /// calls: fetching and opening the backup can take minutes.
     func restore(link: String, addr: String?, recoveryCode: String, keyId: String, key: String) async throws {
         let device = UIDevice.current.name
+        // The box goes on when the screen locks, but the person is watching.
+        UIApplication.shared.isIdleTimerDisabled = true
+        defer { UIApplication.shared.isIdleTimerDisabled = false }
         _ = try await coreWaiting {
             try $0.restoreWithLink(link: link, addr: addr, recoveryCode: recoveryCode, keyId: keyId, key: key, deviceName: device)
         }
