@@ -1414,6 +1414,20 @@ impl Sprite {
         }))
     }
 
+    /// Take a note off the lists, or put it back; what it says is kept.
+    pub fn archive_note(&self, id: String, archived: bool) -> Result<()> {
+        let mut inner = self.lock();
+        // One made out of reach is on the box first.
+        if inner.index.notes.get(&id).is_some_and(|e| e.unsynced) {
+            self.sync_one(&mut inner, &id, None)?;
+        }
+        let _: serde_json::Value = client_of(&inner)?.post(&format!("/v1/notes/{id}/archive"), &serde_json::json!({ "archived": archived }))?;
+        if let Some(entry) = inner.index.notes.get_mut(&id) {
+            entry.archived = archived;
+        }
+        local::save_index(&self.dir, &inner.index)
+    }
+
     /// Bring this device and the box up to date with each other: send every
     /// unsynced note, fetch every note the box changed. Returns the ids of
     /// notes that changed on this device.
@@ -1439,6 +1453,14 @@ impl Sprite {
                 changed.push(summary.id.clone());
             }
         }
+        for summary in &list.notes {
+            if let Some(entry) = inner.index.notes.get_mut(&summary.id).filter(|e| e.archived != summary.archived) {
+                entry.archived = summary.archived;
+                changed.push(summary.id.clone());
+            }
+        }
+        changed.sort();
+        changed.dedup();
         inner.seq = inner.seq.max(list.seq);
         inner.index.seq = inner.seq;
         local::save_index(&self.dir, &inner.index)?;
@@ -2501,6 +2523,35 @@ impl OpenNote {
 
     pub fn set_checked(&self, block: String, checked: bool) -> Result<()> {
         self.edit(&[Edit::SetChecked { block, checked }]).map(|_| ())
+    }
+
+    /// Make a block a heading, a list item and so on. `level` is how large
+    /// a heading is, from 1, or how deep a list item is, from 0.
+    pub fn set_kind(&self, block: String, kind: String, level: u8) -> Result<()> {
+        let kind = BlockKind::parse(&kind).ok_or_else(|| SpriteError::invalid("Unknown kind of block"))?;
+        self.edit(&[Edit::SetKind { block, kind, level }]).map(|_| ())
+    }
+
+    /// Swap a block with the one above or below it. At either end it stays.
+    pub fn move_line(&self, block: String, down: bool) -> Result<()> {
+        let ids: Vec<String> = self.doc().blocks().into_iter().map(|b| b.id).collect();
+        let Some(at) = ids.iter().position(|id| *id == block) else { return Ok(()) };
+        let place = if down {
+            ids.get(at + 1).cloned().map(Place::After)
+        } else {
+            at.checked_sub(1).map(|i| Place::Before(ids[i].clone()))
+        };
+        let Some(place) = place else { return Ok(()) };
+        self.edit(&[Edit::MoveBlock { block, place }]).map(|_| ())
+    }
+
+    /// The title it was given; empty when it goes by its first line.
+    pub fn own_title(&self) -> String {
+        self.doc().title()
+    }
+
+    pub fn set_title(&self, title: String) -> Result<()> {
+        self.edit(&[Edit::SetTitle { title }]).map(|_| ())
     }
 
     /// Remember where the caret is before a sync, as bytes to hand back to
