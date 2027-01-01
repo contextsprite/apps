@@ -1,0 +1,36 @@
+/* A call. In its conversation it fills the pane, or sits above the composer;
+   away from it, it is docked beside the areas, above the conversations. */
+#composer #call-go { background: none; color: var(--sprite-muted); }
+#composer #call-go:hover { background: var(--tint, var(--sprite-accent-soft)); color: var(--sprite-text); }
+.call-face { image-rendering: pixelated; flex: none; }
+.call-clock { color: var(--sprite-muted); font-variant-numeric: tabular-nums; }
+
+#call-view { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4.8px; padding: 19.2px; text-align: center; }
+#call-view .call-face { width: 147.2px; height: 147.2px; }
+#call-view .call-state { font-size: 13.6px; font-weight: 600; margin-top: 3.2px; }
+#call-view .call-clock { font-size: 11.2px; }
+#call-caption { max-width: 368px; min-height: 3.2em; margin: 8px 0 0; font-size: 13.6px; line-height: 1.5; color: var(--sprite-muted); text-wrap: pretty; }
+#call-caption.mine { color: var(--sprite-text); }
+.call-acts { display: flex; gap: 8px; margin-top: 17.6px; }
+.call-acts button, #call-strip button { height: 28.8px; padding: 0 12.8px; border: 0; border-radius: 7.2px; background: color-mix(in srgb, var(--sprite-text) 9%, transparent); }
+.call-acts button:hover, #call-strip button:hover { background: color-mix(in srgb, var(--sprite-text) 14%, transparent); }
+:is(.call-acts, #call-strip, #call-dock) .end { color: var(--sprite-danger); }
+:is(.call-acts, #call-strip) .quiet { background: none; color: var(--sprite-muted); }
+
+#call-strip { flex: none; padding: 0 38.4px 6.4px; }
+#call-strip > div { max-width: 608px; margin: 0 auto; display: flex; align-items: center; gap: 9.6px; padding: 6.4px 9.6px; border-radius: 11.2px; background: var(--sprite-surface); }
+#call-strip .call-face { width: 32px; height: 32px; }
+#call-strip .w { flex: 1; min-width: 0; }
+#call-strip .call-state { display: block; font-weight: 600; }
+#call-strip .call-clock { display: block; font-size: 10.4px; }
+
+#call-dock { flex: none; display: flex; align-items: center; gap: 6.4px; margin: 14.4px 0 -8px; padding: 6.4px; border-radius: 11.2px; background: color-mix(in srgb, var(--sprite-text) 7%, transparent); }
+#call-dock .call-face { width: 32px; height: 32px; cursor: pointer; }
+#call-dock .w { flex: 1; min-width: 0; padding: 0; border: 0; background: none; height: auto; display: block; text-align: left; line-height: 1.35; }
+#call-dock .call-state { display: block; font-size: 11.2px; font-weight: 600; }
+#call-dock .sub { display: block; font-size: 9.6px; color: var(--sprite-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#call-dock .round { flex: none; width: 28.8px; height: 28.8px; padding: 0; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--sprite-text) 9%, transparent); }
+#call-dock .round:hover { background: color-mix(in srgb, var(--sprite-text) 14%, transparent); }
+#call-dock .round svg { width: 12.8px; height: 12.8px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+#call-dock .round[aria-pressed=true] { background: var(--sprite-text); color: var(--sprite-background); }
+@media (max-width: 1000px) { #call-strip { padding-inline: 19.2px; } }

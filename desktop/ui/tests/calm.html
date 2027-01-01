@@ -95,13 +95,17 @@ const made = {
   memory_change: a => { const r = box.records[a.id]; if (a.version !== r.version) return { conflict: true, record: structuredClone(r) }; if (a.remove) return { removed: true }; for (const e of a.edits) { if (e.op === 'set_title') r.title = e.title; if (e.op === 'set_field') r.fields[e.key] = e.value; if (e.op === 'set_text') { r.blocks[0].text = e.text; r.markdown = e.text; } } r.version++; return { record: structuredClone(r) }; },
   settings: () => ({ person: 'Sam', version: '0.9.4', update: { available: '', can_update: true }, model: { set: true, model: 'Claude Opus 5.6', maker: 'Anthropic', trouble: '' }, machine: { name: 'study-box', cpu: 'Four small cores', cores: 4, memory_mb: 16384, memory_free_mb: 9000, disk_mb: 512000, disk_free_mb: 420000, accelerators: [] }, rounds: { on: true, every_hours: 2, most_a_day: 8, from_hour: 8, to_hour: 22, today: 3, last_at: now - H }, assistants: [{ name: 'Claude', can_write: true, mail: 'none', plugins: [], records: [] }, { name: 'Codex', can_write: false, mail: 'read', plugins: [], records: [] }] }),
   devices: () => { if (box.devicesFail) throw 'the devices are away'; return structuredClone(box.devices); }, remove_device: a => { box.devices = box.devices.filter(d => d.id !== a.id); }, answer_device: a => { box.devices.find(d => d.id === a.id).waiting = false; }, add_device: () => ({ code: 'K7QM-2XPA-9RTD' }), set_unlock_alone: a => ({ on: a.on }),
+  call_start: a => { if (box.noMic) throw 'No microphone was found.'; box.call = { thread: a.thread, muted: false }; setTimeout(() => box.tell('call', { kind: 'ready', provider: 'Mistral', model: 'Flash' }), 50); },
+  call_mute: a => { box.call.muted = a.on; }, call_interrupt: () => { box.cuts = (box.cuts || 0) + 1; }, call_end: () => { box.call = null; setTimeout(() => box.tell('call', { kind: 'ended' }), 20); },
   todo_done: () => {}, tasks: () => ({ tasks: [{ id: 't1', kind: 'reminder', title: 'Ring the allotment office', due_at: now - 30 * H, every: '' }] }), goals: () => ({ goals: [] }), work_repos: () => ({ repos: [] }),
 };
 window.__TAURI__ = { core: { convertFileSrc: p => p, invoke: async (name, args) => {
   box.calls.push(name);
   if (!made[name]) throw 'the made-up box has no ' + name;
   return made[name](args || {});
-} }, event: { listen: async () => () => {} } };
+} }, event: { listen: async (name, on) => { (box.heard[name] ||= []).push(on); return () => {}; } } };
+box.heard = {};
+box.tell = (name, payload) => { for (const on of box.heard[name] || []) on({ payload }); };
 window.box = box;
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -321,6 +325,42 @@ async function check() {
     document.getElementById('settings-close').click();
     is('closing it is back on the page', !panel.open && sprite.current === 'memory');
 
+    // A call: in its conversation, docked when away from it, and one at a time.
+    const id = x => document.getElementById(x), shown = x => !id(x).hidden;
+    sprite.go('chat'); await wait(200); press('Bike repair pickup'); await wait(200);
+    id('call-go').click(); await wait(150);
+    is('a call fills its conversation, beside the sidebar', shown('call-view') && id('messages').hidden && text('#call-view .call-state') === 'Listening' && box.call.thread === 'c1', text('#call-view .call-state'));
+    is('while one is on, another cannot be started', id('call-go').hidden);
+    box.tell('call', { kind: 'heard', text: 'Move it to Monday', last: true }); box.tell('call', { kind: 'thinking' });
+    is('what they said is shown, and that Sprite is thinking', text('#call-caption') === 'Move it to Monday' && id('call-caption').classList.contains('mine') && text('#call-view .call-state') === 'Thinking');
+    box.tell('call', { kind: 'speaking', after_ms: 900 }); box.tell('call', { kind: 'said', text: 'Monday at nine works.' });
+    is('and what Sprite says', text('#call-caption') === 'Monday at nine works.' && text('#call-view .call-state') === 'Speaking');
+    dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    is('Escape stops the voice', box.cuts === 1 && text('#call-view .call-state') === 'Listening');
+    sprite.go('dashboard'); await wait(200);
+    is('away from it, the call is docked above the conversations', shown('call-dock') && id('call-dock').nextElementSibling.classList.contains('side-head') && text('#call-dock-name') === 'Bike repair pickup');
+    document.querySelector('#call-dock [data-call=mute]').click();
+    is('it can be muted from there', box.call.muted === true && text('#call-dock .call-state') === 'Microphone off');
+    press('Ideas for the long weekend'); await wait(200);
+    is('another conversation leaves it docked', shown('call-dock') && !shown('call-view') && id('call-go').hidden);
+    document.querySelector('#call-dock .w').click(); await wait(200);
+    is('a click on it goes back to the call', sprite.current === 'chat' && shown('call-view') && !shown('call-dock') && text('#chat-title') === 'Bike repair pickup');
+    press('Show chat');
+    is('the conversation can be read during it', shown('call-strip') && !shown('call-view') && !id('messages').hidden);
+    press('End'); await wait(150);
+    is('ending it puts everything back', box.call === null && !shown('call-strip') && !shown('call-dock') && shown('call-go'));
+    sprite.sections.chat.fresh(); await wait(100);
+    const kept = box.convs.length;
+    id('call-go').click(); await wait(150);
+    is('a call in a new conversation keeps it', box.convs.length === kept + 1 && shown('call-view'));
+    press('End call'); await wait(200);
+    is('unless nothing was said in it', box.convs.length === kept && text('#chat-title') === 'New conversation', box.convs.length - kept);
+    box.noMic = true; id('call-go').click(); await wait(150); box.noMic = false;
+    is('a call that cannot start says why, and offers to try again', text('#banner').includes('No microphone') && text('#banner').includes('Try again') && shown('call-go'), text('#banner'));
+    press('Bike repair pickup'); await wait(200); id('call-go').click(); await wait(150);
+    box.tell('call', { kind: 'failed', why: 'You started another call, so this one ended.' }); box.tell('call', { kind: 'ended' }); await wait(100);
+    is('a call ended from elsewhere says why', text('#banner').includes('another call') && !shown('call-view') && shown('call-go'), text('#banner'));
+
     is('no theme button in the app', !/light|dark/i.test($$('button').map(b => b.textContent + b.title).join()));
   } catch (e) { is('ran to the end: ' + (e.stack || e), false); }
   document.body.replaceChildren(Object.assign(document.createElement('pre'), { id: 'test-result', textContent: (bad ? 'FAILED ' + bad : 'PASSED ' + out.length) + '\n' + out.join('\n') }));
@@ -329,6 +369,7 @@ async function check() {
 async function look(what, theme) {
   if (theme) document.documentElement.dataset.theme = theme;
   if (what === 'chat' || what === 'menu') { press('Bike repair pickup'); await wait(100); if (what === 'menu') document.querySelector('#chat-menu .dots').click(); }
+  else if (what === 'call' || what === 'callchat' || what === 'calldock') { press('Bike repair pickup'); await wait(150); document.getElementById('call-go').click(); await wait(150); box.tell('call', { kind: 'speaking' }); box.tell('call', { kind: 'said', text: 'They open at nine on Monday. The email is on your screen to send.' }); if (what === 'callchat') press('Show chat'); if (what === 'calldock') sprite.go('dashboard'); }
   else if (what === 'more') press('Show more');
   else if (what === 'settings') sprite.go('settings');
   else if (what === 'done') { sprite.go('dashboard'); await wait(300); press('It\u2019s paid'); await wait(2600); $$('#s-dashboard .fold')[0].open = true; }
