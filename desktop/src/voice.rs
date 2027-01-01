@@ -87,6 +87,86 @@ pub fn level(sound: &[f32]) -> f32 {
     (sound.iter().map(|s| s * s).sum::<f32>() / sound.len() as f32).sqrt().min(1.0)
 }
 
+/// The sound the canceller works on at a time: 10 ms at the call's rate towards the box.
+pub const ECHO_FRAME: usize = 160;
+
+/// Keeps the voice out of the microphone. On a speaker the microphone hears
+/// the voice too, and the box would take that for the person talking over it.
+/// This is told what is played and takes it out of what is heard; the person
+/// talking over the voice still comes through.
+pub struct Echo {
+    canceller: sonora::AudioProcessing,
+    /// What was played and does not fill a frame yet.
+    kept: Vec<f32>,
+    /// Frames for which the voice still counts as playing, after its last sound.
+    playing: u32,
+    /// Frames of the voice the canceller has had to learn the room from.
+    learned: u32,
+}
+
+/// How much of the voice the canceller needs before it is trusted: three seconds.
+const LEARNING: u32 = 300;
+
+impl Echo {
+    pub fn new() -> Self {
+        let sound = sonora::StreamConfig::new(ECHO_FRAME as u32 * 100, 1);
+        let canceller = sonora::AudioProcessing::builder()
+            .config(sonora::Config {
+                echo_canceller: Some(sonora::config::EchoCanceller::default()),
+                ..Default::default()
+            })
+            .capture_config(sound)
+            .render_config(sound)
+            .build();
+        Echo {
+            canceller,
+            kept: Vec::new(),
+            playing: 0,
+            learned: 0,
+        }
+    }
+
+    /// What went to the speaker just now, as one channel at the call's rate.
+    pub fn played(&mut self, sound: &[f32]) {
+        self.kept.extend_from_slice(sound);
+        let mut unused = [0.0f32; ECHO_FRAME];
+        let whole = self.kept.len() / ECHO_FRAME * ECHO_FRAME;
+        for frame in self.kept[..whole].as_chunks::<ECHO_FRAME>().0 {
+            // The room goes on sounding for a moment after the voice stops.
+            if level(frame) > 0.001 {
+                self.playing = 30;
+                self.learned = (self.learned + 1).min(LEARNING);
+            } else {
+                self.playing = self.playing.saturating_sub(1);
+            }
+            let _ = self.canceller.process_render_f32(&[frame.as_slice()], &mut [&mut unused]);
+        }
+        self.kept.drain(..whole);
+    }
+
+    /// Take the voice out of a frame the microphone heard.
+    pub fn heard(&mut self, frame: &mut [f32]) {
+        let mut clean = [0.0f32; ECHO_FRAME];
+        if frame.len() != ECHO_FRAME || self.canceller.process_capture_f32(&[&*frame], &mut [&mut clean]).is_err() {
+            return;
+        }
+        // The canceller learns the room from the first seconds of the voice and
+        // lets pieces of it through meanwhile: for that long the microphone is
+        // shut while the voice plays. After that, a frame of which less than
+        // half is left was the voice and nothing else: it is silence.
+        if self.playing > 0 && (self.learned < LEARNING || level(&clean) < level(frame) * 0.5) {
+            clean.fill(0.0);
+        }
+        frame.copy_from_slice(&clean);
+    }
+}
+
+impl Default for Echo {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// What the window is told of a call.
 fn told(event: &CallEvent) -> serde_json::Value {
     match event {
@@ -156,13 +236,22 @@ fn sound(app: AppHandle, call: Arc<Call>, listener: Arc<Listener>, done: std::sy
         // How loud the voice is as it is played, for the window to show beside the microphone's.
         let voiced = Arc::new(std::sync::atomic::AtomicU32::new(0));
         let said = voiced.clone();
+        // What is played is taken out of what is heard.
+        let echo = Arc::new(Mutex::new(Echo::new()));
+        let hearing = echo.clone();
         let input = microphone
             .build_input_stream(
                 &hears.config(),
                 move |sound: &[f32], _: &cpal::InputCallbackInfo| {
                     rate.push(&mono(sound, channels), &mut kept);
                     while kept.len() >= piece {
-                        let frame: Vec<f32> = kept.drain(..piece).collect();
+                        let mut frame: Vec<f32> = kept.drain(..piece).collect();
+                        {
+                            let mut echo = hearing.lock().unwrap_or_else(|e| e.into_inner());
+                            for part in frame.as_chunks_mut::<ECHO_FRAME>().0 {
+                                echo.heard(part);
+                            }
+                        }
                         if shown.elapsed().as_millis() >= 40 {
                             shown = std::time::Instant::now();
                             let voice = f32::from_bits(said.load(std::sync::atomic::Ordering::Relaxed));
@@ -180,18 +269,28 @@ fn sound(app: AppHandle, call: Arc<Call>, listener: Arc<Listener>, done: std::sy
         let channels = plays.channels() as usize;
         *listener.rate.lock().unwrap_or_else(|e| e.into_inner()) = Some(Rate::new(call_rate_out(), plays.sample_rate().0));
         let waiting = listener.waiting.clone();
+        let mut back = Rate::new(plays.sample_rate().0, call_rate_in());
+        let (mut played, mut told) = (Vec::<f32>::new(), Vec::<f32>::new());
         let output = speaker
             .build_output_stream(
                 &plays.config(),
                 move |out: &mut [f32], _: &cpal::OutputCallbackInfo| {
-                    let mut waiting = waiting.lock().unwrap_or_else(|e| e.into_inner());
                     let (mut sum, mut count) = (0.0f32, 0usize);
-                    for frame in out.chunks_mut(channels.max(1)) {
-                        let sample = waiting.pop_front().unwrap_or(0.0);
-                        frame.fill(sample);
-                        sum += sample * sample;
-                        count += 1;
+                    played.clear();
+                    {
+                        let mut waiting = waiting.lock().unwrap_or_else(|e| e.into_inner());
+                        for frame in out.chunks_mut(channels.max(1)) {
+                            let sample = waiting.pop_front().unwrap_or(0.0);
+                            frame.fill(sample);
+                            played.push(sample);
+                            sum += sample * sample;
+                            count += 1;
+                        }
                     }
+                    // The canceller is told what the speaker was given, at the microphone's rate.
+                    told.clear();
+                    back.push(&played, &mut told);
+                    echo.lock().unwrap_or_else(|e| e.into_inner()).played(&told);
                     let loud = if count == 0 { 0.0 } else { (sum / count as f32).sqrt().min(1.0) };
                     voiced.store(loud.to_bits(), std::sync::atomic::Ordering::Relaxed);
                 },
@@ -306,6 +405,156 @@ mod tests {
         let mut odd = Vec::new();
         Rate::new(24_000, 44_100).push(&wave, &mut odd);
         assert!((odd.len() as i64 - 8820).abs() <= 1);
+    }
+
+    /// Noise that is the same on every run, loud and quiet in turns as speech is.
+    fn noise(count: usize, seed: u32) -> Vec<f32> {
+        let mut state = seed;
+        (0..count)
+            .map(|i| {
+                state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                let loud = if (i / 4000) % 3 == 2 { 0.05 } else { 0.4 };
+                ((state >> 8) as f32 / (1u32 << 24) as f32 - 0.5) * loud
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_voice_is_kept_out_of_the_microphone_and_the_person_is_not() {
+        // The voice on the speaker, and the microphone hearing it 20 ms later at a third
+        // of its strength. For the last two seconds of eight the person talks over it.
+        let voice = noise(16_000 * 8, 7);
+        let person: Vec<f32> = (0..16_000 * 2).map(|i| (i as f32 * 0.09).sin() * 0.2).collect();
+        let talks = 16_000 * 6;
+        let mut echo = Echo::new();
+        let (mut before, mut after) = (Vec::new(), Vec::new());
+        for (n, played) in voice.chunks(ECHO_FRAME).enumerate() {
+            echo.played(played);
+            let mut frame: Vec<f32> = (0..ECHO_FRAME)
+                .map(|i| {
+                    let at = n * ECHO_FRAME + i;
+                    let heard = if at >= 320 { voice[at - 320] * 0.3 } else { 0.0 };
+                    heard + if at >= talks { person[at - talks] } else { 0.0 }
+                })
+                .collect();
+            before.extend_from_slice(&frame);
+            echo.heard(&mut frame);
+            after.extend(frame);
+        }
+        // While it learns the room nothing of the voice is left, and little after.
+        assert_eq!(level(&after[..16_000 * 3]), 0.0);
+        assert!(level(&after[16_000 * 3..talks]) < level(&before[16_000 * 3..talks]) * 0.03);
+        // The person is still heard while the voice plays.
+        assert!(level(&after[talks..]) > 0.2 * 0.707 * 0.5, "{}", level(&after[talks..]));
+
+        // With nothing playing, what the microphone hears goes through as it is.
+        let mut echo = Echo::new();
+        let mut heard = Vec::new();
+        for piece in person.chunks(ECHO_FRAME) {
+            echo.played(&[0.0; ECHO_FRAME]);
+            let mut frame = piece.to_vec();
+            echo.heard(&mut frame);
+            heard.extend(frame);
+        }
+        assert!(level(&heard[16_000..]) > 0.2 * 0.707 * 0.7, "{}", level(&heard[16_000..]));
+    }
+
+    #[test]
+    fn a_frame_is_ten_milliseconds_of_the_call() {
+        assert_eq!(ECHO_FRAME as u32 * 100, call_rate_in());
+        assert_eq!(call_rate_in() as usize / 50 % ECHO_FRAME, 0);
+    }
+
+    /// By hand, with a real speaker and microphone: plays a voice (32-bit samples at the
+    /// call's rate from the box, in the file `SPRITE_ECHO_VOICE`) twice, and writes what
+    /// the microphone heard and what would go to the box beside it, as `.heard` and `.sent`.
+    ///   cargo test -p sprite-desktop a_real_speaker -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn a_real_speaker_and_microphone() {
+        let path = std::env::var("SPRITE_ECHO_VOICE").expect("SPRITE_ECHO_VOICE");
+        let voice: Vec<f32> = std::fs::read(&path)
+            .unwrap()
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|b| f32::from_le_bytes(*b))
+            .collect();
+        let host = cpal::default_host();
+        let (microphone, speaker) = (host.default_input_device().unwrap(), host.default_output_device().unwrap());
+        let (hears, plays) = (microphone.default_input_config().unwrap(), speaker.default_output_config().unwrap());
+        let echo = Arc::new(Mutex::new(Echo::new()));
+        let waiting = Arc::new(Mutex::new(VecDeque::<f32>::new()));
+        let heard = Arc::new(Mutex::new((Vec::<f32>::new(), Vec::<f32>::new())));
+
+        let (hearing, both) = (echo.clone(), heard.clone());
+        let channels = hears.channels() as usize;
+        let mut rate = Rate::new(hears.sample_rate().0, call_rate_in());
+        let mut kept = Vec::<f32>::new();
+        let input = microphone
+            .build_input_stream(
+                &hears.config(),
+                move |sound: &[f32], _: &cpal::InputCallbackInfo| {
+                    rate.push(&mono(sound, channels), &mut kept);
+                    while kept.len() >= ECHO_FRAME {
+                        let mut frame: Vec<f32> = kept.drain(..ECHO_FRAME).collect();
+                        let mut both = both.lock().unwrap();
+                        both.0.extend_from_slice(&frame);
+                        hearing.lock().unwrap().heard(&mut frame);
+                        both.1.extend(frame);
+                    }
+                },
+                |_| {},
+                None,
+            )
+            .unwrap();
+        let (queue, channels) = (waiting.clone(), plays.channels() as usize);
+        let mut back = Rate::new(plays.sample_rate().0, call_rate_in());
+        let output = speaker
+            .build_output_stream(
+                &plays.config(),
+                move |out: &mut [f32], _: &cpal::OutputCallbackInfo| {
+                    let mut played = Vec::new();
+                    for frame in out.chunks_mut(channels.max(1)) {
+                        let sample = queue.lock().unwrap().pop_front().unwrap_or(0.0);
+                        frame.fill(sample);
+                        played.push(sample);
+                    }
+                    let mut told = Vec::new();
+                    back.push(&played, &mut told);
+                    echo.lock().unwrap().played(&told);
+                },
+                |_| {},
+                None,
+            )
+            .unwrap();
+        input.play().unwrap();
+        output.play().unwrap();
+        let seconds = voice.len() as u64 / call_rate_out() as u64 + 2;
+        for _ in 0..2 {
+            std::thread::sleep(std::time::Duration::from_secs(1));
+            let mut up = Vec::new();
+            Rate::new(call_rate_out(), plays.sample_rate().0).push(&voice, &mut up);
+            waiting.lock().unwrap().extend(up);
+            std::thread::sleep(std::time::Duration::from_secs(seconds));
+        }
+        drop((input, output));
+        let both = heard.lock().unwrap();
+        let half = both.0.len() / 2;
+        println!("first time:  heard {:.5}, sent {:.5}", level(&both.0[..half]), level(&both.1[..half]));
+        println!("second time: heard {:.5}, sent {:.5}", level(&both.0[half..]), level(&both.1[half..]));
+        std::fs::write(format!("{path}.heard"), to_bytes(&both.0)).unwrap();
+        std::fs::write(format!("{path}.sent"), to_bytes(&both.1)).unwrap();
+    }
+
+    #[test]
+    fn what_was_played_reaches_the_canceller_however_it_is_cut() {
+        // Pieces that are no whole number of frames are kept until a frame is full.
+        let mut echo = Echo::new();
+        for piece in noise(1000, 3).chunks(7) {
+            echo.played(piece);
+        }
+        assert_eq!(echo.kept.len(), 1000 % ECHO_FRAME);
     }
 
     #[test]
