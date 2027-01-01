@@ -19,9 +19,9 @@ pub use devices::{CarriedSprite, DeviceRow, JoinCodeRow, JoinWait, SECRET_PERSON
 mod lease;
 mod lines;
 mod local;
-pub mod note_host;
 mod memory;
 mod mind;
+pub mod note_host;
 mod people;
 mod workflows;
 
@@ -971,6 +971,15 @@ pub struct PluginOfferRow {
     pub removable: bool,
     /// The names of the other plugins it uses; they come with it.
     pub uses: Vec<String>,
+}
+
+/// Which voice service calls go through.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct VoiceRow {
+    /// "mistral" or "openai".
+    pub provider: String,
+    /// Whether the box has a key for OpenAI's voice.
+    pub openai: bool,
 }
 
 /// The model a person's box may ask, with a key of their own.
@@ -2037,6 +2046,30 @@ impl Sprite {
         let inner = self.lock();
         let set = sprite_proto::ModelSet { key: Some(key), model: None };
         Ok(model_row(client_of(&inner)?.put("/v1/model", &set)?))
+    }
+
+    /// Which voice service calls go through, and whether the box has
+    /// the key for OpenAI's.
+    pub fn voice(&self) -> Result<VoiceRow> {
+        let inner = self.lock();
+        let now: sprite_proto::VoiceInfo = client_of(&inner)?.get("/v1/voice/info")?;
+        Ok(VoiceRow {
+            provider: now.provider,
+            openai: now.openai,
+        })
+    }
+
+    /// Choose the voice service ("mistral" or "openai"), give the key
+    /// for OpenAI's, or both; an empty key takes it away. The next call
+    /// uses it.
+    pub fn set_voice(&self, provider: Option<String>, openai_key: Option<String>) -> Result<VoiceRow> {
+        let inner = self.lock();
+        let set = sprite_proto::VoiceSet { provider, openai_key };
+        let now: sprite_proto::VoiceInfo = client_of(&inner)?.put("/v1/voice", &set)?;
+        Ok(VoiceRow {
+            provider: now.provider,
+            openai: now.openai,
+        })
     }
 
     pub fn choose_model(&self, model: String) -> Result<ModelRow> {

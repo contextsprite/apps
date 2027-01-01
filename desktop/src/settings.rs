@@ -51,6 +51,17 @@ pub async fn set_unlock_alone(app: tauri::State<'_, App>, on: bool) -> Result<Va
     .await
 }
 
+/// Choose the voice service calls go through, give the key for OpenAI's,
+/// or both. An empty key takes it away.
+#[tauri::command]
+pub async fn set_voice(app: tauri::State<'_, App>, provider: Option<String>, openai_key: Option<String>) -> Result<Value, String> {
+    off(&app, move |sprite| {
+        let now = sprite.set_voice(provider, openai_key)?;
+        Ok(json!({ "provider": now.provider, "openai": now.openai }))
+    })
+    .await
+}
+
 /// What the box says about itself: who it belongs to, its version, its
 /// model, the machine it runs on, how it works by itself, and assistants.
 #[tauri::command]
@@ -64,6 +75,8 @@ pub async fn settings(app: tauri::State<'_, App>) -> Result<Value, String> {
                 "last_version": u.last_version, "last_result": u.last_result, "last_at": u.last_at,
             })),
             "model": sprite.model().ok().map(|m| json!({ "set": m.set, "model": m.model, "maker": m.maker, "trouble": m.trouble })),
+            // A box from before calls had a choice of voice says nothing here.
+            "voice": sprite.voice().ok().map(|v| json!({ "provider": v.provider, "openai": v.openai })),
             "machine": sprite.machine().ok().map(|m| json!({
                 "name": m.name, "cpu": m.cpu, "cores": m.cores, "memory_mb": m.memory_mb, "memory_free_mb": m.memory_free_mb,
                 "disk_mb": m.disk_mb, "disk_free_mb": m.disk_free_mb,

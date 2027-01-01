@@ -31,6 +31,7 @@ const HELP: &str = "sprite-talk: talk with a Sprite box from a browser
 
   --dir     where this device keeps its pairing
   --link    the claim link of a new box, the first time
+  --voice   mistral or openai: which voice service the box's calls go through
   With MISTRAL_API_KEY set and no model key on the box, the box is given
   that key and Mistral's quick model.";
 
@@ -206,11 +207,25 @@ fn run(args: Vec<String>) -> Result<(), String> {
         let link = flag("--link").ok_or("This device is not paired yet: give the box's claim link with --link.")?;
         sprite.claim_with_link(link, None, "Me".into(), "Talk page".into()).map_err(|e| e.to_string())?;
     }
+    // A box that restarted is locked until one of its devices opens it.
+    let _ = sprite.unlock();
     if let Ok(key) = std::env::var("MISTRAL_API_KEY") {
         if !sprite.model().map_err(|e| e.to_string())?.set {
             sprite.choose_model("mistral-5-flash".into()).map_err(|e| e.to_string())?;
             sprite.set_model_key(key).map_err(|e| e.to_string())?;
         }
+    }
+    // Which voice the calls go through: --voice openai needs OPENAI_API_KEY.
+    match flag("--voice").as_deref() {
+        Some("openai") => {
+            let key = std::env::var("OPENAI_API_KEY").map_err(|_| "--voice openai needs OPENAI_API_KEY.")?;
+            sprite.set_voice(Some("openai".into()), Some(key)).map_err(|e| e.to_string())?;
+        }
+        Some("mistral") => {
+            sprite.set_voice(Some("mistral".into()), None).map_err(|e| e.to_string())?;
+        }
+        Some(other) => return Err(format!("--voice is mistral or openai, not {other}.")),
+        None => {}
     }
     let mut word = [0u8; 8];
     std::fs::File::open("/dev/urandom")

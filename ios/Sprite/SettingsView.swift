@@ -4,6 +4,7 @@ import SwiftUI
 enum SettingsPage: Hashable {
     case audit
     case model
+    case voice
     case browser
     case rounds
     case decisions
@@ -52,6 +53,11 @@ struct SettingsView: View {
                     NavigationLink(value: SettingsPage.model) {
                         line("Model", symbol: "key", value: modelLine, trouble: !(model.modelInfo?.trouble.isEmpty ?? true))
                     }
+                    if let voice = model.voiceInfo {
+                        NavigationLink(value: SettingsPage.voice) {
+                            line("Voice on calls", symbol: "waveform", value: voice.provider == "openai" ? "OpenAI" : "Mistral", trouble: false)
+                        }
+                    }
                     NavigationLink(value: SettingsPage.rounds) { Label("On its own", systemImage: "arrow.triangle.2.circlepath") }
                     Button { model.showAssistants = true } label: {
                         SummaryLine(title: "Assistants", symbol: "sparkles", value: assistantsLine, trouble: false)
@@ -81,6 +87,7 @@ struct SettingsView: View {
                 switch page {
                 case .audit: AuditView()
                 case .model: ModelView()
+                case .voice: VoiceView()
                 case .browser: BrowserSettingsView(browser: model.browser)
                 case .rounds: RoundsView()
                 case .decisions: DecisionsView()

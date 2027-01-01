@@ -26,7 +26,18 @@ final class CallModel: ObservableObject {
     @Published private(set) var mine = false
     @Published private(set) var began = Date.now
     /// Why the last call did not start or ended badly, until it is shown.
-    @Published var problem: String?
+    @Published var problem: String? {
+        didSet {
+            // Said for a while, then put away.
+            fading?.cancel()
+            guard problem != nil else { return }
+            fading = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(20))
+                if !Task.isCancelled { self?.problem = nil }
+            }
+        }
+    }
+    private var fading: Task<Void, Never>?
 
     private var starting = false
     private var call: Call?
@@ -124,6 +135,11 @@ final class CallModel: ObservableObject {
         muted.toggle()
         call.mute(on: muted)
         updateActivity()
+    }
+
+    /// How loud what is heard and what is said are just now, for Sprite to show.
+    func levels() -> (heard: Double, spoken: Double) {
+        audio?.levels() ?? (0, 0)
     }
 
     /// Stop the voice at once.

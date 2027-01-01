@@ -71,6 +71,72 @@
   sizes.lastChild.classList.add('size');
   desk.body.append(row('Open my box by itself after a restart', '', unlock, 'label'), sizes);
 
+  // Which voice answers a call: Mistral's, or OpenAI's with the person's own key.
+  // What is typed and asked stays while the rows are drawn again.
+  let keyOpen = false, keyTyped = '', keyArmed = false, keyDisarm = 0, voiceBusy = false;
+  function voiceRows(v) {
+    const set = async (args) => {
+      voiceBusy = true;
+      aboutWrong = '';
+      drawAbout();
+      try { about.voice = await call('set_voice', args); keyOpen = false; keyTyped = ''; } catch (e) { aboutWrong = String(e); }
+      voiceBusy = false;
+      drawAbout();
+    };
+    const pick = el('select');
+    pick.id = 'voice-pick';
+    pick.setAttribute('aria-label', 'Voice on calls');
+    for (const [value, name] of [['mistral', 'Mistral'], ['openai', 'OpenAI']]) {
+      const o = el('option', '', name);
+      o.value = value;
+      pick.append(o);
+    }
+    pick.value = keyOpen ? 'openai' : v.provider;
+    pick.disabled = voiceBusy;
+    pick.onchange = () => {
+      if (pick.value === 'openai' && !v.openai) { keyOpen = true; aboutWrong = ''; return drawAbout(); }
+      keyOpen = false;
+      keyTyped = '';
+      if (pick.value === v.provider) return drawAbout();
+      set({ provider: pick.value });
+    };
+    const rows = [row('Voice on calls', v.provider === 'openai' ? 'Says Sprite\u2019s answers in its own words' : '', pick)];
+    if (keyOpen) {
+      const key = el('input');
+      key.type = 'password';
+      key.id = 'voice-key';
+      key.placeholder = 'sk-\u2026';
+      key.autocomplete = 'off';
+      key.spellcheck = false;
+      key.value = keyTyped;
+      key.disabled = voiceBusy;
+      key.setAttribute('aria-label', 'OpenAI key');
+      key.oninput = () => { keyTyped = key.value; };
+      const save = button(voiceBusy ? 'Trying it\u2026' : 'Save', 'btn', () => { if (keyTyped.trim()) set({ provider: 'openai', openaiKey: keyTyped.trim() }); });
+      save.disabled = voiceBusy;
+      key.onkeydown = event => { if (event.key === 'Enter') save.click(); };
+      const end = [key, save];
+      if (v.openai) end.push(button('Cancel', 'btn', () => { keyOpen = false; keyTyped = ''; aboutWrong = ''; drawAbout(); }));
+      rows.push(row('OpenAI key', 'From platform.openai.com, under API keys. Calls are billed to it.', end));
+      rows[1].classList.add('keyed');
+      if (!voiceBusy) setTimeout(() => key.focus());
+    } else if (v.openai) {
+      // Taking the key away puts calls back on Mistral's voice: asked once more.
+      const remove = button(keyArmed ? 'Remove it?' : 'Remove', 'btn', () => {
+        clearTimeout(keyDisarm);
+        if (keyArmed) { keyArmed = false; return set({ openaiKey: '' }); }
+        keyArmed = true;
+        keyDisarm = setTimeout(() => { keyArmed = false; drawAbout(); }, 4000);
+        drawAbout();
+        setTimeout(() => { const again = document.getElementById('voice-key-remove'); if (again) again.focus(); });
+      });
+      remove.id = 'voice-key-remove';
+      remove.disabled = voiceBusy;
+      rows.push(row('OpenAI key', 'The box has it', [button('Change', 'btn', () => { keyOpen = true; drawAbout(); }), remove]));
+    }
+    return rows;
+  }
+
   function drawAbout() {
     box.say(aboutWrong);
     if (!about) { box.body.replaceChildren(...(aboutWrong ? [] : [el('p', 'none', 'Reading\u2026')])); helpers.box.hidden = true; return; }
@@ -83,6 +149,7 @@
       fact('Model', s.model.set ? s.model.model || 'Your key is set' : 'No key yet', s.model.set ? s.model.trouble : 'Add one from the phone app');
       if (s.model.trouble) out[out.length - 1].querySelector('.s').classList.add('bad');
     }
+    if (s.voice) out.push(...voiceRows(s.voice));
     if (r) {
       fact('Looks for things to do on its own', r.on ? (r.every_hours === 1 ? 'Every hour, ' : 'Every ' + r.every_hours + ' hours, ') + r.from_hour + ':00 to ' + r.to_hour + ':00' : 'Off',
         r.on ? r.today + ' today, of at most ' + r.most_a_day + (r.last_at ? '. Last ' + ago(r.last_at) : '') : '');
@@ -152,6 +219,7 @@
     open() {
       if (dialog.open) return;
       armed = '';
+      keyOpen = false; keyTyped = ''; keyArmed = false;
       code.hidden = true;
       unlock.checked = sprite.state.unlocks !== false;
       for (const p of [desk, box, ours, leave]) p.say('');
@@ -169,7 +237,7 @@
     },
     close() { if (dialog.open) dialog.close(); },
   };
-  dialog.onclose = () => { clearInterval(timer); clearTimeout(disarm); armed = ''; };
+  dialog.onclose = () => { clearInterval(timer); clearTimeout(disarm); clearTimeout(keyDisarm); armed = ''; keyTyped = ''; };
   $('settings-close').onclick = () => dialog.close();
   // A press beside it closes it; one that began inside, such as choosing text, does not.
   let outside = false;

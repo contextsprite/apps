@@ -153,6 +153,9 @@ fn sound(app: AppHandle, call: Arc<Call>, listener: Arc<Listener>, done: std::sy
         let mut kept = Vec::<f32>::new();
         let piece = call_rate_in() as usize / 50;
         let mut shown = std::time::Instant::now();
+        // How loud the voice is as it is played, for the window to show beside the microphone's.
+        let voiced = Arc::new(std::sync::atomic::AtomicU32::new(0));
+        let said = voiced.clone();
         let input = microphone
             .build_input_stream(
                 &hears.config(),
@@ -160,9 +163,10 @@ fn sound(app: AppHandle, call: Arc<Call>, listener: Arc<Listener>, done: std::sy
                     rate.push(&mono(sound, channels), &mut kept);
                     while kept.len() >= piece {
                         let frame: Vec<f32> = kept.drain(..piece).collect();
-                        if shown.elapsed().as_millis() >= 100 {
+                        if shown.elapsed().as_millis() >= 40 {
                             shown = std::time::Instant::now();
-                            let _ = app.emit("call-level", level(&frame));
+                            let voice = f32::from_bits(said.load(std::sync::atomic::Ordering::Relaxed));
+                            let _ = app.emit("call-level", (level(&frame), voice));
                         }
                         call.sound(to_bytes(&frame));
                     }
@@ -181,9 +185,15 @@ fn sound(app: AppHandle, call: Arc<Call>, listener: Arc<Listener>, done: std::sy
                 &plays.config(),
                 move |out: &mut [f32], _: &cpal::OutputCallbackInfo| {
                     let mut waiting = waiting.lock().unwrap_or_else(|e| e.into_inner());
+                    let (mut sum, mut count) = (0.0f32, 0usize);
                     for frame in out.chunks_mut(channels.max(1)) {
-                        frame.fill(waiting.pop_front().unwrap_or(0.0));
+                        let sample = waiting.pop_front().unwrap_or(0.0);
+                        frame.fill(sample);
+                        sum += sample * sample;
+                        count += 1;
                     }
+                    let loud = if count == 0 { 0.0 } else { (sum / count as f32).sqrt().min(1.0) };
+                    voiced.store(loud.to_bits(), std::sync::atomic::Ordering::Relaxed);
                 },
                 |_| {},
                 None,

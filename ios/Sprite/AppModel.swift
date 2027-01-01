@@ -95,6 +95,8 @@ final class AppModel: ObservableObject {
     @Published var offersProblem = ""
     /// The model the box may ask, if it was given a key.
     @Published var modelInfo: ModelRow?
+    /// Which voice answers a call; nil on a box from before there was a choice.
+    @Published var voiceInfo: VoiceRow?
     /// The ids of plugins being installed right now.
     @Published var installing: Set<String> = []
     @Published var sources: [SourceRow] = []
@@ -554,6 +556,7 @@ final class AppModel: ObservableObject {
         if let state = try? await core({ try $0.updateState() }) { boxUpdate = state }
         if let list = try? await core({ try $0.sources() }) { sources = list }
         if let found = try? await core({ try $0.model() }) { modelInfo = found }
+        voiceInfo = try? await core({ try $0.voice() })
         if let list = try? await core({ try $0.assistants() }) { assistants = list.filter { !$0.revoked } }
         if let list = try? await core({ try $0.accessLog(limit: 8) }) { activity = list }
         if let list = try? await core({ try $0.readyWorkflows() }) { ready = list }
