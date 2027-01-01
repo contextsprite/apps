@@ -14,6 +14,8 @@ use crate::{Result, SpriteError};
 pub struct Client {
     http: reqwest::blocking::Client,
     base: String,
+    sock: SocketAddr,
+    cert_der: Vec<u8>,
     device_id: String,
     key: std::sync::Arc<DeviceKey>,
 }
@@ -98,6 +100,8 @@ impl Client {
         Ok(Client {
             http: pinned_http(sock, cert_pem)?,
             base: format!("https://{TLS_NAME}:{}", sock.port()),
+            sock,
+            cert_der: pem_to_der(cert_pem).unwrap_or_default(),
             device_id,
             key: std::sync::Arc::new(key),
         })
@@ -203,5 +207,52 @@ impl Client {
             .map_err(offline)?;
         let status = resp.status().as_u16();
         Ok((status, resp.text().map_err(offline)?))
+    }
+}
+
+/// A WebSocket to the box, over a connection that trusts only its certificate.
+pub type Socket = tungstenite::WebSocket<rustls::StreamOwned<rustls::ClientConnection, std::net::TcpStream>>;
+
+impl Client {
+    /// Open a WebSocket at `path`, the request signed like any other. What
+    /// the box refuses comes back in its own words.
+    pub fn socket(&self, path: &str) -> Result<Socket> {
+        use tungstenite::client::IntoClientRequest;
+        let damaged = || SpriteError::Storage {
+            reason: "the box's certificate is damaged".into(),
+        };
+        let mut roots = rustls::RootCertStore::empty();
+        roots.add(self.cert_der.clone().into()).map_err(|_| damaged())?;
+        let tls = rustls::ClientConfig::builder().with_root_certificates(roots).with_no_client_auth();
+        let name = rustls::pki_types::ServerName::try_from(TLS_NAME).map_err(offline)?;
+        let session = rustls::ClientConnection::new(std::sync::Arc::new(tls), name).map_err(offline)?;
+        let tcp = std::net::TcpStream::connect_timeout(&self.sock, Duration::from_secs(5)).map_err(offline)?;
+        let _ = tcp.set_nodelay(true);
+        // The handshake may take a moment; afterwards whoever reads sets its own pace.
+        tcp.set_read_timeout(Some(Duration::from_secs(20))).map_err(offline)?;
+        let time = crate::now();
+        let mut request = format!("wss://{TLS_NAME}:{}{path}", self.sock.port()).into_client_request().map_err(offline)?;
+        let headers = request.headers_mut();
+        let header = |value: String| value.parse::<tungstenite::http::HeaderValue>().map_err(offline);
+        headers.insert(H_DEVICE, header(self.device_id.clone())?);
+        headers.insert(H_TIME, header(time.to_string())?);
+        headers.insert(H_SIG, header(self.key.sign("GET", path, time, &[]))?);
+        match tungstenite::client(request, rustls::StreamOwned::new(session, tcp)) {
+            Ok((socket, _)) => Ok(socket),
+            Err(tungstenite::HandshakeError::Failure(tungstenite::Error::Http(answer))) => {
+                let status = answer.status().as_u16();
+                if status == 423 {
+                    return Err(SpriteError::Locked);
+                }
+                let reason = answer
+                    .body()
+                    .as_ref()
+                    .and_then(|body| serde_json::from_slice::<serde_json::Value>(body).ok())
+                    .and_then(|v| v["error"].as_str().map(str::to_string))
+                    .unwrap_or_else(|| format!("Sprite answered {status}"));
+                Err(SpriteError::Refused { reason })
+            }
+            Err(e) => Err(offline(e)),
+        }
     }
 }
