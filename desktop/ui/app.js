@@ -12,20 +12,20 @@ const el = (tag, cls, text) => {
   return node;
 };
 
-const today = () => new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+// The pages without a heading of their own, and the word after it.
 const STRIPS = {
-  dashboard: () => ['Today', today()],
-  mind: () => ['Mind', today()],
   tasks: () => ['Tasks', ''],
   goals: () => ['Goals', ''],
-  workflows: () => ['Workflows', ''],
   work: () => ['Work', 'On this machine'],
-  settings: () => ['Settings', ''],
 };
+// The three pages of Box: one area, with a tab each.
+const BOX = ['sources', 'workflows', 'memory'];
+let boxPage = 'sources';   // the one that was open last
 
 const sprite = {
   call: window.__TAURI__.core.invoke,
-  order: ['mind', 'dashboard', 'chat', 'tasks', 'goals', 'notes', 'work', 'sources', 'workflows', 'memory', 'settings'],
+  order: ['mind', 'dashboard', 'chat', 'tasks', 'goals', 'notes', 'work', 'sources', 'workflows', 'memory'],
+  keys: ['mind', 'dashboard', 'tasks', 'goals', 'notes', 'work', 'sources', 'settings'],
   sections: {},
   current: '',
   ready: false,    // paired, and the box is open and in reach
@@ -33,15 +33,18 @@ const sprite = {
   section(name, hooks) { this.sections[name] = hooks; },
 
   go(name) {
+    // Settings lie over the page, which stays as it is.
+    if (name === 'settings') return this.settings.open();
+    this.settings.close();
     if (!this.order.includes(name)) return;
     dismissAsk(false);
     const from = this.sections[this.current];
     if (this.current !== name && from && from.hide) from.hide();
     this.current = name;
-    localStorage.setItem('section', name);
     for (const each of this.order) $('s-' + each).hidden = each !== name;
-    for (const button of $('sections').querySelectorAll('button')) {
-      const on = button.dataset.section === name;
+    if (BOX.includes(name)) boxPage = name;
+    for (const button of $('sidebar').querySelectorAll('[data-section]')) {
+      const on = button.dataset.section === name || (button.dataset.section === 'sources' && BOX.includes(name));
       button.classList.toggle('on', on);
       if (on) button.setAttribute('aria-current', 'page');
       else button.removeAttribute('aria-current');
@@ -57,6 +60,8 @@ const sprite = {
       $('pane-state').textContent = '';
     }
     const to = this.sections[name];
+    // The open conversation is marked beside the areas only while it is in view.
+    if (this.sections.chat.mark) this.sections.chat.mark();
     // The keyboard is in the section now: Tab reaches its first row, and
     // Page Down and End scroll it.
     $('s-' + name).focus();
@@ -214,10 +219,9 @@ async function begin() {
   $('app').hidden = !state.paired;
   $('unkept').hidden = state.kept !== false;
   if (!state.paired) return $('join-addr').focus();
-  if (!sprite.current) {
-    const saved = localStorage.getItem('section');
-    sprite.go(sprite.order.includes(saved) ? saved : 'mind');
-  }
+  // It opens on a conversation: the one they were in just now, or a new one.
+  const first = !sprite.current;
+  if (first) sprite.go('chat');
   if (state.needs_keys && !state.error) {
     // Joined while the box was locked: the keys come once another device opens it.
     sprite.banner('Waiting for one of your other devices to open Sprite.');
@@ -229,11 +233,41 @@ async function begin() {
   // device opens it.
   if (state.locked || state.error) { again = setTimeout(begin, 10000); return; }
   sprite.ready = true;
+  await sprite.sections.chat.start(first);
   sprite.go(sprite.current);
+  // The number beside Today, whichever page is open.
+  if (sprite.current !== 'dashboard') sprite.sections.dashboard.news();
+  watch();
   // The number beside Tasks, whichever page is open.
   if (sprite.loadTasks && sprite.current !== 'tasks') sprite.loadTasks();
 }
 sprite.begin = begin;
+
+// The box says when something changed: the conversations beside the areas,
+// the page in view and the number beside Today then read again.
+let watching = false;
+async function watch() {
+  if (watching) return;
+  watching = true;
+  let seq = 0;
+  while (sprite.ready) {
+    try {
+      const news = await sprite.call('wait', { since: seq });
+      const first = !seq;
+      seq = Math.max(seq, news.seq);
+      if (!news.changed || first) continue;
+      const names = new Set(['chat', 'dashboard', sprite.current]);
+      for (const name of names) { const s = sprite.sections[name]; if (s && s.news) await s.news(); }
+    } catch (e) {
+      sprite.banner('Not reaching the box: ' + e);
+      await new Promise(done => setTimeout(done, 5000));
+      const state = await sprite.call('start').catch(() => null);
+      if (state && state.locked) { watching = false; return begin(); }
+      if (state && !state.error) { sprite.banner(''); await sprite.sections.chat.news(); }
+    }
+  }
+  watching = false;
+}
 
 async function unlockBox() {
   clearTimeout(again);
@@ -249,9 +283,15 @@ async function unlockBox() {
 // ---- the sidebar and the keyboard ----
 
 for (const name of sprite.order) $('s-' + name).tabIndex = -1;
-for (const button of $('sections').querySelectorAll('button')) button.onclick = () => sprite.go(button.dataset.section);
+for (const button of document.querySelectorAll('#sidebar [data-section]')) {
+  button.onclick = () => {
+    let to = button.dataset.section;
+    if (to === 'sources') to = boxPage;
+    sprite.go(to);
+  };
+}
 
-// Ctrl+N: a new note in Notes, a new thread anywhere else.
+// Ctrl+N: a new note in Notes, a new conversation anywhere else.
 function fresh() {
   dismissAsk(false);
   const here = sprite.sections[sprite.current];
@@ -307,12 +347,14 @@ sprite.scaleSteps = SCALE_STEPS;
 sprite.scaleDefault = SCALE_DEFAULT;
 sprite.scale = zoomLevel;
 sprite.setScale = setZoom;
+sprite.stepScale = stepZoom;
 
 // ---- Ask overlay (Ctrl K) ----
 
 let askReturnFocus = null;
 
 function openAsk() {
+  sprite.settings.close();
   if (!$('ask-overlay').hidden) return;
   askReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   $('sidebar').inert = true;
@@ -361,14 +403,14 @@ addEventListener('keydown', event => {
   if (key === '-' || key === '_') { event.preventDefault(); return void stepZoom(-1); }
   if (key === '0') { event.preventDefault(); return void setZoom(SCALE_DEFAULT); }
   if (event.shiftKey || $('app').hidden) return;
-  if (key >= '1' && key <= '9') sprite.go(sprite.order[key - 1]);
+  if (key >= '1' && key <= '8') sprite.go(sprite.keys[key - 1]);
   else if (key === 'n') fresh();
   else if (key === 'k') { if ($('ask-overlay').hidden) openAsk(); else closeAsk(); }
   else return;
   event.preventDefault();
 });
 
-// The quick question goes to the main conversation, and Chat shows the answer.
+// The quick question opens a conversation of its own.
 $('ask-form').onsubmit = async event => {
   event.preventDefault();
   const text = $('ask').value.trim();

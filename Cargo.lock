@@ -5564,8 +5564,8 @@ dependencies = [
 
 [[package]]
 name = "sprite-flow"
-version = "0.2.24"
-source = "git+https://github.com/contextsprite/hub#501e29279849d05e763069653b7379f39659c09c"
+version = "0.2.26"
+source = "git+https://github.com/contextsprite/hub#374af454b2443686d556215e353ad231534e2c60"
 dependencies = [
  "chrono",
  "indexmap 2.14.2",
@@ -5576,8 +5576,8 @@ dependencies = [
 
 [[package]]
 name = "sprite-init"
-version = "0.2.24"
-source = "git+https://github.com/contextsprite/hub#501e29279849d05e763069653b7379f39659c09c"
+version = "0.2.26"
+source = "git+https://github.com/contextsprite/hub#374af454b2443686d556215e353ad231534e2c60"
 dependencies = [
  "libc",
  "serde_json",
@@ -5587,8 +5587,8 @@ dependencies = [
 
 [[package]]
 name = "sprite-notes"
-version = "0.2.24"
-source = "git+https://github.com/contextsprite/hub#501e29279849d05e763069653b7379f39659c09c"
+version = "0.2.26"
+source = "git+https://github.com/contextsprite/hub#374af454b2443686d556215e353ad231534e2c60"
 dependencies = [
  "loro",
  "serde",
@@ -5606,8 +5606,8 @@ dependencies = [
 
 [[package]]
 name = "sprite-proto"
-version = "0.2.24"
-source = "git+https://github.com/contextsprite/hub#501e29279849d05e763069653b7379f39659c09c"
+version = "0.2.26"
+source = "git+https://github.com/contextsprite/hub#374af454b2443686d556215e353ad231534e2c60"
 dependencies = [
  "base64 0.22.1",
  "chacha20poly1305",
@@ -5625,8 +5625,8 @@ dependencies = [
 
 [[package]]
 name = "sprite-testkit"
-version = "0.2.24"
-source = "git+https://github.com/contextsprite/hub#501e29279849d05e763069653b7379f39659c09c"
+version = "0.2.26"
+source = "git+https://github.com/contextsprite/hub#374af454b2443686d556215e353ad231534e2c60"
 dependencies = [
  "axum",
  "futures-util",
@@ -5647,8 +5647,8 @@ dependencies = [
 
 [[package]]
 name = "sprite-wasm"
-version = "0.2.24"
-source = "git+https://github.com/contextsprite/hub#501e29279849d05e763069653b7379f39659c09c"
+version = "0.2.26"
+source = "git+https://github.com/contextsprite/hub#374af454b2443686d556215e353ad231534e2c60"
 dependencies = [
  "anyhow",
  "bytes",
@@ -5665,8 +5665,8 @@ dependencies = [
 
 [[package]]
 name = "sprited"
-version = "0.2.24"
-source = "git+https://github.com/contextsprite/hub#501e29279849d05e763069653b7379f39659c09c"
+version = "0.2.26"
+source = "git+https://github.com/contextsprite/hub#374af454b2443686d556215e353ad231534e2c60"
 dependencies = [
  "anyhow",
  "axum",

@@ -1,11 +1,20 @@
-// Chat: the main conversation and the threads beside it.
+// The conversations: the list beside the areas, and the one that is open.
+// There is no standing one: a new one is empty, and is kept from the first
+// thing said in it, which is also what it is named for.
 (() => {
   const { call } = sprite;
-  let thread = '';        // '' is the main conversation
-  let threads = [];       // latest thread list, for the pane header title
-  let seq = 0;            // where to wait from
+  const { menu, button } = sprite.cards;
+  let thread = null;      // the open one; null: a new one, not kept yet
+  let all = [];           // the conversations, archived ones too
+  let whole = false;      // the list shows more than the first few
+  let find = '';          // what is looked for in them
+  let found = null;       // those it was found in
+  let messages = [];      // what is known of the open one, oldest first
+  let end = false;        // the first thing said in it is among them
   let round = 0;          // which load is the latest, so an older answer is dropped
-  let waiting = false;
+  const FEW = 8;
+  const ITS = 3;          // of those Sprite began
+  const JUST_NOW = 1800;  // a conversation this fresh is opened again
 
   // Load the DOM-building Markdown renderer without touching index.html.
   const mdReady = globalThis.spriteMarkdown
@@ -17,11 +26,6 @@
         script.onerror = () => resolve(null);
         document.head.appendChild(script);
       });
-
-  // The two panes say what they are, so the grid's keylines (--key-* in
-  // chat.css) are worked out for each: the threads and the open conversation.
-  $('thread-col').dataset.pane = 'list';
-  $('chat-pane').dataset.pane = 'main';
 
   // Route external links in replies to the desktop host's system browser opener,
   // never navigating the app window or opening a new webview window.
@@ -38,49 +42,174 @@
   $('messages').addEventListener('click', openExternalLink);
   $('messages').addEventListener('auxclick', openExternalLink);
 
-  function updateTitle() {
-    const t = threads.find(x => x.id === thread);
-    $('chat-title').textContent = thread ? ((t && t.title) || 'New thread') : 'Sprite';
+  const open = () => all.find(t => t.id === thread) || null;
+
+  function head() {
+    const t = open();
+    $('chat-title').textContent = thread === null ? 'New conversation' : (t && t.title) || 'New conversation';
+    const sig = JSON.stringify([thread, t && t.archived]);
+    const box = $('chat-menu');
+    if (box._sig === sig) return;
+    box._sig = sig;
+    box.replaceChildren();
+    if (thread === null) return;
+    box.append(menu([
+      t && t.archived ? ['Bring back', () => archive(thread, false)] : ['Archive', () => archive(thread, true)],
+      ['Delete\u2026', () => remove(thread), 'red'],
+    ], 'Conversation menu'));
   }
 
-  async function loadThreads() {
-    let all;
-    try { all = await call('threads'); } catch (e) { return sprite.banner(String(e)); }
-    threads = all;
-    const nav = $('threads');
-    nav.replaceChildren();
-    const add = (id, title, last, unread) => {
-      // A row is a link, not a button: it takes none of the app's control sizes.
-      const row = el('a', (id === thread ? 'on ' : '') + (unread ? 'unread' : ''));
-      row.href = '#';
-      row.append(el('span', 'title', title));
-      if (last) row.append(el('span', 'last', last));
-      row.onclick = event => { event.preventDefault(); open(id); };
-      nav.append(row);
+  async function archive(id, away) {
+    await call('conversation_archive', { id, archived: away });
+    if (away && thread === id) blank();
+    await loadList();
+    sprite.toast(away ? 'Conversation archived' : 'Conversation brought back', away ? async () => {
+      await call('conversation_archive', { id, archived: false });
+      await loadList();
+      go(id);
+    } : null);
+  }
+
+  function remove(id) {
+    const t = all.find(x => x.id === id);
+    $('sure-title').textContent = 'Delete \u201C' + ((t && t.title) || 'this conversation') + '\u201D?';
+    const sure = $('sure');
+    sure.returnValue = '';
+    sure.onclose = async () => {
+      if (sure.returnValue !== 'yes') return;
+      try {
+        await call('conversation_delete', { id });
+        if (thread === id) blank();
+        await loadList();
+        sprite.toast('Conversation deleted');
+      } catch (e) { sprite.banner(String(e)); }
     };
-    add('', 'Sprite', '', false);
-    for (const t of all) add(t.id, t.title || 'New thread', t.last, t.unread && t.id !== thread);
-    updateTitle();
+    sure.showModal();
   }
 
-  function open(id) {
+  // ---- the list ----
+
+  async function loadList() {
+    try {
+      const now = await call('conversations', { find: '' });
+      if (find) found = await call('conversations', { find });
+      all = now;
+    } catch (e) { return sprite.banner(String(e)); }
+    draw();
+    head();
+  }
+
+  function draw() {
+    const nav = $('conversations');
+    const row = t => {
+      const b = button('', 'conv', () => go(t.id));
+      b.dataset.id = 'c' + t.id;
+      const on = t.id === thread && sprite.current === 'chat';
+      b.classList.toggle('on', on);
+      if (on) b.setAttribute('aria-current', 'page');
+      b.title = t.title;
+      b.append(el('span', 'name', t.title || 'New conversation'));
+      if (t.unread && !on) { b.append(el('i', 'new'), el('span', 'sr', 'New answer')); }
+      return b;
+    };
+    // Theirs come first. What Sprite began, such as by an answer on a card,
+    // stands apart, so that it never pushes theirs down.
+    const live = all.filter(t => !t.archived), now = live.filter(t => !t.by_sprite), its = live.filter(t => t.by_sprite), old = all.filter(t => t.archived);
+    const nodes = [];
+    const some = (title, rows) => { if (rows.length) nodes.push(...(title ? [el('p', 'side-note', title)] : []), ...rows.map(row)); };
+    if (!whole) {
+      some('', now.slice(0, FEW));
+      some('Started by Sprite', its.filter((t, i) => i < ITS || t.unread).slice(0, FEW));
+      if (now.length > FEW || its.length > ITS || old.length) nodes.push(button('Show more', 'conv more', () => { whole = true; draw(); nav.querySelector('input').focus({ preventScroll: true }); }));
+      if (!all.length) nodes.push(el('p', 'side-note', 'None yet.'));
+    } else {
+      let field = nav.querySelector('input');
+      if (!field) {
+        field = el('input');
+        field.type = 'search';
+        field.placeholder = 'Find in conversations';
+        field.setAttribute('aria-label', 'Find in conversations');
+        let wait = 0;
+        field.oninput = () => {
+          clearTimeout(wait);
+          wait = setTimeout(async () => {
+            find = field.value.trim();
+            const mine = find;
+            try { const got = find ? await call('conversations', { find }) : null; if (mine === find) { found = got; draw(); } } catch (e) { sprite.banner(String(e)); }
+          }, 250);
+        };
+      }
+      nodes.push(field);
+      if (found) {
+        some('', found);
+        if (!found.length) nodes.push(el('p', 'side-note', 'Nothing found.'));
+      } else {
+        some('', now);
+        some('Started by Sprite', its);
+        some('Archived', old);
+      }
+      nodes.push(button('Show fewer', 'conv more', () => { whole = false; find = ''; found = null; draw(); }));
+    }
+    // The keyboard stays on the row it was on, and in the field being typed in.
+    const at = nav.contains(document.activeElement) ? document.activeElement : null;
+    const keep = nav.querySelector('input');
+    for (const child of [...nav.children]) if (child !== keep || !nodes.includes(child)) child.remove();
+    if (keep && nodes.includes(keep)) keep.after(...nodes.slice(1)); else nav.append(...nodes);
+    if (at && at !== keep && at.dataset.id) { const again = [...nav.children].find(n => n.dataset.id === at.dataset.id); if (again) again.focus(); }
+  }
+
+  // ---- the open conversation ----
+
+  function turn(id) {
+    if (thread === id && id !== null) return;
     thread = id;
-    updateTitle();
-    loadThreads();
+    messages = [];
+    end = id === null;
+    round++;
+    $('messages').replaceChildren();
+    $('stop').hidden = true;
+    head();
+  }
+
+  // A new one: nothing is kept until something is said.
+  function blank() { turn(null); draw(); }
+
+  function go(id) {
+    turn(id);
+    if (sprite.current !== 'chat') return sprite.go('chat');
+    draw();
     loadChat();
     $('text').focus();
   }
 
+  const PAGE = 60;
   async function loadChat() {
+    if (thread === null) return;
     const mine = ++round;
     let page;
     try { page = await call('chat', { thread, before: 0 }); } catch (e) { return sprite.banner(String(e)); }
     await mdReady;
     if (mine !== round) return;
-    seq = Math.max(seq, page.seq);
     $('chat-note').hidden = page.has_model;
     $('chat-note').textContent = page.has_model ? '' : 'The box has no model key yet, so it cannot answer. Add one from the phone app.';
-    show(page.messages);
+    const from = page.messages.length ? page.messages[0].seq : 0;
+    const before = messages.filter(m => m.seq < from);
+    // More was said than one page while nobody looked: start from the latest.
+    const joined = !before.length || messages.some(m => m.seq >= from);
+    messages = (joined ? before : []).concat(page.messages);
+    if (!before.length || !joined) end = page.messages.length < PAGE;
+    show();
+  }
+
+  async function earlier() {
+    const mine = round, id = thread;
+    const page = await call('chat', { thread: id, before: messages[0].seq });
+    if (id !== thread || mine !== round) return;
+    end = page.messages.length < PAGE;
+    messages = page.messages.concat(messages);
+    const box = $('messages'), under = box.scrollHeight - box.scrollTop;
+    show();
+    box.scrollTop = box.scrollHeight - under;
   }
 
   function messageKey(m, idx) {
@@ -258,7 +387,7 @@
     place(node, [parts.status, parts.body, parts.files, parts.cards, parts.wait].filter(Boolean));
   }
 
-  function show(messages) {
+  function show() {
     const box = $('messages');
     const prevScrollTop = box.scrollTop;
     const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
@@ -269,6 +398,10 @@
     }
 
     const nextNodes = [];
+    if (!end && messages.length) {
+      const more = box.querySelector('.earlier') || sprite.act('Show what was said before', 'btn earlier', earlier);
+      nextNodes.push(more);
+    }
     for (let idx = 0; idx < messages.length; idx++) {
       const m = messages[idx];
       const key = messageKey(m, idx);
@@ -296,19 +429,40 @@
     $('stop').hidden = !messages.some(m => m.thinking);
   }
 
-  async function say(to, text) {
-    await call('say', { thread: to, text });
+  let saying = false;
+  async function say(text) {
+    saying = true;
+    try {
+      let made = null;
+      if (thread === null) {
+        made = await call('new_thread');
+        thread = made.id;
+      }
+      try {
+        await call('say', { thread, text });
+      } catch (e) {
+        // Nothing was said, so there is no conversation to keep either.
+        if (made) { thread = null; await call('conversation_delete', { id: made.id }).catch(() => {}); }
+        throw e;
+      }
+      if (made) {
+        all = [{ ...made, title: text.slice(0, 60) }, ...all];
+        head();
+        draw();
+      }
+    } finally { saying = false; }
     await loadChat();
     $('messages').scrollTop = $('messages').scrollHeight;
+    loadList();
   }
 
   $('composer').onsubmit = async event => {
     event.preventDefault();
     const text = $('text').value.trim();
-    if (!text) return;
+    if (!text || saying) return;
     $('send').disabled = true;
     try {
-      await say(thread, text);
+      await say(text);
       $('text').value = '';
       grow();
     } catch (e) { sprite.banner(String(e)); }
@@ -318,8 +472,11 @@
 
   $('stop').onclick = () => call('stop', { thread }).catch(e => sprite.banner(String(e)));
 
-  async function fresh() {
-    try { open((await call('new_thread')).id); } catch (e) { sprite.banner(String(e)); }
+  function fresh() {
+    blank();
+    if (sprite.current !== 'chat') sprite.go('chat');
+    draw();
+    $('text').focus();
   }
   $('new-thread').onclick = fresh;
 
@@ -336,40 +493,32 @@
     }
   };
 
-  // The answer arrives later: wait for the box to say something changed, then read again.
-  async function watch() {
-    if (waiting) return;
-    waiting = true;
-    for (;;) {
-      try {
-        const news = await call('wait', { since: seq });
-        seq = Math.max(seq, news.seq);
-        if (news.changed) await Promise.all([loadThreads(), loadChat()]);
-      } catch (e) {
-        sprite.banner('Not reaching the box: ' + e);
-        await new Promise(done => setTimeout(done, 5000));
-        const state = await call('start').catch(() => null);
-        if (state && !state.error && !state.locked) { sprite.banner(''); await loadChat(); }
-        else if (state && state.locked) { waiting = false; return sprite.begin(); }
-      }
-    }
-  }
-
   sprite.section('chat', {
-    async show() {
-      await Promise.all([loadThreads(), loadChat()]);
-      $('text').focus();
-      watch();
+    // The window opened: the conversation they were in just now, or a new one.
+    async start(first) {
+      await loadList();
+      const last = all.find(t => !t.archived && !t.by_sprite);
+      if (first && thread === null && last && Date.now() / 1000 - last.at < JUST_NOW) turn(last.id);
     },
+    async show() {
+      head();
+      draw();
+      $('text').focus();
+      await Promise.all([loadList(), loadChat()]);
+    },
+    hide() { draw(); },
     fresh,
-    // From another page: the thread something goes on in.
-    open(id) { thread = id; },
-    // The quick question from the sidebar: said in the main conversation.
+    mark: draw,
+    async news() {
+      await loadList();
+      if (sprite.current === 'chat' && !saying) await loadChat();
+    },
+    // From another page: the conversation something goes on in.
+    open(id) { turn(id); },
+    // A question asked from elsewhere: a conversation of its own.
     async ask(text) {
-      thread = '';
-      updateTitle();
-      loadThreads();
-      try { await say('', text); } catch (e) { sprite.banner(String(e)); }
+      blank();
+      try { await say(text); } catch (e) { sprite.banner(String(e)); }
     },
   });
 })();

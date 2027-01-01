@@ -67,7 +67,7 @@
       box.append(heading(title), list);
       out.push(box);
     }
-    if (!goals.length) out.push(el('p', 'empty', 'No goals yet. Tell Sprite in Chat what you want to hold to, like \u201Ctrain four times a week\u201D.'));
+    if (!goals.length) out.push(el('p', 'empty', 'No goals yet. Tell Sprite in a conversation what you want to hold to, like \u201Ctrain four times a week\u201D.'));
     inner.replaceChildren(...out);
     const behind = goals.filter(GROUPS[0][1]).length;
     sprite.sub('goals', goals.length ? count(goals.length, 'goal', 'goals') + (behind ? ', ' + behind + ' behind' : '') + ', the one furthest behind first' : '');

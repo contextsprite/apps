@@ -1,6 +1,6 @@
 //! What Sprite has on its mind: the Mind page and the person's word on it.
 
-use sprite_proto::{Mind, MindAnswer, MindNote, MindThing, RunReply};
+use sprite_proto::{CardTalk, DoneThing, Mind, MindAnswer, MindNote, MindThing, RunReply};
 
 use crate::{Result, Sprite, client_of};
 
@@ -43,6 +43,33 @@ pub struct MindRow {
     pub own: bool,
     /// The note a matter is written out in; empty when it has none.
     pub note: String,
+    /// What was said about it since the person answered it here.
+    pub talk: CardTalkRow,
+}
+
+/// What goes on on a card after the person answered it there.
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct CardTalkRow {
+    /// Where it is said; empty: nothing was.
+    pub thread: String,
+    /// `working`, `answered` or `failed`.
+    pub state: String,
+    /// Sprite's answer, or why there is none.
+    pub text: String,
+    pub at: u64,
+}
+
+/// Something the person answered or put away today.
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct DoneRow {
+    pub id: String,
+    pub at: u64,
+    pub line: String,
+    pub word: String,
+    pub said: String,
+    /// It can be taken back.
+    pub undo: bool,
+    pub talk: CardTalkRow,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
@@ -105,6 +132,28 @@ fn thing(t: MindThing) -> MindRow {
         picture: t.picture,
         picks: t.picks.into_iter().map(|p| PickRow { id: p.id, name: p.name }).collect(),
         note: t.note,
+        talk: talk(t.talk),
+    }
+}
+
+fn talk(t: CardTalk) -> CardTalkRow {
+    CardTalkRow {
+        thread: t.thread,
+        state: t.state,
+        text: t.text,
+        at: t.at,
+    }
+}
+
+fn done(d: DoneThing) -> DoneRow {
+    DoneRow {
+        id: d.id,
+        at: d.at,
+        line: d.line,
+        word: d.word,
+        said: d.said,
+        undo: d.undo,
+        talk: talk(d.talk),
     }
 }
 
@@ -151,6 +200,21 @@ impl Sprite {
         let inner = self.lock();
         let went: MindAnswer = client_of(&inner)?.post(&format!("/v1/mind/{id}"), &RunReply { word, picked })?;
         Ok(went.thread)
+    }
+
+    /// What the person answered or put away today, the latest first. A
+    /// box from before it kept that has none: asking is then an error.
+    pub fn done_today(&self) -> Result<Vec<DoneRow>> {
+        let client = client_of(&self.lock())?.clone();
+        let all: Vec<DoneThing> = client.get("/v1/done")?;
+        Ok(all.into_iter().map(done).collect())
+    }
+
+    /// Take one of those back: it asks again.
+    pub fn undo_done(&self, id: String) -> Result<Vec<DoneRow>> {
+        let client = client_of(&self.lock())?.clone();
+        let all: Vec<DoneThing> = client.post(&format!("/v1/done/{id}/undo"), &serde_json::json!({}))?;
+        Ok(all.into_iter().map(done).collect())
     }
 
     /// Not now: it is off the page until tomorrow morning.
