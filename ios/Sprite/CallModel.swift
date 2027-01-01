@@ -257,6 +257,8 @@ private final class Ears: CallListener, @unchecked Sendable {
 
     func event(event: CallEvent) {
         if case .cut = event { audio.cut() }
+        // GPT's voice comes at the pace of speech; Mistral's comes faster and is not held back.
+        if case .ready(let provider, _) = event { audio.pace(provider == "OpenAI") }
         Task { @MainActor in CallModel.shared.told(event) }
     }
 

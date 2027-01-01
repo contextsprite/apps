@@ -87,6 +87,62 @@ pub fn level(sound: &[f32]) -> f32 {
     (sound.iter().map(|s| s * s).sum::<f32>() / sound.len() as f32).sqrt().min(1.0)
 }
 
+/// A voice that comes at the pace of speech, a piece at a time as it is
+/// said, leaves nothing in hand: a piece that is a little late is a hole in
+/// the sound. Such a voice is held back for a moment before it plays, and
+/// again each time it has run dry. A voice that comes faster than it is
+/// spoken is not held back at all.
+pub struct Cushion {
+    /// How much has to wait before playing starts, and for how long a little
+    /// that waits is held when no more comes: both in samples at the speaker's rate.
+    need: usize,
+    patience: usize,
+    /// Nothing is playing: what waits is being gathered.
+    dry: bool,
+    /// How much waited at the last look, and for how long it has not grown.
+    seen: usize,
+    still: usize,
+}
+
+/// Whether the voice of this maker comes at the pace of speech.
+pub fn paced(provider: &str) -> bool {
+    provider == "OpenAI"
+}
+
+impl Cushion {
+    pub fn new(rate: u32) -> Self {
+        Cushion {
+            need: rate as usize * 150 / 1000,
+            patience: rate as usize * 300 / 1000,
+            dry: true,
+            seen: 0,
+            still: 0,
+        }
+    }
+
+    /// Whether the speaker may take from what waits, now that it wants
+    /// `wanted` samples and `waiting` are there.
+    pub fn plays(&mut self, paced: bool, waiting: usize, wanted: usize) -> bool {
+        if !paced {
+            self.dry = waiting == 0;
+            return true;
+        }
+        if waiting == 0 {
+            (self.dry, self.seen, self.still) = (true, 0, 0);
+            return false;
+        }
+        if self.dry {
+            // The last of what is said is shorter than the cushion: it is not kept waiting for more.
+            self.still = if waiting > self.seen { 0 } else { self.still + wanted };
+            self.seen = waiting;
+            if waiting >= self.need || self.still >= self.patience {
+                (self.dry, self.seen, self.still) = (false, 0, 0);
+            }
+        }
+        !self.dry
+    }
+}
+
 /// The sound the canceller works on at a time: 10 ms at the call's rate towards the box.
 pub const ECHO_FRAME: usize = 160;
 
@@ -188,10 +244,15 @@ struct Listener {
     waiting: Arc<Mutex<VecDeque<f32>>>,
     /// The voice at the speaker's rate; set once the speaker is open.
     rate: Mutex<Option<Rate>>,
+    /// The voice comes at the pace of speech, and is held back a moment before it plays.
+    paced: Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl CallListener for Listener {
     fn event(&self, event: CallEvent) {
+        if let CallEvent::Ready { provider, .. } = &event {
+            self.paced.store(paced(provider), std::sync::atomic::Ordering::Relaxed);
+        }
         if event == CallEvent::Cut {
             self.waiting.lock().unwrap_or_else(|e| e.into_inner()).clear();
         }
@@ -269,6 +330,8 @@ fn sound(app: AppHandle, call: Arc<Call>, listener: Arc<Listener>, done: std::sy
         let channels = plays.channels() as usize;
         *listener.rate.lock().unwrap_or_else(|e| e.into_inner()) = Some(Rate::new(call_rate_out(), plays.sample_rate().0));
         let waiting = listener.waiting.clone();
+        let paced = listener.paced.clone();
+        let mut cushion = Cushion::new(plays.sample_rate().0);
         let mut back = Rate::new(plays.sample_rate().0, call_rate_in());
         let (mut played, mut told) = (Vec::<f32>::new(), Vec::<f32>::new());
         let output = speaker
@@ -279,8 +342,10 @@ fn sound(app: AppHandle, call: Arc<Call>, listener: Arc<Listener>, done: std::sy
                     played.clear();
                     {
                         let mut waiting = waiting.lock().unwrap_or_else(|e| e.into_inner());
+                        let wanted = out.len() / channels.max(1);
+                        let plays = cushion.plays(paced.load(std::sync::atomic::Ordering::Relaxed), waiting.len(), wanted);
                         for frame in out.chunks_mut(channels.max(1)) {
-                            let sample = waiting.pop_front().unwrap_or(0.0);
+                            let sample = if plays { waiting.pop_front().unwrap_or(0.0) } else { 0.0 };
                             frame.fill(sample);
                             played.push(sample);
                             sum += sample * sample;
@@ -326,6 +391,7 @@ pub async fn call_start(handle: AppHandle, app: tauri::State<'_, App>, voice: ta
         app: handle.clone(),
         waiting: waiting.clone(),
         rate: Mutex::new(None),
+        paced: Arc::default(),
     });
     let (sprite, ears) = (app.sprite.clone(), listener.clone());
     let call = tauri::async_runtime::spawn_blocking(move || sprite.call(thread, ears).map_err(said))
@@ -555,6 +621,46 @@ mod tests {
             echo.played(piece);
         }
         assert_eq!(echo.kept.len(), 1000 % ECHO_FRAME);
+    }
+
+    #[test]
+    fn a_voice_at_the_pace_of_speech_is_held_back_a_moment() {
+        // At 48 kHz the cushion is 7200 samples; the speaker asks for 480 at a time.
+        let mut cushion = Cushion::new(48_000);
+        assert!(!cushion.plays(true, 0, 480));
+        // One piece of a tenth of a second is not enough; two are.
+        assert!(!cushion.plays(true, 4800, 480));
+        assert!(cushion.plays(true, 9600, 480));
+        // Once it plays it goes on, down to the last sample.
+        assert!(cushion.plays(true, 4800, 480));
+        assert!(cushion.plays(true, 100, 480));
+        // Run dry, it gathers again.
+        assert!(!cushion.plays(true, 0, 480));
+        assert!(!cushion.plays(true, 4800, 480));
+        assert!(cushion.plays(true, 7200, 480));
+    }
+
+    #[test]
+    fn the_last_of_what_is_said_is_not_kept_waiting() {
+        // Less than the cushion waits and no more comes: after 300 ms it is played.
+        let mut cushion = Cushion::new(48_000);
+        let held = (0..100).take_while(|_| !cushion.plays(true, 1000, 480)).count();
+        assert_eq!(held, 14_400 / 480);
+        // While more keeps coming, it waits for the cushion to fill.
+        let mut cushion = Cushion::new(48_000);
+        for waiting in (100..7200).step_by(100) {
+            assert!(!cushion.plays(true, waiting, 480), "{waiting}");
+        }
+        assert!(cushion.plays(true, 7200, 480));
+    }
+
+    #[test]
+    fn a_voice_that_comes_faster_than_speech_is_not_held_back() {
+        let mut cushion = Cushion::new(48_000);
+        assert!(cushion.plays(false, 1, 480));
+        assert!(cushion.plays(false, 0, 480));
+        assert!(paced("OpenAI"));
+        assert!(!paced("Mistral"));
     }
 
     #[test]
