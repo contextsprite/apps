@@ -231,6 +231,12 @@ async function check() {
 
     sprite.go('mind'); await wait(300);
     is('Mind asks nothing', !$$('#s-mind .needs .acts .main').length && !text('#s-mind .needs').includes('electricity'));
+    // Unread conversations below the fold of the sidebar must not make the window root scroll.
+    const extraConvs = Array.from({ length: 30 }, (_, i) => conv('ov' + i, 'Overflow ' + i, (40 + i) * H, { unread: i === 29 }));
+    box.convs.push(...extraConvs); press('Show more'); await wait(200);
+    window.scrollTo(0, 500);
+    is('scrolling Mind keeps the sidebar pinned', document.documentElement.scrollHeight <= document.documentElement.clientHeight && window.scrollY === 0 && Math.round(document.getElementById('sidebar').getBoundingClientRect().top) === 0, [document.documentElement.scrollHeight, document.documentElement.clientHeight, window.scrollY, document.getElementById('sidebar').getBoundingClientRect().top].join());
+    box.convs = box.convs.filter(c => !c.id.startsWith('ov')); press('Show fewer'); await wait(200);
     const roof = () => cardOf('Will the roof hold until the repair?');
     press('Tell me more about this\u2026', roof()); roof().querySelector('textarea').value = 'How bad is the rain?'; roof().querySelector('form').requestSubmit(); await wait(300);
     is('a question to it stays on the card', sprite.current === 'mind' && roof().textContent.includes('You: How bad is the rain?'));

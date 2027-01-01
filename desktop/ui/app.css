@@ -46,7 +46,7 @@
 }
 :root[data-theme=light] { color-scheme: light; }
 * { box-sizing: border-box; }
-html, body { height: 100%; margin: 0; background: var(--sprite-background); color: var(--sprite-text); }
+html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; background: var(--sprite-background); color: var(--sprite-text); }
 [hidden] { display: none !important; }
 button, input, textarea { font: inherit; color: inherit; }
 ::placeholder { color: var(--sprite-muted); opacity: 1; }
@@ -97,8 +97,8 @@ kbd { display: inline-flex; align-items: center; justify-content: center; font: 
 }
 .section:not(#s-notes) > h2:first-child { margin-top: 0; }
 
-#claim { min-height: 100%; display: grid; place-items: center; padding: 24px; }
-#claim form { width: min(440px, 100%); display: grid; gap: 12px; }
+#claim { height: 100%; overflow-y: auto; display: flex; padding: 24px; }
+#claim form { width: min(440px, 100%); margin: auto; display: grid; gap: 12px; }
 label { display: grid; gap: 4px; color: var(--sprite-muted); font-size: 12px; }
 label.check { display: flex; align-items: center; gap: 8px; margin: 12px 0 4px; color: var(--sprite-text); font-size: inherit; }
 .note { margin: 0; color: var(--sprite-muted); font-size: 12px; }
@@ -109,7 +109,7 @@ label.check { display: flex; align-items: center; gap: 8px; margin: 12px 0 4px; 
 #claim .row .quiet:first-child { margin-right: auto; padding-left: 0; }
 
 /* The window: a sidebar of labelled areas, in groups, then the section. */
-#app { height: 100%; display: grid; grid-template-columns: 208px minmax(0, 1fr); }
+#app { height: 100%; display: grid; grid-template-columns: 208px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); overflow: hidden; }
 #sidebar {
   background: var(--sprite-side);
   padding: 12px 10px;
@@ -118,7 +118,7 @@ label.check { display: flex; align-items: center; gap: 8px; margin: 12px 0 4px; 
 /* On a Mac the window's buttons sit inside the sidebar: leave them room. */
 :root[data-os=macos] #sidebar { padding-top: 44px; }
 #content {
-  display: flex; flex-direction: column; min-width: 0; min-height: 0;
+  display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden;
   border-left: 1px solid var(--hair);
 }
 /* What is on the page is there to be read and copied. */
