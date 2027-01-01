@@ -165,6 +165,7 @@ struct Conversation: View {
     /// Whether this conversation is the page in front.
     @State private var shown = true
     @StateObject private var recorder = VoiceRecorder()
+    @ObservedObject private var call = CallModel.shared
     /// A voice note is being written down.
     @State private var hearing = false
 
@@ -184,6 +185,7 @@ struct Conversation: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { others }
                 ToolbarItemGroup(placement: .topBarTrailing) {
+                    handset
                     if thread != nil { more }
                     Button("New conversation", systemImage: "square.and.pencil") { model.freshConversation() }
                         .disabled(thread == nil)
@@ -197,6 +199,16 @@ struct Conversation: View {
             .onChange(of: picked) { attachPicked() }
             .fileImporter(isPresented: $pickingFiles, allowedContentTypes: [.pdf, .commaSeparatedText, .text, .image], allowsMultipleSelection: true) { result in
                 if case .success(let urls) = result { for url in urls { attach(url) } }
+            }
+            // A call in this conversation is the whole screen.
+            .fullScreenCover(isPresented: Binding(get: { call.on && call.thread == thread }, set: { _ in })) {
+                CallView()
+            }
+            .onChange(of: call.problem) {
+                if let said = call.problem {
+                    problem = said
+                    call.problem = nil
+                }
             }
             .fullScreenCover(isPresented: $camera) {
                 CameraPicker { image in
@@ -244,6 +256,27 @@ struct Conversation: View {
         // comes back with this page and stands over the message field.
         .simultaneousGesture(TapGesture().onEnded { putAway() })
         .accessibilityLabel("Conversations")
+    }
+
+    /// Talk with Sprite out loud, in this conversation. One call at a time.
+    /// A new conversation is kept for it, unless nothing gets said.
+    @ViewBuilder
+    private var handset: some View {
+        if hasModel {
+            Button {
+                hideKeyboard()
+                let key = open.key
+                Task {
+                    await call.start(model, thread: thread, title: title) { made in
+                        if model.chat.key == key { model.chat.thread = made }
+                    }
+                }
+            } label: {
+                Image(systemName: "phone")
+            }
+            .disabled(call.on)
+            .accessibilityLabel("Talk with Sprite")
+        }
     }
 
     private var more: some View {

@@ -45,6 +45,7 @@
   const open = () => all.find(t => t.id === thread) || null;
 
   function head() {
+    if (sprite.voice) sprite.voice.mark();
     const t = open();
     $('chat-title').textContent = thread === null ? 'New conversation' : (t && t.title) || 'New conversation';
     const sig = JSON.stringify([thread, t && t.archived]);
@@ -100,6 +101,7 @@
   }
 
   function draw() {
+    if (sprite.voice) sprite.voice.mark();
     const nav = $('conversations');
     const row = t => {
       const b = button('', 'conv', () => go(t.id));
@@ -515,6 +517,26 @@
     },
     // From another page: the conversation something goes on in.
     open(id) { turn(id); },
+    go,
+    // For a call: the open conversation, kept from now on even with nothing said yet.
+    thread: () => thread,
+    title: id => ((all.find(t => t.id === id) || {}).title || 'New conversation'),
+    async keep() {
+      if (thread === null) {
+        const made = await call('new_thread');
+        thread = made.id;
+        all = [made, ...all];
+        head();
+        draw();
+      }
+      return thread;
+    },
+    // A conversation made for a call in which nothing was said.
+    async drop(id) {
+      await call('conversation_delete', { id }).catch(() => {});
+      all = all.filter(t => t.id !== id);
+      if (thread === id) blank(); else draw();
+    },
     // A question asked from elsewhere: a conversation of its own.
     async ask(text) {
       blank();

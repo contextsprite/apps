@@ -19,6 +19,8 @@ serde_json.workspace = true
 thiserror.workspace = true
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "blocking", "json"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+# A call with the box: one WebSocket, over the same pinned connection rules.
+tungstenite = { version = "0.29", default-features = false, features = ["handshake"] }
 
 [dev-dependencies]
 sprited.workspace = true

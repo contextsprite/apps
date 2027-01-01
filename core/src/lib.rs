@@ -11,6 +11,7 @@
 
 mod backup;
 mod browser;
+pub mod call;
 mod client;
 mod devices;
 pub use browser::{BrowserHistoryRow, BrowserStepRow};

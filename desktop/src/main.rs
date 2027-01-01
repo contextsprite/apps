@@ -28,6 +28,7 @@ mod pairing;
 mod settings;
 mod sources;
 mod theme;
+mod voice;
 mod work;
 mod workflows;
 
@@ -376,6 +377,7 @@ fn main() {
         .manage(Zoom::load(config))
         .manage(work)
         .manage(notes::Open::default())
+        .manage(voice::Voice::default())
         .manage(dashboard::Pages::default())
         .register_uri_scheme_protocol(dashboard::PAGE_SCHEME, |ctx, request| {
             ctx.app_handle().state::<dashboard::Pages>().answer(request.uri().path())
@@ -407,6 +409,10 @@ fn main() {
             chat::wait,
             chat::answer_wait,
             chat::open_link,
+            voice::call_start,
+            voice::call_mute,
+            voice::call_interrupt,
+            voice::call_end,
             dashboard::dashboard,
             dashboard::todo_done,
             dashboard::reply_run,

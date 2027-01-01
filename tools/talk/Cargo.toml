@@ -1,0 +1,12 @@
+[package]
+name = "sprite-talk"
+description = "Talk with a Sprite box from a browser: a page with a microphone, bridged to a call. For trying voice before the apps have it."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+sprite-core.workspace = true
+serde_json.workspace = true
+tungstenite = { version = "0.29", default-features = false, features = ["handshake"] }

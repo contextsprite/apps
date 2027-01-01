@@ -21,6 +21,8 @@ toml = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 # Work on this machine: processor, memory, disks and processes, the same on Linux and a Mac.
 sysinfo = { version = "0.37", default-features = false, features = ["system", "disk"] }
+# A call with the box: the microphone and the speaker, through the system's own sound.
+cpal = "0.16"
 
 # Secrets go to the system's own store: on Linux the keyring over D-Bus (GNOME
 # Keyring, KWallet, KeePassXC), on a Mac the login keychain. Without the
