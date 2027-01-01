@@ -218,6 +218,7 @@ label.set { cursor: pointer; }
 #talk > #s-chat { flex: 1; min-height: 0; }
 #talk > footer { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 25.6px 16px; }
 #talk #messages { --side: 25.6px; }
+#talk-keep { padding: 6.4px 0; border: 0; background: none; font-size: 12px; color: var(--sprite-muted); } #talk-keep:hover { color: var(--sprite-text); text-decoration: underline; }
 #talk :is(#call-go, #call-view, #call-strip) { display: none; }
 #s-chat { display: flex; flex-direction: column; position: relative; font-size: 12.8px; line-height: 1.6; }
 #chat-head { flex: none; height: 54.4px; display: flex; align-items: center; justify-content: space-between; gap: 12.8px; padding: 0 25.6px; }
