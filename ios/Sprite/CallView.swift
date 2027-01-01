@@ -10,6 +10,14 @@ struct CallView: View {
                 .font(.headline)
                 .lineLimit(1)
                 .padding(.top, 12)
+            // For now: what the microphone side sees, until calls on the phone work.
+            TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+                Text(call.readout())
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.top, 6)
+            }
             Spacer()
             // A tap on Sprite stops the voice.
             Button { call.interrupt() } label: {

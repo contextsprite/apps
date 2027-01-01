@@ -142,6 +142,11 @@ final class CallModel: ObservableObject {
         audio?.levels() ?? (0, 0)
     }
 
+    /// How the microphone side stands, while calls on the phone are being put right.
+    func readout() -> String {
+        audio?.readout() ?? ""
+    }
+
     /// Stop the voice at once.
     func interrupt() {
         guard on, let call, phase == .speaking else { return }
