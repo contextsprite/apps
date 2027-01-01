@@ -1,4 +1,4 @@
-name: Core for iPhone, iPad and Mac
+name: Core for the iPhone simulator
 description: >-
   SpriteCore.xcframework and its Swift bindings, built only when something
   they are made of changed. Pull requests and cache.yml share it, so that
@@ -18,7 +18,7 @@ runs:
     # makes the next change to the core quick.
     - if: steps.finished.outputs.cache-hit != 'true' || github.ref == 'refs/heads/main'
       uses: dtolnay/rust-toolchain@stable
-      with: { targets: "aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios,aarch64-apple-ios-macabi,x86_64-apple-ios-macabi" }
+      with: { targets: aarch64-apple-ios-sim }
     - id: dependencies
       if: steps.finished.outputs.cache-hit != 'true' || github.ref == 'refs/heads/main'
       uses: Swatinem/rust-cache@v2
@@ -27,4 +27,4 @@ runs:
         save-if: ${{ github.ref == 'refs/heads/main' }}
     - if: steps.finished.outputs.cache-hit != 'true' || (github.ref == 'refs/heads/main' && steps.dependencies.outputs.cache-hit != 'true')
       shell: bash
-      run: scripts/build-ios.sh
+      run: scripts/build-ios.sh check

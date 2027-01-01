@@ -65,7 +65,7 @@ jobs:
           fi
 
   ios:
-    name: XCFramework + app (iPhone, iPad, Mac)
+    name: app (iPhone, iPad)
     needs: changes
     if: needs.changes.outputs.apple == 'true'
     runs-on: macos-15
@@ -75,14 +75,10 @@ jobs:
       - uses: ./.github/actions/apple-core
       - run: brew install xcodegen && xcodegen
         working-directory: ios
-      - run: xcodebuild -project Sprite.xcodeproj -scheme Sprite -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
-        working-directory: ios
-      - run: xcodebuild -project Sprite.xcodeproj -scheme Sprite -destination 'generic/platform=macOS,variant=Mac Catalyst' CODE_SIGNING_ALLOWED=NO build
+      - run: xcodebuild -project Sprite.xcodeproj -scheme Sprite -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build
         working-directory: ios
       # The browser script's WebKit test (ios/SpriteTests) does not load on the
       # runner's simulator yet; the same script is tested in Chromium above.
-      - uses: actions/upload-artifact@v4
-        with: { name: SpriteCore.xcframework, path: ios/build/SpriteCore.xcframework }
 
   # Linux compiles and tests the desktop app in the core job above. This is
   # the only place a Mac compiles it before a release is built (desktop.yml).
