@@ -1,0 +1,30 @@
+name: Core for iPhone, iPad and Mac
+description: >-
+  SpriteCore.xcframework and its Swift bindings, built only when something
+  they are made of changed. Pull requests and cache.yml share it, so that
+  both name their caches the same.
+runs:
+  using: composite
+  steps:
+    # The finished core. Nothing of Rust is needed when it is there.
+    - id: finished
+      uses: actions/cache@v4
+      with:
+        path: |
+          ios/build/SpriteCore.xcframework
+          bindings/swift
+        key: apple-core-${{ hashFiles('core/**', 'tools/uniffi-bindgen/**', 'Cargo.toml', 'Cargo.lock', 'scripts/build-ios.sh', '.github/actions/apple-core/action.yml') }}
+    # On main the compiled dependencies are looked at too: they are what
+    # makes the next change to the core quick.
+    - if: steps.finished.outputs.cache-hit != 'true' || github.ref == 'refs/heads/main'
+      uses: dtolnay/rust-toolchain@stable
+      with: { targets: "aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios,aarch64-apple-ios-macabi,x86_64-apple-ios-macabi" }
+    - id: dependencies
+      if: steps.finished.outputs.cache-hit != 'true' || github.ref == 'refs/heads/main'
+      uses: Swatinem/rust-cache@v2
+      with:
+        shared-key: apple
+        save-if: ${{ github.ref == 'refs/heads/main' }}
+    - if: steps.finished.outputs.cache-hit != 'true' || (github.ref == 'refs/heads/main' && steps.dependencies.outputs.cache-hit != 'true')
+      shell: bash
+      run: scripts/build-ios.sh
