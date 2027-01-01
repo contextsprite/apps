@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Talk with Sprite</title>
+<style>
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:#f6f6f2;color:#1c302c;font:17px/1.45 system-ui;display:flex;flex-direction:column;align-items:center;padding:max(18px,env(safe-area-inset-top)) 18px max(18px,env(safe-area-inset-bottom))}
+@media (prefers-color-scheme:dark){body{background:#12201d;color:#e4efe9}button{background:#223732!important;color:inherit}.primary{background:#2c8f72!important}#said div{color:#a9bdb5}#said div.me{background:#1d302b}}
+main{flex:1;width:100%;max-width:460px;display:flex;flex-direction:column;align-items:center;min-height:0}
+canvas{width:200px;height:200px;image-rendering:pixelated;margin-top:6vh}
+#status{font-weight:600;margin-top:6px;min-height:1.5em}
+#time{color:#6b7f78;font-size:14px;font-variant-numeric:tabular-nums;min-height:1.4em}
+#level{width:120px;height:4px;border-radius:2px;background:#dde5df;margin:10px 0;overflow:hidden}
+#level i{display:block;height:100%;width:0;background:#12634e;transition:width .08s}
+#said{flex:1;width:100%;overflow:auto;padding:8px 0;min-height:0}
+#said div{margin:8px 0;max-width:88%;color:#3c514b}
+#said div.me{margin-left:auto;width:fit-content;background:#e9eee9;border-radius:16px;padding:8px 13px;color:inherit}
+#said div.live{opacity:.6}
+footer{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;width:100%}
+button{border:0;border-radius:14px;background:#e9eee9;color:inherit;font:inherit;padding:13px 18px;min-height:48px;min-width:96px}
+button:disabled{opacity:.45}
+.primary{background:#12634e;color:#fff}
+.red{color:#ac3227}
+[hidden]{display:none!important}
+</style>
+<main>
+  <canvas id="face" width="40" height="40" aria-hidden="true"></canvas>
+  <div id="status" role="status">Ready</div>
+  <div id="time"></div>
+  <div id="level"><i></i></div>
+  <div id="said" aria-live="polite"></div>
+</main>
+<footer>
+  <button id="start" class="primary">Start call</button>
+  <button id="mute" hidden>Mute</button>
+  <button id="stop" hidden>Stop talking</button>
+  <button id="end" class="red" hidden>End call</button>
+</footer>
+<script>
+const el = id => document.getElementById(id)
+// 0 ready, 1 listening, 2 thinking, 4 speaking, 5 cut off
+let phase = 0, muted = false, on = false
+let ctx, mic, stream, socket, lock
+let next = 0, playing = new Set(), live = null, began = 0, noted = ''
+
+function show() {
+  const speaking = on && ctx && ctx.currentTime < next
+  const names = ['Ready', 'Listening', 'Thinking', '', 'Speaking', 'Listening']
+  const now = on ? (speaking ? 4 : phase === 4 ? 1 : phase) : 0
+  el('status').textContent = muted && now === 1 ? 'Microphone off' : names[now] + (muted && on ? ' · microphone off' : '')
+  for (const id of ['mute', 'stop', 'end']) el(id).hidden = !on
+  el('start').hidden = on
+  el('mute').textContent = muted ? 'Unmute' : 'Mute'
+  el('stop').disabled = !speaking
+  const s = on ? Math.floor((Date.now() - began) / 1000) : 0
+  el('time').textContent = on ? [Math.floor(s / 60), s % 60].map(n => String(n).padStart(2, '0')).join(':') + noted : noted
+  return now
+}
+setInterval(show, 250)
+
+function line(text, mine, isLive) {
+  const row = document.createElement('div')
+  row.textContent = text
+  row.className = (mine ? 'me' : '') + (isLive ? ' live' : '')
+  el('said').append(row)
+  el('said').scrollTop = el('said').scrollHeight
+  return row
+}
+
+function play(pcm) {
+  const samples = new Int16Array(pcm)
+  if (!samples.length) return
+  const buffer = ctx.createBuffer(1, samples.length, 24000)
+  const data = buffer.getChannelData(0)
+  for (let i = 0; i < samples.length; i++) data[i] = samples[i] / 32768
+  const source = ctx.createBufferSource()
+  source.buffer = buffer
+  source.connect(ctx.destination)
+  next = Math.max(next, ctx.currentTime + 0.06)
+  source.start(next)
+  next += buffer.duration
+  playing.add(source)
+  source.onended = () => playing.delete(source)
+}
+
+function hush() {
+  for (const source of playing) try { source.stop() } catch (e) {}
+  playing.clear()
+  next = 0
+}
+
+function told(event) {
+  if (event.kind === 'ready') noted = ' · ' + event.provider + ' voice · ' + event.model
+  if (event.kind === 'listening') phase = 1
+  if (event.kind === 'thinking') phase = 2
+  if (event.kind === 'speaking') {
+    phase = 4
+    if (event.after_ms != null) noted = noted.split(' · first sound')[0] + ' · first sound after ' + (event.after_ms / 1000).toFixed(1) + ' s'
+  }
+  if (event.kind === 'heard') {
+    if (!live) live = line('', true, true)
+    live.textContent = event.text
+    if (event.last) { live.classList.remove('live'); live = null }
+  }
+  if (event.kind === 'said') line(event.text, false)
+  if (event.kind === 'cut') { hush(); phase = 5 }
+  if (event.kind === 'failed') line(event.why, false)
+  if (event.kind === 'ended') over()
+  show()
+}
+
+async function start() {
+  el('start').disabled = true
+  try {
+    ctx = new (window.AudioContext || window.webkitAudioContext)()
+    await ctx.resume()
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } })
+    await ctx.audioWorklet.addModule('mic.js')
+    mic = new AudioWorkletNode(ctx, 'mic')
+    const quiet = ctx.createGain()
+    quiet.gain.value = 0
+    ctx.createMediaStreamSource(stream).connect(mic).connect(quiet).connect(ctx.destination)
+    socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + location.pathname.replace(/\/?$/, '/') + 'call')
+    socket.binaryType = 'arraybuffer'
+    socket.onmessage = message => typeof message.data === 'string' ? told(JSON.parse(message.data)) : play(message.data)
+    socket.onclose = over
+    mic.port.onmessage = message => {
+      el('level').firstChild.style.width = (muted ? 0 : Math.min(100, message.data.level * 400)) + '%'
+      if (!muted && socket && socket.readyState === 1) socket.send(message.data.frame)
+    }
+    on = true; began = Date.now(); phase = 1; muted = false; noted = ''
+    try { lock = await navigator.wakeLock.request('screen') } catch (e) {}
+  } catch (e) {
+    line(e && e.name === 'NotAllowedError' ? 'The microphone was not allowed. Allow it for this page and start again.' : 'The call could not start: ' + (e && e.message || e), false)
+    over()
+  }
+  el('start').disabled = false
+  show()
+}
+
+function over() {
+  if (socket) { socket.onclose = null; try { socket.close() } catch (e) {} }
+  if (stream) stream.getTracks().forEach(track => track.stop())
+  hush()
+  if (ctx) ctx.close()
+  if (lock) lock.release().catch(() => {})
+  socket = stream = ctx = mic = lock = live = null
+  on = false; phase = 0; muted = false
+  el('level').firstChild.style.width = 0
+  show()
+}
+
+function say(what) { if (socket && socket.readyState === 1) socket.send(JSON.stringify(what)) }
+el('start').onclick = start
+el('mute').onclick = () => { muted = !muted; say({ type: 'mute', on: muted }); show() }
+el('stop').onclick = () => { hush(); say({ type: 'interrupt' }); show() }
+el('end').onclick = () => { say({ type: 'end' }); setTimeout(over, 400) }
+
+// The Sprite character, as drawn in the design: it shows what the call is doing.
+const g = el('face').getContext('2d')
+const still = matchMedia('(prefers-reduced-motion: reduce)')
+function paint() {
+  const now = show === undefined ? 0 : (on ? (ctx && ctx.currentTime < next ? 4 : phase === 4 ? 1 : phase) : 0)
+  const t = still.matches ? 0 : Date.now() / 1000, wave = Math.sin(t * 3), beat = wave > 0 ? 1 : 0
+  const sit = muted && now === 1, listen = now === 1 && !sit, think = now === 2, talk = now === 4, stop = now === 5
+  const ink = '#143c35', mint = '#84e1af', light = '#bcf7cd', gold = '#ffb851'
+  const box = (x, y, w, h, c = ink) => { g.fillStyle = c; g.fillRect(x, y, w, h) }
+  g.clearRect(0, 0, 40, 40)
+  g.save(); g.translate(listen ? 2 : 0, sit ? 4 : think ? -2 + Math.round(wave * 2) : stop ? -2 : beat)
+  box(19, 7, 2, 6); box(13, 5, 5, 3); box(15, 7, 5, 2); box(14, 6, 3, 1, mint)
+  box(21, 4 + beat, 6, 4); box(20, 7, 5, 2); box(22, 5 + beat, 4, 2, gold)
+  for (const x of [12, 23]) { box(x, sit ? 27 : 29, 6, 4); box(x + 1, sit ? 28 : 30, 4, 2, mint) }
+  box(12, 11, 16, 20); box(9, 13, 22, 16); box(7, 16, 26, 10)
+  box(13, 12, 14, 18, mint); box(10, 14, 20, 14, mint); box(8, 17, 24, 8, mint)
+  box(13, 13, 13, 2, light); box(10, 15, 4, 2, light)
+  const x = listen ? 2 : think ? -2 : 0, y = think ? -2 : 0
+  box(11 + x, 16 + y, 18, 9); box(10 + x, 18 + y, 20, 5)
+  for (const eye of [14, 23]) { const blink = sit || t % 4 > 3.83; box(eye + x, blink ? 20 + y : 18 + y, 3, blink ? 1 : stop ? 5 : 4, light) }
+  if (talk || stop) box(18, 22, 4, talk ? 1 + Math.round(1 + Math.sin(t * 16)) : 2, gold)
+  for (const side of [0, 1]) { const h = side && talk ? 15 + beat * 2 : listen ? 18 : 23; box(side ? 30 : 4, h, 6, 6); box(side ? 31 : 5, h + 1, 4, 4, mint) }
+  if (think) for (let k = 0; k < 3; k++) box(29 + k * 3, 10 - (Math.floor(t * 4) % 3 === k ? 2 : 0), 2, 2, ink)
+  if (stop) { box(34, 7, 2, 5, gold); box(34, 13, 2, 2, gold) }
+  g.restore()
+}
+paint(); setInterval(paint, 83); show()
+// For trying the page without a hand to tap it.
+if (location.hash === '#auto') start()
+</script>
+</html>
