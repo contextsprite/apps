@@ -376,8 +376,9 @@ pub struct SharedFile {
     pub data: Vec<u8>,
 }
 
-/// Say something in the main conversation from the share sheet: the files
-/// are handed to the box first, then the words go with them. Like
+/// Begin a conversation from the share sheet: the files are handed to the
+/// box first, then the words go with them. One in which nothing could be
+/// said is not kept. Like
 /// `notice_text`, it works from the keychain alone, since the share
 /// extension cannot read the app's folder. Empty when it was said;
 /// otherwise why not, in a sentence for the person.
@@ -403,13 +404,17 @@ pub fn share_to_chat(secrets: Arc<dyn SecretStore>, text: String, files: Vec<Sha
             let kept: sprite_proto::ChatFile = client.post_slow("/v1/files", &up, 180)?;
             ids.push(kept.id);
         }
+        let made: sprite_proto::ChatThread = client.post("/v1/threads", &sprite_proto::ThreadNew::default())?;
         let say = sprite_proto::ChatSay {
             text: text.clone(),
-            thread: String::new(),
+            thread: made.id.clone(),
             files: ids,
         };
-        let _: sprite_proto::Chat = client.post("/v1/chat", &say)?;
-        Ok(())
+        let said: Result<sprite_proto::Chat> = client.post("/v1/chat", &say);
+        if said.is_err() {
+            let _: Result<serde_json::Value> = client.delete(&format!("/v1/chat?thread={}", made.id));
+        }
+        said.map(|_| ())
     };
     match send() {
         Ok(()) => String::new(),

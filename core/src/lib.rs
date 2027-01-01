@@ -24,7 +24,7 @@ mod mind;
 mod people;
 mod workflows;
 
-pub use lease::{LeaseOutcome, answer_lease, answer_lease_unwoken, answer_run, notice_text};
+pub use lease::{LeaseOutcome, SharedFile, answer_lease, answer_lease_unwoken, answer_run, notice_text, share_to_chat};
 pub use mind::{CardTalkRow, DoneRow, MindNoteRow, MindPage, MindRow, MindStepRow, PickRow, ThoughtRow};
 pub use workflows::{CardPart, WorkflowRow};
 

@@ -115,7 +115,6 @@ private struct PhotoPage: View {
 struct VoiceChip: View {
     @EnvironmentObject var model: AppModel
     let file: ChatFileRow
-    let mine: Bool
     @StateObject private var player = VoicePlayer()
 
     var body: some View {
@@ -138,8 +137,7 @@ struct VoiceChip: View {
             }
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
-        .foregroundStyle(mine ? Color.spriteCream : Color.primary)
-        .background(mine ? Color.spriteNavy : Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background(Color.calmSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .onDisappear { player.stop() }
     }
 

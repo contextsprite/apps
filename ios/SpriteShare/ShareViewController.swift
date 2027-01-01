@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-/// "Sprite" on the share sheet of other apps: what is shared goes into the
+/// "Sprite" on the share sheet of other apps: what is shared begins a
 /// conversation with the box, with a message if the person writes one.
 /// Like the notification extension, it works from the keychain alone.
 final class ShareViewController: UIViewController {

@@ -3,7 +3,7 @@
 
 use std::io::{Read, Write};
 
-use sprite_core::Sprite;
+use sprite_core::{SharedFile, Sprite, share_to_chat};
 
 mod common;
 use common::{Secrets, TestBox};
@@ -46,7 +46,8 @@ fn a_conversation_is_named_archived_found_and_deleted() {
     unsafe { std::env::set_var("SPRITE_MODEL_URL", model()) };
     let tmp = tempfile::tempdir().unwrap();
     let sprite_box = TestBox::start(&tmp.path().join("box"));
-    let desk = Sprite::open(tmp.path().join("desk").to_string_lossy().into_owned(), Secrets::new(&Default::default())).unwrap();
+    let secrets = Secrets::new(&Default::default());
+    let desk = Sprite::open(tmp.path().join("desk").to_string_lossy().into_owned(), secrets.clone()).unwrap();
     desk.claim_with_link(sprite_box.link(), None, "Samira".into(), "Desk".into()).unwrap();
     // Nobody said anything yet, so there is none, not even the first one.
     assert_eq!(desk.conversations(String::new()).unwrap(), vec![]);
@@ -75,5 +76,22 @@ fn a_conversation_is_named_archived_found_and_deleted() {
 
     desk.forget_chat(made.id).unwrap();
     assert_eq!(desk.conversations(String::new()).unwrap(), vec![]);
+
+    // What is shared from another app is a conversation of its own.
+    let list = SharedFile {
+        name: "list.txt".into(),
+        data: b"Bread, tea".to_vec(),
+    };
+    assert_eq!(share_to_chat(secrets.clone(), "What is missing here?".into(), vec![list]), "");
+    let all = desk.conversations(String::new()).unwrap();
+    assert_eq!(all.len(), 1, "{all:?}");
+    assert!(!all[0].id.is_empty());
+    let said = desk.chat(all[0].id.clone(), 0).unwrap().messages;
+    assert_eq!((said[0].text.as_str(), said[0].files.len()), ("What is missing here?", 1));
+    assert_eq!(desk.chat(String::new(), 0).unwrap().messages, vec![]);
+
+    // One that could not be said leaves no empty conversation behind.
+    assert_ne!(share_to_chat(secrets, String::new(), vec![]), "");
+    assert_eq!(desk.conversations(String::new()).unwrap().len(), 1);
     sprite_box.rt.shutdown_timeout(std::time::Duration::from_secs(2));
 }

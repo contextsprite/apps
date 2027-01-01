@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The people, shops and companies the person deals with, a page under
-/// Mind: those with something still open first.
+/// Box: those with something still open first.
 struct PeopleView: View {
     @EnvironmentObject var model: AppModel
     @State private var all: [SomeoneRow]?
@@ -10,13 +10,17 @@ struct PeopleView: View {
 
     var body: some View {
         List {
-            if let all {
-                let open = all.filter { $0.open > 0 }
-                if !open.isEmpty { Section("Something still open") { rows(open) } }
-                let rest = all.filter { $0.open == 0 }
-                if !rest.isEmpty { Section(open.isEmpty ? "" : "Everyone else") { rows(rest) } }
+            Group {
+                if let all {
+                    let open = all.filter { $0.open > 0 }
+                    if !open.isEmpty { Section("Something still open") { rows(open) } }
+                    let rest = all.filter { $0.open == 0 }
+                    if !rest.isEmpty { Section(open.isEmpty ? "" : "Everyone else") { rows(rest) } }
+                }
             }
+            .calmRows()
         }
+        .calmList()
         .overlay {
             if failed {
                 ContentUnavailableView("The list could not be loaded", systemImage: "wifi.slash", description: Text("Pull down to try again."))
