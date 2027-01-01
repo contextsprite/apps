@@ -1,0 +1,98 @@
+import AVFoundation
+
+/// The microphone and the speaker of a call. What is heard goes to `send`
+/// as the box takes it; the voice is played as it comes. The phone's own
+/// voice processing keeps the voice out of the microphone.
+final class CallAudio: @unchecked Sendable {
+    private let engine = AVAudioEngine()
+    private let player = AVAudioPlayerNode()
+    /// The voice as it is played, and the microphone as the box takes it.
+    private let voice: AVAudioFormat
+    private let heard: AVAudioFormat
+    private var converter: AVAudioConverter?
+    private var running = false
+    private let lock = NSLock()
+    /// Where what the microphone hears goes.
+    var send: ((Data) -> Void)?
+
+    init() {
+        voice = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: Double(callRateOut()), channels: 1, interleaved: false)!
+        heard = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: Double(callRateIn()), channels: 1, interleaved: true)!
+    }
+
+    func start() throws {
+        let session = AVAudioSession.sharedInstance()
+        try session.setCategory(.playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetooth])
+        try session.setActive(true)
+        let input = engine.inputNode
+        try? input.setVoiceProcessingEnabled(true)
+        engine.attach(player)
+        engine.connect(player, to: engine.mainMixerNode, format: voice)
+        let from = input.outputFormat(forBus: 0)
+        guard from.sampleRate > 0, from.channelCount > 0, let converter = AVAudioConverter(from: from, to: heard) else {
+            throw VoiceTrouble.recording
+        }
+        self.converter = converter
+        input.installTap(onBus: 0, bufferSize: 1024, format: from) { [weak self] buffer, _ in self?.take(buffer) }
+        engine.prepare()
+        try engine.start()
+        player.play()
+        lock.withLock { running = true }
+    }
+
+    /// What the microphone heard, as 16-bit sound at the box's rate.
+    private func take(_ buffer: AVAudioPCMBuffer) {
+        guard let converter, let send else { return }
+        let room = AVAudioFrameCount(Double(buffer.frameLength) * heard.sampleRate / buffer.format.sampleRate) + 64
+        guard let out = AVAudioPCMBuffer(pcmFormat: heard, frameCapacity: room) else { return }
+        var given = false
+        var failed: NSError?
+        let status = converter.convert(to: out, error: &failed) { _, state in
+            if given {
+                state.pointee = .noDataNow
+                return nil
+            }
+            given = true
+            state.pointee = .haveData
+            return buffer
+        }
+        guard status != .error, out.frameLength > 0, let samples = out.int16ChannelData else { return }
+        send(Data(bytes: samples[0], count: Int(out.frameLength) * 2))
+    }
+
+    /// More of the voice: 16-bit sound, played after what is already waiting.
+    func play(_ pcm: Data) {
+        guard lock.withLock({ running }) else { return }
+        let count = pcm.count / 2
+        guard count > 0,
+              let buffer = AVAudioPCMBuffer(pcmFormat: voice, frameCapacity: AVAudioFrameCount(count)),
+              let out = buffer.floatChannelData else { return }
+        buffer.frameLength = AVAudioFrameCount(count)
+        pcm.withUnsafeBytes { raw in
+            for i in 0..<count {
+                out[0][i] = Float(Int16(littleEndian: raw.loadUnaligned(fromByteOffset: i * 2, as: Int16.self))) / 32768
+            }
+        }
+        player.scheduleBuffer(buffer, completionHandler: nil)
+    }
+
+    /// The voice was cut off: what waits to be played is dropped.
+    func cut() {
+        guard lock.withLock({ running }) else { return }
+        player.stop()
+        player.play()
+    }
+
+    func stop() {
+        let was = lock.withLock { () -> Bool in
+            let was = running
+            running = false
+            return was
+        }
+        guard was else { return }
+        engine.inputNode.removeTap(onBus: 0)
+        player.stop()
+        engine.stop()
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+}

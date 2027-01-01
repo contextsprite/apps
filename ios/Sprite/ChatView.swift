@@ -117,6 +117,7 @@ struct Conversation: View {
     /// Whether this conversation is the page in front.
     @State private var shown = true
     @StateObject private var recorder = VoiceRecorder()
+    @ObservedObject private var call = CallModel.shared
     /// A voice note is being written down.
     @State private var hearing = false
 
@@ -134,6 +135,7 @@ struct Conversation: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) { heading }
+                ToolbarItem(placement: .topBarTrailing) { handset }
                 ToolbarItem(placement: .topBarTrailing) { more }
             }
             // Asked on the page, not on the menu, which is gone by the time it shows.
@@ -144,6 +146,16 @@ struct Conversation: View {
             .onChange(of: picked) { attachPicked() }
             .fileImporter(isPresented: $pickingFiles, allowedContentTypes: [.pdf, .commaSeparatedText, .text, .image], allowsMultipleSelection: true) { result in
                 if case .success(let urls) = result { for url in urls { attach(url) } }
+            }
+            // A call in this conversation is the whole screen.
+            .fullScreenCover(isPresented: Binding(get: { call.on && call.thread == thread }, set: { _ in })) {
+                CallView()
+            }
+            .onChange(of: call.problem) {
+                if let said = call.problem {
+                    problem = said
+                    call.problem = nil
+                }
             }
             .fullScreenCover(isPresented: $camera) {
                 CameraPicker { image in
@@ -183,6 +195,21 @@ struct Conversation: View {
     }
 
     /// What is seldom wanted, behind one button: a new thread, and forgetting this one.
+    /// Talk with Sprite out loud, in this conversation. One call at a time.
+    @ViewBuilder
+    private var handset: some View {
+        if hasModel {
+            Button {
+                hideKeyboard()
+                Task { await call.start(model, thread: thread, title: title) }
+            } label: {
+                Image(systemName: "phone")
+            }
+            .disabled(call.on)
+            .accessibilityLabel("Talk with Sprite")
+        }
+    }
+
     private var more: some View {
         Menu {
             if thread.isEmpty {

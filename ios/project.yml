@@ -17,7 +17,8 @@ settings:
     DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO
     CURRENT_PROJECT_VERSION: "1"
     # The app's bundle id; the notification extension's is this plus ".notify",
-    # the share extension's this plus ".share", the AutoFill extension's this plus ".fill".
+    # the share extension's this plus ".share", the AutoFill extension's this plus ".fill",
+    # the Live Activity's this plus ".live".
     SPRITE_BUNDLE_ID: app.contextsprite.sprite
 targets:
   Sprite:
@@ -25,6 +26,8 @@ targets:
     platform: iOS
     sources:
       - Sprite
+      # What the app and the call's Live Activity both know of a call.
+      - SpriteLive/CallActivity.swift
       - path: ../bindings/swift/sprite_core.swift
         group: Generated
     dependencies:
@@ -32,6 +35,9 @@ targets:
         embed: false
       - sdk: Security.framework
       - sdk: SystemConfiguration.framework
+      # A call on the lock screen and in the Dynamic Island. iPhone and iPad only.
+      - target: SpriteLive
+        platformFilter: iOS
       # Answers a restarted box's push in the background. iPhone and iPad only.
       - target: SpriteNotify
         platformFilter: iOS
@@ -65,7 +71,7 @@ targets:
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         LSApplicationCategoryType: public.app-category.productivity
         NSCameraUsageDescription: Sprite uses the camera to scan the code your Sprite box shows when you set it up, and to take a photo you send to your box in a conversation.
-        NSMicrophoneUsageDescription: Sprite uses the microphone to record a voice note you send to your own Sprite box in a conversation.
+        NSMicrophoneUsageDescription: Sprite uses the microphone when you talk with your own Sprite box in a call, and to record a voice note you send to it in a conversation.
         NSSpeechRecognitionUsageDescription: Sprite writes down what you say in a voice note on this device, so your box can read it. The sound is not sent anywhere to be recognised.
         NSLocalNetworkUsageDescription: Sprite talks to your Sprite box on your home network.
         NSCalendarsFullAccessUsageDescription: With Calendar on, Sprite puts the appointments and deadlines your own Sprite box finds in your mail into your calendar.
@@ -74,7 +80,9 @@ targets:
         NSHealthUpdateUsageDescription: Sprite only reads from Health and never writes to it.
         NSLocationWhenInUseUsageDescription: With the Location plugin on, Sprite sends where this phone is to your own Sprite box, and nowhere else.
         NSLocationAlwaysAndWhenInUseUsageDescription: With the Location plugin on, Sprite sends where this phone is to your own Sprite box, also while the app is closed, so assistants and workflows you allow can know when you arrive or leave. It goes nowhere else.
-        UIBackgroundModes: [location]
+        # A call goes on while the phone is locked or another app is in front.
+        UIBackgroundModes: [location, audio]
+        NSSupportsLiveActivities: true
         CFBundleURLTypes:
           - CFBundleURLName: app.contextsprite
             CFBundleURLSchemes: [sprite]
@@ -175,6 +183,26 @@ targets:
           NSExtensionAttributes:
             ASCredentialProviderExtensionCapabilities:
               ProvidesTextToInsert: true
+  SpriteLive:
+    type: app-extension
+    platform: iOS
+    sources:
+      - SpriteLive
+    dependencies:
+      - sdk: SwiftUI.framework
+      - sdk: WidgetKit.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(SPRITE_BUNDLE_ID).live
+        SUPPORTS_MACCATALYST: NO
+    info:
+      path: SpriteLive/Info.plist
+      properties:
+        CFBundleDisplayName: Sprite
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
   SpriteTests:
     type: bundle.unit-test
     platform: iOS
