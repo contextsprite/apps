@@ -1,0 +1,76 @@
+name: cache
+# Compiles the Rust dependencies on main and keeps them, and nothing else:
+# no tests, no release. A pull request can only use what was kept on main
+# or by itself, so without this each new one compiles everything again.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'core/**'
+      - '**/Cargo.toml'
+      - 'Cargo.lock'
+      - 'tools/uniffi-bindgen/**'
+      - 'scripts/build-ios.sh'
+      - '.github/actions/**'
+      - '.github/workflows/cache.yml'
+  # GitHub drops what nobody used for a week, and a new Rust needs a new
+  # cache. When all is still there this takes a minute.
+  schedule:
+    - cron: '17 3 * * 1,4'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cache
+  cancel-in-progress: false
+
+# The shared keys are the ones ci.yml reads.
+jobs:
+  apple:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/apple-core
+
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - id: cache
+        uses: Swatinem/rust-cache@v2
+        with: { shared-key: core }
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev librsvg2-dev
+          cargo test --workspace --locked --no-run
+
+  desktop-mac:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - id: cache
+        uses: Swatinem/rust-cache@v2
+        with: { shared-key: desktop-mac }
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: cargo build -p sprite-desktop --locked
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: "aarch64-linux-android,x86_64-linux-android" }
+      - id: cache
+        uses: Swatinem/rust-cache@v2
+        with: { shared-key: android }
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          command -v cargo-ndk || cargo install cargo-ndk --locked
+          cargo ndk -t arm64-v8a -t x86_64 build -p sprite-core --release
+          cargo build -p sprite-core -p uniffi-bindgen

@@ -15,7 +15,7 @@ enum NoticeDestination: String {
         if source == "update" { return .updates }
         // Backups are a page under Your box.
         if source == "backup" { return .box }
-        // Mind lists workflow questions, proposal reviews and approvals.
+        // Today lists workflow questions, proposal reviews and approvals.
         if hasRun || source.hasPrefix("agent:") || source.hasPrefix("workflow:") || source == "approval" {
             return .today
         }

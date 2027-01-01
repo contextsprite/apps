@@ -1,0 +1,5 @@
+[patch."https://github.com/contextsprite/hub"]
+sprite-notes = { path = "../hub/crates/sprite-notes" }
+sprite-proto = { path = "../hub/crates/sprite-proto" }
+sprited = { path = "../hub/crates/sprited" }
+sprite-testkit = { path = "../hub/crates/sprite-testkit" }

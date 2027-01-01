@@ -210,8 +210,16 @@ targets:
     sources:
       - SpriteTests
       - Sprite/NoticeDestination.swift
+      - Sprite/Desk.swift
+      - path: ../bindings/swift/sprite_core.swift
+        group: Generated
       - path: Sprite/BrowserExecutor.js
         buildPhase: resources
+    dependencies:
+      - framework: build/SpriteCore.xcframework
+        embed: false
+      - sdk: Security.framework
+      - sdk: SystemConfiguration.framework
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES

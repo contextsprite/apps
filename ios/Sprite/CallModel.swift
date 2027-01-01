@@ -28,9 +28,14 @@ final class CallModel: ObservableObject {
     /// Why the last call did not start or ended badly, until it is shown.
     @Published var problem: String?
 
+    private var starting = false
     private var call: Call?
     private var audio: CallAudio?
     private var why: String?
+    /// The conversation was made for this call, and whether anything was said in it.
+    private var fresh = false
+    private var said = false
+    private weak var app: AppModel?
     private var watching: [NSObjectProtocol] = []
 
     /// How it stands, in a word or two.
@@ -57,14 +62,32 @@ final class CallModel: ObservableObject {
         #endif
     }
 
-    /// Start a call in a conversation.
-    func start(_ model: AppModel, thread: String, title: String) async {
-        guard !on else { return }
+    /// Start a call in a conversation. With none yet, one is made for it
+    /// and `kept` is told which; it is not kept if nothing gets said.
+    func start(_ model: AppModel, thread open: String?, title: String, kept: @escaping (String) -> Void) async {
+        guard !on, !starting else { return }
+        starting = true
+        defer { starting = false }
         problem = nil
         guard await AVCaptureDevice.requestAccess(for: .audio) else {
             problem = "Sprite may not use the microphone. Allow it in Settings, under Sprite."
             return
         }
+        let thread: String
+        if let open {
+            thread = open
+        } else {
+            do {
+                thread = try await model.core { try $0.newThread() }.id
+            } catch {
+                problem = model.text(error)
+                return
+            }
+            kept(thread)
+        }
+        app = model
+        fresh = open == nil
+        said = false
         on = true
         self.thread = thread
         self.title = title
@@ -129,9 +152,10 @@ final class CallModel: ObservableObject {
         case .listening: phase = .listening
         case .thinking: phase = .thinking
         case .speaking: phase = .speaking
-        case .heard(let text, _):
+        case .heard(let text, let last):
             caption = text
             mine = true
+            if last { said = true }
         case .said(let text):
             caption = text
             mine = false
@@ -157,6 +181,15 @@ final class CallModel: ObservableObject {
         on = false
         UIApplication.shared.isIdleTimerDisabled = false
         endActivity()
+        // A conversation made for the call, with nothing said in it, is not kept.
+        if fresh, !said, let app {
+            let id = thread
+            Task {
+                _ = try? await app.core { try $0.forgetChat(thread: id) }
+                if app.chat.thread == id { app.freshConversation() }
+            }
+        }
+        fresh = false
     }
 
     // MARK: - On the lock screen and in the Dynamic Island

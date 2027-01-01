@@ -28,14 +28,22 @@ final class AppModel: ObservableObject {
     @Published var showUpdates = false
     /// What the box says about a newer version of itself.
     @Published var boxUpdate: UpdateInfo?
-    /// The tab showing: 0 Mind, 1 the box and its settings, 4 the conversation.
+    /// The tab showing: 0 Today, 2 Mind, 4 the conversation, 1 the box.
     @Published var tab = 4
-    /// The pages open under Settings, so other screens can lead into one.
+    /// Settings is a sheet over whatever is showing; these are the pages
+    /// open in it, so other screens can lead into one.
+    @Published var showSettings = false
     @Published var settingsPath = NavigationPath()
+    /// The pages open on the Box tab.
+    @Published var boxPages: [BoxPlace] = []
     @Published var chatPath = NavigationPath()
+    /// The conversation on the Sprite tab.
+    @Published var chat = OpenChat()
+    /// Something is written there and not sent: it is not left for another.
+    var drafting = false
     /// The person is saying something went wrong: the sheet for it is up.
     @Published var reporting: ProblemDraft?
-    /// The threads beside the main conversation.
+    /// Every conversation the box keeps, archived ones too.
     @Published var threads: [ThreadRow] = []
     /// The views the person can open, and the one that is open.
     @Published var views: [ViewRow] = []
@@ -44,15 +52,41 @@ final class AppModel: ObservableObject {
     @Published var goals: [GoalRow] = []
     /// What is on Sprite's mind; nil on a box from before it kept that.
     @Published var mind: MindPage?
+    /// What was answered or put away today; empty on a box from before it kept that.
+    private var doneToday: [DoneRow] = []
+    /// What there is to decide on Today, and what came of it.
+    @Published private(set) var desk = Desk()
+    private var deskTask: Task<Void, Never>?
+    /// The box has said once what there is today.
+    @Published private(set) var todayLoaded = false
+    /// What the person said on a card on Mind since the app started, by its id.
+    @Published var toldOnMind: [String: String] = [:]
+    /// A few words that go away by themselves.
+    @Published var toast: Toast?
     /// Something just put away or off, while that can still be undone.
     @Published var leaving: Leaving?
     private var leavingTask: Task<Void, Never>?
 
     struct Leaving: Equatable {
-        let thing: MindRow
+        let thing: Ask
         /// Back tomorrow; otherwise it is put away.
         let later: Bool
     }
+
+    struct Toast {
+        let id = UUID()
+        let text: String
+        var undo: (() async -> Void)?
+    }
+
+    /// The conversation that is open. A new one has no thread until
+    /// something is said in it; the key tells one visit from another.
+    struct OpenChat {
+        var key = UUID()
+        var thread: String?
+        var title = ""
+    }
+
     @Published var shownView: ViewLink?
     /// The kinds of source this box has, and the ones this person set up.
     @Published var plugins: [ConnectorRow] = []
@@ -394,7 +428,10 @@ final class AppModel: ObservableObject {
                     }
                     // The box also stirs when an assistant asks for something.
                     if let asks = try? sprite.approvals() {
-                        await MainActor.run { self?.approvals = asks }
+                        await MainActor.run {
+                            self?.approvals = asks
+                            self?.lookAgain()
+                        }
                     }
                 } catch {
                     try? await Task.sleep(for: .seconds(5))
@@ -405,6 +442,7 @@ final class AppModel: ObservableObject {
 
     func loadApprovals() async {
         if let asks = try? await core({ try $0.approvals() }) { approvals = asks }
+        lookAgain()
     }
 
     /// The installed plugins the box's index has a newer version of.
@@ -427,22 +465,24 @@ final class AppModel: ObservableObject {
 
     /// Answer a run: yes or no to its question, or a word its message offered.
     func reply(run: String, word: String) async {
-        do {
-            if run.hasPrefix(NoticeDestination.deviceRun) {
-                // "Allow a new device?" is answered to the device, not to a run.
-                let id = String(run.dropFirst(NoticeDestination.deviceRun.count))
-                // Only these two words answer it; any other is ignored, as
-                // the notification's buttons are in the core.
-                switch word {
-                case "allow": try await core { try $0.allowDevice(id: id) }
-                case "refuse": try await core { try $0.refuseDevice(id: id) }
-                default: return
-                }
-            } else {
-                _ = try await core { try $0.replyRun(run: run, word: word) }
-            }
-        } catch { show(error) }
+        do { try await send(word, to: run) } catch { show(error) }
         await loadOverview()
+    }
+
+    private func send(_ word: String, to run: String) async throws {
+        if run.hasPrefix(NoticeDestination.deviceRun) {
+            // "Allow a new device?" is answered to the device, not to a run.
+            let id = String(run.dropFirst(NoticeDestination.deviceRun.count))
+            // Only these two words answer it; any other is ignored, as
+            // the notification's buttons are in the core.
+            switch word {
+            case "allow": try await core { try $0.allowDevice(id: id) }
+            case "refuse": try await core { try $0.refuseDevice(id: id) }
+            default: return
+            }
+        } else {
+            _ = try await core { try $0.replyRun(run: run, word: word) }
+        }
     }
 
     /// The zone this phone last told the box it is in, in minutes east of UTC.
@@ -516,16 +556,12 @@ final class AppModel: ObservableObject {
         if let found = try? await core({ try $0.model() }) { modelInfo = found }
         if let list = try? await core({ try $0.assistants() }) { assistants = list.filter { !$0.revoked } }
         if let list = try? await core({ try $0.accessLog(limit: 8) }) { activity = list }
-        if let list = try? await core({ try $0.workflows() }) { workflows = list }
         if let list = try? await core({ try $0.readyWorkflows() }) { ready = list }
-        if let list = try? await core({ try $0.notices(limit: 20) }) { notices = list }
-        if let list = try? await core({ try $0.cards() }) { cards = list }
-        await loadMind()
+        await loadToday()
         if let list = try? await core({ try $0.views() }) { views = list }
         if let list = try? await core({ try $0.todo() }) { todo = list }
         await CalendarKeeper.shared.run(self)
         if let list = try? await core({ try $0.goals() }) { goals = list }
-        await loadApprovals()
         await sendZone()
         // Places named from chat are watched from here on.
         await location.loadPlaces()
@@ -550,46 +586,133 @@ final class AppModel: ObservableObject {
         await loadOverview()
     }
 
-    func loadMind() async {
+    // MARK: Today and Mind
+
+    /// What Today and Mind are made of, and nothing else, so that what
+    /// came of an answer shows soon.
+    func loadToday() async {
+        if let list = try? await core({ try $0.workflows() }) { workflows = list }
+        if let list = try? await core({ try $0.notices(limit: 20) }) { notices = list }
+        if let list = try? await core({ try $0.cards() }) { cards = list }
+        if let list = try? await core({ try $0.approvals() }) { approvals = list }
+        if let list = try? await core({ try $0.doneToday() }) { doneToday = list }
         if let page = try? await core({ try $0.mind() }), page != mind { mind = page }
+        if !offline && !locked { todayLoaded = true }
+        lookAgain()
     }
 
-    /// The person's word on something on Sprite's mind. When it goes on in
-    /// a conversation, that opens. False: the word did not arrive.
-    @discardableResult
-    func answer(mind thing: MindRow, word: String, picked: [String] = []) async -> Bool {
-        do {
-            let (id, title) = (thing.id, thing.line)
-            let thread = try await core { try $0.answerMind(id: id, word: word, picked: picked) }
-            await loadOverview()
-            if !thread.isEmpty { openThread(thread, title: title) }
-            return true
-        } catch {
-            show(error)
-            await loadMind()
-            return false
+    /// Work out again what there is to decide and what is done. A card
+    /// that has said what came of it moves a moment later.
+    private func lookAgain() {
+        deskTask?.cancel()
+        desk.look(at: Desk.Page(mind: mind, done: doneToday, approvals: approvals, workflows: workflows, cards: cards, notices: notices, leaving: leaving?.thing.id), now: .now)
+        guard let next = desk.nextLook else { return }
+        deskTask = Task {
+            guard (try? await Task.sleep(for: .seconds(max(0, next.timeIntervalSinceNow) + 0.05))) != nil else { return }
+            withAnimation(.snappy) { lookAgain() }
         }
+    }
+
+    /// The notices that ask nothing and have no card of their own.
+    var told: [NoticeRow] {
+        let shown = Set(cards.map(\.run).filter { !$0.isEmpty })
+        return notices.filter { ($0.run.isEmpty || $0.choices.isEmpty) && !shown.contains($0.run) }
+    }
+
+    /// The person's word on a card. What comes of it shows on the card;
+    /// an error means the word did not arrive.
+    func answer(_ ask: Ask, word: String, picked: [String] = []) async throws {
+        let id = ask.id
+        var thread = ""
+        switch ask.kind {
+        case .mind, .missing:
+            thread = try await core { try $0.answerMind(id: id, word: word, picked: picked) }
+        case .approval:
+            _ = try await core { try $0.answerApproval(id: String(id.dropFirst("approval:".count)), approve: word == "yes") }
+        case .workflow:
+            let workflow = String(id.dropFirst("workflow:".count))
+            if word == "yes" {
+                _ = try await core { try $0.enableWorkflow(id: workflow, enabled: true) }
+                // What it tells and asks reaches this phone as notifications.
+                await enableNotices()
+            } else {
+                try await core { try $0.removeWorkflow(id: workflow) }
+            }
+        case .run:
+            try await send(word, to: id)
+        }
+        desk.answered(ask, word: word, picked: picked, thread: thread, now: .now)
+        await loadToday()
+    }
+
+    /// Something said about a thing on Mind.
+    func tell(_ ask: Ask, _ word: String) async throws {
+        let id = ask.id
+        let thread = try await core { try $0.answerMind(id: id, word: word, picked: []) }
+        toldOnMind[id] = word
+        await loadToday()
+        // A box from before cards kept what is said on them: it is a conversation there.
+        if !thread.isEmpty, mind?.things.first(where: { $0.id == id })?.talk.thread.isEmpty ?? true { openThread(thread, title: ask.line) }
+    }
+
+    /// Take an answer back: it asks again.
+    func undo(_ id: String) async {
+        do {
+            doneToday = try await core { try $0.undoDone(id: id) }
+            desk.letGo(id)
+        } catch { show(error) }
+        await loadToday()
+    }
+
+    func writing(on id: String, _ now: Bool) {
+        if now { desk.writing.insert(id) } else { desk.writing.remove(id) }
+        lookAgain()
+    }
+
+    func leftToday() {
+        desk.left()
+        lookAgain()
+    }
+
+    func lookedAtDone() { desk.lookedAtDone() }
+
+    /// What went on on a card, as a conversation: only ever by the person's choice.
+    func continueInChat(_ thread: String, title: String) async {
+        do {
+            _ = try await core { try $0.cardToConversation(thread: thread) }
+            await loadThreads()
+            openThread(thread, title: title)
+        } catch { show(error) }
+    }
+
+    func say(_ text: String, undo: (() async -> Void)? = nil) {
+        withAnimation(.snappy) { toast = Toast(text: text, undo: undo) }
     }
 
     func answer(guess id: String, word: String) async {
         do { _ = try await core { try $0.answerMind(id: id, word: word, picked: []) } } catch { show(error) }
-        await loadMind()
+        await loadToday()
     }
 
     /// Take it off the page at once, and tell the box after a few seconds
     /// in which it can be undone. One at a time: the one before goes first.
-    func leave(mind thing: MindRow, later: Bool) {
+    func leave(_ thing: Ask, later: Bool) {
         leavingTask?.cancel()
         // Without a task the one before is on its way to the box already.
         let before = leavingTask == nil ? nil : leaving
         let now = Leaving(thing: thing, later: later)
-        leaving = now
+        withAnimation(.snappy) {
+            leaving = now
+            desk.letGo(thing.id)
+            lookAgain()
+        }
         leavingTask = Task {
             if let before, before != now { await tell(before) }
             guard (try? await Task.sleep(for: .seconds(5))) != nil, leaving == now else { return }
             leavingTask = nil
             await tell(now)
             if leaving == now { leaving = nil }
+            lookAgain()
         }
     }
 
@@ -598,32 +721,70 @@ final class AppModel: ObservableObject {
         task.cancel()
         leavingTask = nil
         leaving = nil
+        lookAgain()
     }
 
     private func tell(_ left: Leaving) async {
         let id = left.thing.id
         if left.later {
-            do { mind = try await core { try $0.laterMind(id: id) } } catch {
-                show(error)
-                await loadMind()
-            }
+            do { mind = try await core { try $0.laterMind(id: id) } } catch { show(error) }
         } else if left.thing.own || id.hasPrefix("run_") {
             await putAway(mind: id)
         } else {
             // A suggestion: putting it away is a no.
             await answer(guess: id, word: "no")
         }
+        await loadToday()
     }
 
     func putAway(mind id: String) async {
         do { mind = try await core { try $0.putAwayMind(id: id) } } catch {
             show(error)
-            await loadMind()
+            await loadToday()
         }
     }
 
+    // MARK: Conversations
+
     func loadThreads() async {
-        if let list = try? await core({ try $0.threads() }), list != threads { threads = list }
+        if let list = try? await core({ try $0.conversations(find: "") }), list != threads { threads = list }
+    }
+
+    /// The app opened: the conversation they were in just now, or a new one.
+    func startChat() async {
+        await loadThreads()
+        guard chat.thread == nil, !drafting, let last = Conversations(all: threads).fresh(now: .now) else { return }
+        chat = OpenChat(thread: last.id, title: last.title)
+    }
+
+    /// Show a new conversation. It is kept from the first thing said in it.
+    func freshConversation() {
+        chatPath = NavigationPath()
+        if chat.thread != nil { chat = OpenChat() }
+        showSettings = false
+        tab = 4
+    }
+
+    /// The person was away for a while: what they come back to is new.
+    func backAfter(_ away: TimeInterval) {
+        guard away > Conversations.justNow, chat.thread != nil, !drafting else { return }
+        chatPath = NavigationPath()
+        chat = OpenChat()
+    }
+
+    func archive(conversation id: String, _ archived: Bool) async {
+        do { _ = try await core { try $0.archiveConversation(id: id, archived: archived) } } catch { return show(error) }
+        if archived, chat.thread == id { chat = OpenChat() }
+        await loadThreads()
+        guard archived else { return say("Conversation brought back") }
+        say("Conversation archived") { [weak self] in await self?.archive(conversation: id, false) }
+    }
+
+    func delete(conversation id: String) async {
+        do { try await core { try $0.forgetChat(thread: id) } } catch { return show(error) }
+        if chat.thread == id { chat = OpenChat() }
+        await loadThreads()
+        say("Conversation deleted")
     }
 
     /// Called only by the active paired view. Retry on the next foreground
@@ -644,8 +805,9 @@ final class AppModel: ObservableObject {
         }
 
         let wantsBox = destination == .box || destination == .updates
-        if browser.showing || showAssistants || showUpdates || showApprovals || shownView != nil || (showBox && !wantsBox) {
+        if browser.showing || showSettings || showAssistants || showUpdates || showApprovals || shownView != nil || (showBox && !wantsBox) {
             browser.showing = false
+            showSettings = false
             showAssistants = false
             showUpdates = false
             showApprovals = false
@@ -656,14 +818,9 @@ final class AppModel: ObservableObject {
         AppDelegate.pendingTap = nil
         switch destination {
         case .chat:
-            if let thread = tap.thread, !thread.isEmpty {
-                openThread(thread, title: tap.title)
-            } else {
-                chatPath = NavigationPath()
-                tab = 4
-            }
+            if let thread = tap.thread { openThread(thread, title: tap.title) } else { tab = 4 }
         case .box, .updates:
-            settingsPath = NavigationPath()
+            boxPages = []
             tab = 1
             boxPath = destination == .updates ? [.updates] : []
             showBox = true
@@ -675,12 +832,25 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// Show a thread, from anywhere in the app.
+    /// Show a conversation, from anywhere in the app.
     func openThread(_ id: String, title: String) {
-        var path = NavigationPath()
-        path.append(ThreadLink(id: id, title: title))
-        chatPath = path
+        chatPath = NavigationPath()
+        if chat.thread != id { chat = OpenChat(thread: id, title: title) }
+        showSettings = false
         tab = 4
+    }
+
+    /// What was open over Settings goes with it.
+    func settingsClosed() {
+        showAssistants = false
+        showBox = false
+        showUpdates = false
+        settingsPath = NavigationPath()
+    }
+
+    /// How many things on the box are not working.
+    var troubles: Int {
+        sources.filter { $0.state == "trouble" }.count + ((modelInfo?.trouble.isEmpty ?? true) ? 0 : 1)
     }
 
     /// Show a page under Settings, from anywhere in the app.
@@ -688,7 +858,7 @@ final class AppModel: ObservableObject {
         var path = NavigationPath()
         path.append(page)
         settingsPath = path
-        tab = 1
+        showSettings = true
     }
 
     /// A `sprite://` link opened from outside the app.

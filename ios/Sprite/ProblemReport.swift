@@ -151,14 +151,11 @@ struct ProblemsView: View {
         switch report.about {
         case .answer(let thread, _):
             if thread.isEmpty {
-                Button("Open the conversation") {
-                    model.chatPath = NavigationPath()
-                    model.tab = 4
-                }.font(.caption).buttonStyle(.borderless)
+                Button("Open the conversation") { model.openThread("", title: "Earlier with Sprite") }.font(.caption).buttonStyle(.borderless)
             } else if let found = model.threads.first(where: { $0.id == thread }) {
-                Button("Open the thread") { model.openThread(found.id, title: found.title) }.font(.caption).buttonStyle(.borderless)
+                Button("Open the conversation") { model.openThread(found.id, title: found.title) }.font(.caption).buttonStyle(.borderless)
             } else {
-                Text("The thread is gone").font(.caption).foregroundStyle(.secondary)
+                Text("The conversation is gone").font(.caption).foregroundStyle(.secondary)
             }
         case .run(let id):
             if let found = runs[id] {
