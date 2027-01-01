@@ -140,6 +140,13 @@ final class CallAudio: @unchecked Sendable {
             try AVAudioSession.sharedInstance().setActive(true)
             engine.prepare()
             try engine.start()
+            // The player still counts itself as playing from before the stop, and
+            // playing it again does nothing: it is stopped first, as after a cut.
+            lock.withLock {
+                spoken.removeAll()
+                playhead = 0
+            }
+            player.stop()
             player.play()
             note(why + ": started again")
         } catch {
