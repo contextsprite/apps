@@ -12,6 +12,8 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD as BASE64;
 use sprite_core::{LeaseOutcome, SecretStore, Sprite, SpriteError, answer_lease_unwoken};
 use tauri::Manager;
 
@@ -37,8 +39,10 @@ fn device_name() -> String {
     if let Some(name) = std::env::var("SPRITE_DESKTOP_NAME").ok().filter(|n| !n.trim().is_empty()) {
         return name.trim().to_string();
     }
-    let host = std::fs::read_to_string("/etc/hostname").unwrap_or_default();
-    match host.trim() {
+    // The system's own name for the machine, on Linux and on a Mac.
+    let host = sysinfo::System::host_name().unwrap_or_default();
+    // A Mac's name ends in ".local".
+    match host.trim().trim_end_matches(".local") {
         "" => "Desktop".into(),
         host => format!("Desktop ({host})"),
     }
@@ -46,7 +50,24 @@ fn device_name() -> String {
 
 /// Secrets in the desktop's keyring (the Secret Service: GNOME Keyring,
 /// KWallet, KeePassXC), one entry each.
+///
+/// Values are kept as one line of base64. GNOME Keyring without a password is
+/// a plain text file, and it reads the `\n` inside our JSON back as a real
+/// line break: the next time it saves, the whole file is unreadable, with
+/// every other app's secrets in it.
 struct Keyring;
+
+/// In front of an encoded value. One without it is from an older version.
+const ENCODED: &str = "b64:";
+
+fn encoded(value: &[u8]) -> Vec<u8> {
+    format!("{ENCODED}{}", BASE64.encode(value)).into_bytes()
+}
+
+/// The value inside an entry, or nothing when it is from an older version.
+fn decoded(kept: &[u8]) -> Option<Vec<u8>> {
+    BASE64.decode(kept.strip_prefix(ENCODED.as_bytes())?).ok()
+}
 
 impl Keyring {
     /// Whether a keyring answers: one entry written, read back and removed.
@@ -60,10 +81,16 @@ impl Keyring {
 
 impl SecretStore for Keyring {
     fn get(&self, name: String) -> Option<Vec<u8>> {
-        keyring::Entry::new(SERVICE, &name).ok()?.get_secret().ok()
+        let kept = keyring::Entry::new(SERVICE, &name).ok()?.get_secret().ok()?;
+        if let Some(value) = decoded(&kept) {
+            return Some(value);
+        }
+        // From an older version: kept again, encoded.
+        self.set(name, kept.clone());
+        Some(kept)
     }
     fn set(&self, name: String, value: Vec<u8>) {
-        if let Err(e) = keyring::Entry::new(SERVICE, &name).and_then(|entry| entry.set_secret(&value)) {
+        if let Err(e) = keyring::Entry::new(SERVICE, &name).and_then(|entry| entry.set_secret(&encoded(&value))) {
             eprintln!("sprite-desktop: the keyring did not keep `{name}`: {e}");
         }
     }
@@ -465,5 +492,39 @@ mod zoom_tests {
         let reloaded = Zoom::with_system_scale(dir.path().to_path_buf(), 1.3636);
         assert_eq!(reloaded.level(), 1.1);
         assert!((reloaded.effective() - (1.1 / 1.3636)).abs() < 1e-6);
+    }
+}
+
+#[cfg(test)]
+mod keyring_tests {
+    use super::*;
+
+    #[test]
+    fn kept_values_are_one_plain_line_and_come_back_whole() {
+        for value in [br#"{"cert":"AAA\nBBB"}"#.as_slice(), b"two\nlines", &[0xff, b'\n', b'\\', 0], b""] {
+            let kept = encoded(value);
+            assert!(kept.iter().all(|b| b.is_ascii_graphic() && *b != b'\\'));
+            assert_eq!(decoded(&kept).as_deref(), Some(value));
+        }
+        assert_eq!(decoded(br#"{"cert":"AAA"}"#), None);
+    }
+
+    /// Writes to the keyring of the session it runs in, so only by hand, in
+    /// a session of its own: `dbus-run-session` with another home folder.
+    #[test]
+    #[ignore]
+    fn an_entry_from_an_older_version_is_read_and_encoded() {
+        let entry = keyring::Entry::new(SERVICE, "older").unwrap();
+        let old = br#"{"cert":"AAA"}"#;
+        entry.set_secret(old).unwrap();
+        assert_eq!(Keyring.get("older".into()).as_deref(), Some(old.as_slice()));
+        assert_eq!(entry.get_secret().unwrap(), encoded(old));
+        assert_eq!(Keyring.get("older".into()).as_deref(), Some(old.as_slice()));
+        // What a keyring without a password does not give back as it was.
+        let escaped = br#"{"cert":"AAA\nBBB"}"#;
+        Keyring.set("older".into(), escaped.to_vec());
+        assert_eq!(Keyring.get("older".into()).as_deref(), Some(escaped.as_slice()));
+        Keyring.remove("older".into());
+        assert!(Keyring.get("older".into()).is_none());
     }
 }

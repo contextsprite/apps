@@ -1,5 +1,35 @@
 # Sprite on a desktop
 
+## Installing
+
+The packages are on the repository's Releases page, under "Sprite desktop".
+
+- **Any Linux:** `Sprite_<version>_amd64.AppImage`. Make it executable (`chmod +x`) and run it.
+  It carries what it needs except FUSE, which most systems have.
+- **Debian, Ubuntu:** `sudo apt install ./Sprite_<version>_amd64.deb`
+- **Fedora, openSUSE:** `sudo dnf install ./Sprite-<version>-1.x86_64.rpm`
+- **A Mac (Apple silicon or Intel, macOS 12 or later):** open `Sprite_<version>_universal.dmg`
+  and drag Sprite to Applications.
+
+On Linux the app keeps its keys in the desktop's keyring (GNOME Keyring, KWallet or
+KeePassXC, over the Secret Service). With no keyring running it still works, and asks to
+be joined again each time it starts. On a Mac the keys are in the login keychain.
+
+The deb and rpm put the program at `/usr/bin/sprite-desktop`, which is the command the
+capture keys below call. With the AppImage, link it under that name somewhere on your
+PATH, for example `ln -s ~/Applications/Sprite_<version>_amd64.AppImage ~/.local/bin/sprite-desktop`.
+
+### Building the packages yourself
+
+```
+cd desktop
+npx @tauri-apps/cli@2 build                      # Linux: AppImage, deb and rpm
+npx @tauri-apps/cli@2 build --target universal-apple-darwin   # a Mac: app and dmg
+```
+
+They are written under `target/release/bundle/`. A release is built by
+`.github/workflows/desktop.yml` from a tag `desktop-vX.Y.Z`, into a draft release.
+
 ## Capture from anywhere
 
 With the app running, `sprite-desktop capture note` or `sprite-desktop capture task`

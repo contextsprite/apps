@@ -40,19 +40,26 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       apple: ${{ steps.look.outputs.apple }}
+      desktop: ${{ steps.look.outputs.desktop }}
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
       - id: look
         run: |
           set -euo pipefail
-          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then echo "apple=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then echo "apple=true" >> "$GITHUB_OUTPUT"; echo "desktop=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           base="${{ github.event.pull_request.base.sha }}"
           changed="$(git diff --name-only "$base...HEAD")"
           if printf '%s\n' "$changed" | grep -E '^(ios/|core/|Cargo\.(toml|lock)$|scripts/build-ios\.sh$)' > /dev/null; then
             echo "apple=true" >> "$GITHUB_OUTPUT"
           else
             echo "apple=false" >> "$GITHUB_OUTPUT"
+          fi
+          # The desktop app's own code, and how it is built and packaged.
+          if printf '%s\n' "$changed" | grep -E '^(desktop/(src/|Cargo\.toml$|build\.rs$|tauri.*\.json$|capabilities/|icons/)|Cargo\.(toml|lock)$|\.github/workflows/(ci|desktop)\.yml$)' > /dev/null; then
+            echo "desktop=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "desktop=false" >> "$GITHUB_OUTPUT"
           fi
 
   ios:
@@ -77,6 +84,22 @@ jobs:
       # runner's simulator yet; the same script is tested in Chromium above.
       - uses: actions/upload-artifact@v4
         with: { name: SpriteCore.xcframework, path: ios/build/SpriteCore.xcframework }
+
+  # Linux compiles and tests the desktop app in the core job above. This is
+  # the only place a Mac compiles it before a release is built (desktop.yml).
+  desktop-mac:
+    name: desktop (Mac)
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { key: desktop }
+      # Built, not tested: the tests start a real box, and the box runs on Linux only.
+      - run: cargo build -p sprite-desktop --locked
 
   android:
     name: AAR
