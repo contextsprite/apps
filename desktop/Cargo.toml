@@ -23,6 +23,8 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 sysinfo = { version = "0.37", default-features = false, features = ["system", "disk"] }
 # A call with the box: the microphone and the speaker, through the system's own sound.
 cpal = "0.16"
+# Keeps the voice out of the microphone when it plays on a speaker: WebRTC's echo canceller, in Rust.
+sonora = "0.3"
 
 # Secrets go to the system's own store: on Linux the keyring over D-Bus (GNOME
 # Keyring, KWallet, KeePassXC), on a Mac the login keychain. Without the
