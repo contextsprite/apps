@@ -20,6 +20,16 @@ final class CallAudio: @unchecked Sendable {
     private var heardLevel = 0.0
     private var spoken: [(at: TimeInterval, loud: Double)] = []
     private var playhead: TimeInterval = 0
+    /// The voice comes at the pace of speech, a piece at a time as it is said.
+    /// Nothing of it is in hand then, and a piece that is a little late is a
+    /// hole in the sound: so it is held back for a moment before it plays, and
+    /// again each time it has run dry.
+    private var paced = false
+    private static let cushion: TimeInterval = 0.15
+
+    func pace(_ on: Bool) {
+        lock.withLock { paced = on }
+    }
     /// What the microphone side has seen in this call, for finding out why
     /// nothing is heard: the sound's form, how much came and went on, and
     /// each time the phone stopped the sound and why.
@@ -235,11 +245,24 @@ final class CallAudio: @unchecked Sendable {
             from = to
         }
         let now = ProcessInfo.processInfo.systemUptime
-        lock.withLock {
-            if playhead < now { playhead = now }
+        let held = lock.withLock { () -> Bool in
+            // Nothing is playing: a voice at the pace of speech waits a moment first.
+            let dry = playhead < now
+            if dry { playhead = now }
+            let held = dry && paced
+            if held { playhead += Self.cushion }
             for loud in pieces {
                 spoken.append((playhead, loud))
                 playhead += Double(piece) / voice.sampleRate
+            }
+            return held
+        }
+        if held {
+            let frames = AVAudioFrameCount(voice.sampleRate * Self.cushion)
+            if let quiet = AVAudioPCMBuffer(pcmFormat: voice, frameCapacity: frames), let samples = quiet.floatChannelData {
+                quiet.frameLength = frames
+                samples[0].update(repeating: 0, count: Int(frames))
+                player.scheduleBuffer(quiet, completionHandler: nil)
             }
         }
         player.scheduleBuffer(buffer, completionHandler: nil)
