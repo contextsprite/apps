@@ -2,7 +2,7 @@
 // what does is on Today. Each thing can be opened, asked about and let go.
 (() => {
   const { call, since, words } = sprite;
-  const { card, fill, button, count, h2, toChat, openNote, openChat } = sprite.cards;
+  const { card, fill, button, count, h2, openNote, openOver } = sprite.cards;
   const root = $('s-mind');
   root.classList.add('calm');
   const col = el('div', 'col');
@@ -28,7 +28,7 @@
     else if (talk.state === 'working') came = { said: said ? 'You: ' + said : 'Working on what you said\u2026', text: '' };
     const menu = [];
     if (t.note) menu.push(['Open note', () => openNote(t.note)]);
-    if (talk.thread) menu.push(['Continue in chat', () => toChat(talk.thread)]);
+    if (talk.thread) menu.push(['Open the conversation', () => openOver(talk.thread, t.line)]);
     menu.push(['Stop thinking about this', () => leave(t)]);
     return ['t:' + t.id, JSON.stringify([t, said]), () => card({
       title: t.line, line: (t.think || '').split('\n')[0], when: ago(t.at),
@@ -45,7 +45,7 @@
         await load();
         // A box from before cards kept what is said on them: it is a conversation there.
         const now = mind && mind.things.find(x => x.id === t.id);
-        if (t.sentTo && !(now && now.talk && now.talk.thread)) openChat(t.sentTo);
+        if (t.sentTo && !(now && now.talk && now.talk.thread)) openOver(t.sentTo, t.line);
       },
     })];
   }
@@ -97,7 +97,7 @@
         for (const th of mind.thoughts) {
           const what = el('div');
           what.append(words(th.text));
-          if (th.thread) what.append(button(th.came || 'Open the conversation', 'link', () => openChat(th.thread)));
+          if (th.thread) what.append(button(th.came || 'Open the conversation', 'link', () => openOver(th.thread, 'Sprite')));
           log.append(el('span', 'at', ago(th.at)), what);
         }
         return log;

@@ -321,7 +321,7 @@ private struct WasRow: View {
             if !was.text.isEmpty { Text(AttributedString(sprite: was.text)).font(.subheadline).textSelection(.enabled) }
             HStack(spacing: 12) {
                 if !was.thread.isEmpty {
-                    Button("Continue in chat") { Task { await model.continueInChat(was.thread, title: was.line) } }.buttonStyle(CalmButton(tone: .quiet))
+                    Button("Open the conversation") { model.openOver(was.thread, title: was.line) }.buttonStyle(CalmButton(tone: .quiet))
                 }
                 if was.undo { Button("Undo") { Task { await model.undo(was.id) } }.buttonStyle(CalmButton(tone: .quiet)) }
             }

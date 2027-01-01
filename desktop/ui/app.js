@@ -37,6 +37,7 @@ const sprite = {
     if (name === 'settings') return this.settings.open();
     this.settings.close();
     if (!this.order.includes(name)) return;
+    if (this.sections.chat && this.sections.chat.shut) this.sections.chat.shut();
     dismissAsk(false);
     const from = this.sections[this.current];
     if (this.current !== name && from && from.hide) from.hide();

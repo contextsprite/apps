@@ -211,6 +211,14 @@ label.set { cursor: pointer; }
 #settings .btn.red { background: none; color: var(--sprite-danger); margin-left: -12.8px; } #settings .btn.red:hover { background: var(--tint); }
 
 /* ---- Conversation ---- */
+/* What is said about a card, over the page the card is on. */
+#talk { width: min(608px, calc(100vw - 48px)); height: min(680px, calc(100vh - 64px)); padding: 0; border: 0; border-radius: 16px; background: var(--sprite-background); color: var(--sprite-text); box-shadow: 0 19.2px 64px color-mix(in srgb, var(--sprite-shade) 45%, transparent), 0 0 0 1px var(--hair); overflow: hidden; }
+#talk[open] { display: flex; flex-direction: column; }
+#talk::backdrop { background: color-mix(in srgb, var(--sprite-shade) 55%, transparent); }
+#talk > #s-chat { flex: 1; min-height: 0; }
+#talk > footer { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 25.6px 16px; }
+#talk #messages { --side: 25.6px; }
+#talk :is(#call-go, #call-view, #call-strip) { display: none; }
 #s-chat { display: flex; flex-direction: column; position: relative; font-size: 12.8px; line-height: 1.6; }
 #chat-head { flex: none; height: 54.4px; display: flex; align-items: center; justify-content: space-between; gap: 12.8px; padding: 0 25.6px; }
 #chat-title { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; line-height: 1.3; font-weight: 600; letter-spacing: -.012em; }

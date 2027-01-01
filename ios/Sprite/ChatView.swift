@@ -144,6 +144,8 @@ extension ThreadRow {
 struct Conversation: View {
     @EnvironmentObject var model: AppModel
     let open: AppModel.OpenChat
+    /// It lies over the page it was opened from, and is closed to go back there.
+    var over = false
     @State private var messages: [ChatRow] = []
     @State private var hasModel = true
     @State private var loaded = false
@@ -183,14 +185,21 @@ struct Conversation: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) { others }
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    handset
-                    if thread != nil { more }
-                    Button("New conversation", systemImage: "square.and.pencil") { model.freshConversation() }
-                        .disabled(thread == nil)
+                if over {
+                    ToolbarItem(placement: .topBarLeading) { more }
+                    ToolbarItem(placement: .topBarTrailing) { Button("Done") { model.over = nil }.fontWeight(.semibold) }
+                } else {
+                    ToolbarItem(placement: .topBarLeading) { others }
+                    ToolbarItemGroup(placement: .topBarTrailing) {
+                        handset
+                        if thread != nil { more }
+                        Button("New conversation", systemImage: "square.and.pencil") { model.freshConversation() }
+                            .disabled(thread == nil)
+                    }
                 }
             }
+            // Words not sent yet are not lost to a swipe.
+            .interactiveDismissDisabled(over && hasWords)
             // Asked on the page, not on the menu, which is gone by the time it shows.
             .confirmationDialog("Delete \u{201C}\(title)\u{201D}?", isPresented: $forgetting, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) { if let thread { Task { await model.delete(conversation: thread) } } }
@@ -218,10 +227,10 @@ struct Conversation: View {
                 .ignoresSafeArea()
             }
             .task(id: thread) { await follow() }
-            .onChange(of: hasWords) { model.drafting = hasWords }
+            .onChange(of: hasWords) { if !over { model.drafting = hasWords } }
             .onAppear {
                 shown = true
-                model.drafting = hasWords
+                if !over { model.drafting = hasWords }
             }
             .safeAreaInset(edge: .top, spacing: 0) { if model.toast != nil { ToastBar().padding(.top, 8) } }
             .onDisappear { shown = false; writing = false; recorder.cancel() }
@@ -281,10 +290,14 @@ struct Conversation: View {
 
     private var more: some View {
         Menu {
-            Button(archived ? "Bring back" : "Archive", systemImage: archived ? "tray.and.arrow.up" : "archivebox") {
-                if let thread { Task { await model.archive(conversation: thread, !archived) } }
+            if over { Button("Continue in the Sprite tab", systemImage: "bubble.left") { Task { await model.keepOver() } } }
+            // What is said on a card is no conversation of its own, and goes with the card.
+            if !over || model.threads.contains(where: { $0.id == thread }) {
+                Button(archived ? "Bring back" : "Archive", systemImage: archived ? "tray.and.arrow.up" : "archivebox") {
+                    if let thread { Task { await model.archive(conversation: thread, !archived) } }
+                }
+                Button("Delete\u{2026}", systemImage: "trash", role: .destructive) { forgetting = true }
             }
-            Button("Delete\u{2026}", systemImage: "trash", role: .destructive) { forgetting = true }
             ProblemButton(place: "Sprite")
         } label: {
             Image(systemName: "ellipsis.circle")

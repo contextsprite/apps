@@ -44,16 +44,64 @@
 
   const open = () => all.find(t => t.id === thread) || null;
 
+  // Over another page: what was open here before, to go back to.
+  const talk = $('talk');
+  let under = null;
+  const inView = () => sprite.current === 'chat' || !!under;
+
+  function write(words) {
+    $('text').value = words;
+    $('text').dispatchEvent(new Event('input'));
+  }
+
+  // A conversation that began on a card, over the page the card is on. It is
+  // not among the others until the person says so (`keep`).
+  function over(id, title, keep) {
+    if (sprite.current === 'chat') return go(id);
+    shut();
+    under = { thread, title, words: $('text').value };
+    const page = $('s-chat');
+    under.next = page.nextElementSibling;
+    talk.prepend(page);
+    page.hidden = false;
+    write('');
+    turn(id);
+    head();
+    $('talk-keep').onclick = () => (open() ? go(id) : keep());
+    talk.showModal();
+    loadChat();
+    $('text').focus();
+  }
+
+  function shut() {
+    if (!under) return;
+    const was = under, page = $('s-chat');
+    under = null;
+    talk.close();
+    was.next.before(page);
+    page.hidden = sprite.current !== 'chat';
+    turn(was.thread);
+    head();
+    write(was.words);
+    // What was said there shows on its card.
+    const here = sprite.sections[sprite.current];
+    if (here && here.news) here.news();
+  }
+  $('talk-done').onclick = shut;
+  talk.addEventListener('cancel', event => { event.preventDefault(); shut(); });
+  talk.addEventListener('click', event => { if (event.target === talk && !$('text').value.trim()) shut(); });
+
   function head() {
     if (sprite.voice) sprite.voice.mark();
     const t = open();
-    $('chat-title').textContent = thread === null ? 'New conversation' : (t && t.title) || 'New conversation';
-    const sig = JSON.stringify([thread, t && t.archived]);
+    $('chat-title').textContent = thread === null ? 'New conversation' : (t && t.title) || (under && under.title) || 'New conversation';
+    const sig = JSON.stringify([thread, t && t.archived, !!under]);
     const box = $('chat-menu');
     if (box._sig === sig) return;
     box._sig = sig;
     box.replaceChildren();
-    if (thread === null) return;
+    // What is said on a card goes with the card.
+    if (thread === null || (under && !t)) return;
     box.append(menu([
       t && t.archived ? ['Bring back', () => archive(thread, false)] : ['Archive', () => archive(thread, true)],
       ['Delete\u2026', () => remove(thread), 'red'],
@@ -513,10 +561,12 @@
     mark: draw,
     async news() {
       await loadList();
-      if (sprite.current === 'chat' && !saying) await loadChat();
+      if (inView() && !saying) await loadChat();
     },
     // From another page: the conversation something goes on in.
-    open(id) { turn(id); },
+    open(id) { shut(); turn(id); },
+    over,
+    shut,
     go,
     // For a call: the open conversation, kept from now on even with nothing said yet.
     thread: () => thread,

@@ -57,7 +57,7 @@ const made = {
   card_to_conversation: a => { box.convs.push(conv(a.thread, 'Made from a card', 0)); },
   new_thread: () => { const c = conv('n' + box.convs.length, '', 0); box.convs.push(c); return c; },
   chat: a => { const all = (box.said[a.thread] || []).filter(m => !a.before || m.seq < a.before); return { messages: all.slice(-60).map(m => ({ at: now, mine: false, thinking: false, failed: false, stopped: false, doing: '', waits: [], files: [], cards: [], ...m })), has_model: true, seq: box.seq }; },
-  say: a => { if (box.fail) { const e = box.fail; box.fail = ''; throw e; } const c = box.convs.find(c => c.id === a.thread); c.title = c.title || a.text; c.at = now; const l = box.said[a.thread] = box.said[a.thread] || []; l.push({ seq: 100 + l.length, mine: true, text: a.text }, { seq: 101 + l.length, text: '', thinking: true }); },
+  say: a => { if (box.fail) { const e = box.fail; box.fail = ''; throw e; } const c = box.convs.find(c => c.id === a.thread) || {}; c.title = c.title || a.text; c.at = now; const l = box.said[a.thread] = box.said[a.thread] || []; l.push({ seq: 100 + l.length, mine: true, text: a.text }, { seq: 101 + l.length, text: '', thinking: true }); },
   stop: () => {}, wait: a => a.since ? new Promise(r => box.waiters.push(r)) : { seq: box.seq, changed: true },
   mind: () => structuredClone(box.mind), done: () => structuredClone(box.done),
   dashboard: () => structuredClone({ approvals: box.approvals,
@@ -217,7 +217,16 @@ async function check() {
     is('until it was looked at', doneRow().open && !doneRow().textContent.includes('new answer'));
     Object.assign(booked, asked1); box.change(); await wait(400);
     is('and it comes back if it asks again', train().textContent.includes('It costs \u20AC4') && !doneRow().textContent.includes('later train'));
-    train().querySelector('.dots').click(); press('Continue in chat', train()); await wait(300);
+    train().querySelector('.dots').click(); press('Open the conversation', train()); await wait(300);
+    const over = document.getElementById('talk'), chat = document.getElementById('s-chat');
+    is('a conversation of a card opens over the page', over.open && over.contains(chat) && sprite.current === 'dashboard' && !document.getElementById('s-dashboard').hidden && text('#chat-title') === 'Should I book the later train?', text('#chat-title'));
+    document.getElementById('text').value = 'Window seat'; document.getElementById('composer').requestSubmit(); await wait(300);
+    is('and goes on there', (box.said.kmnd1 || []).some(m => m.text === 'Window seat') && text('#messages').includes('Window seat'), text('#messages'));
+    press('Done', over); await wait(300);
+    is('closed, they are where they were', !over.open && sprite.current === 'dashboard' && !over.contains(chat) && chat.hidden && !box.convs.some(c => c.id === 'kmnd1') && text('#chat-title') !== 'Should I book the later train?', text('#chat-title'));
+    train().querySelector('.dots').click(); press('Open the conversation', train()); await wait(300);
+    press('Continue in Conversations', over); await wait(300);
+    is('it left the page it was over', !over.open && !over.contains(chat) && !chat.hidden);
     is('only the person makes a conversation of a card', sprite.current === 'chat' && text('#chat-title') === 'Made from a card', text('#chat-title'));
 
     sprite.go('mind'); await wait(300);
@@ -239,7 +248,7 @@ async function check() {
     card().open = true; press('Renew it', card()); await wait(300);
     is('an older box: the card says where it goes on', sprite.current === 'dashboard' && card().textContent.includes('This goes on in a conversation.'));
     press('Open the conversation', card()); await wait(300);
-    is('and opens it only when asked to', sprite.current === 'chat' && text('#chat-title') === 'Moving the dentist to Friday', text('#chat-title'));
+    is('and opens it only when asked to, over the page', sprite.current === 'dashboard' && document.getElementById('talk').open && text('#chat-title') === 'Moving the dentist to Friday', text('#chat-title'));
     made.mind_answer = newer;
     // ---- Box ----
     document.querySelector('#sidebar [data-section=sources]').click(); await wait(300);
