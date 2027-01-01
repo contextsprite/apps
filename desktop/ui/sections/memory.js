@@ -1,299 +1,238 @@
-// Records (the section is still named memory): what the box holds, by type. Types on the left, the records of
-// one type in the middle, one record in full on the right.
+// Box, Records (the section is still named memory): what the box holds, by
+// kind. A kind opens as a page of its own; a record opens where it stands.
 (() => {
-  const { call } = sprite;
+  const { call, since, words } = sprite;
+  const { card, paint, boxHead, lead, button, buttons, chevron, pairs, h2 } = sprite.cards;
   const root = $('s-memory');
-  const navCol = el('div', 'm-nav');
-  const typesCol = el('div', 'm-types'), listCol = el('div', 'm-list'), oneCol = el('div', 'm-one');
-  navCol.dataset.pane = 'list';
-  oneCol.dataset.pane = 'main';
-  const typesHead = el('header', 'strip side');
-  typesHead.append(el('h1', '', 'Records'));
-  const typesBody = el('div', 'm-body');
-  typesCol.append(typesHead, typesBody);
+  const col = el('div', 'col');
+  root.append(col);
+  const FEW = 8;
 
-  const listHead = el('header', 'strip side');
-  const listTitle = el('h1', '', 'Records');
-  const listState = el('span', 'state');
-  listHead.append(listTitle, listState);
-  const listBody = el('div', 'm-body');
-  listCol.append(listHead, listBody);
-
-  const oneHead = el('header', 'strip');
-  const oneTitle = el('h1');
-  const oneState = el('span', 'state');
-  oneHead.append(oneTitle, oneState);
-  const oneBody = el('div', 'm-body');
-  oneCol.append(oneHead, oneBody);
-
-  navCol.append(typesCol, listCol);
-  root.append(navCol, oneCol);
-
-  let types = [];
-  let kind = '';          // the type chosen
+  let types = null, failed = '';
+  let all = false;        // every kind is shown
+  let kind = '';          // the kind that is open
   let query = '';
-  let page = 0;
-  let open = '';          // the record shown
-  let record = null;
-  let editing = false;
-  let asking = false;     // "Delete?" is showing
-  let note = '';          // one line above the record: a conflict, or what went wrong
+  let rows = [], page = 0, more = false, reading = false;
   let turn = 0;           // answers to an older question are dropped
+  const opened = new Map(), held = new Map();
 
-  const search = el('input');
-  search.type = 'search';
-  search.placeholder = 'Search';
-  search.setAttribute('aria-label', 'Search');
-  let typing = 0;
-  search.oninput = () => {
-    clearTimeout(typing);
-    typing = setTimeout(() => { query = search.value; page = 0; loadList(); }, 250);
-  };
-  const rowsBox = el('div');
-  const pager = el('div', 'row m-pager');
-
-  // A day and a time on this machine's clock, from what the box says in UTC.
-  function when(text) {
-    if (!text) return '';
-    let iso = String(text).replace(' ', 'T');
-    if (!/Z|[+-]\d\d:?\d\d$/.test(iso)) iso += 'Z';
-    const d = new Date(iso);
-    return isNaN(d) ? String(text) : d.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
-  }
   const label = name => { const s = String(name).replace(/_/g, ' '); return s.charAt(0).toUpperCase() + s.slice(1); };
   const show = value => value == null ? '' : typeof value === 'object' ? JSON.stringify(value, null, 2) : String(value);
-  // Who wrote it, without the box's own prefixes.
   const writer = name => name.startsWith('agent:') ? name.slice(6) : name.startsWith('device:') ? 'One of your devices' : name;
-  const theType = () => types.find(t => t.type === kind);
-
-  function row(title, under, end, on, act) {
-    const item = sprite.item(title || 'Untitled', under, ...(end ? [end] : []));
-    return sprite.pick(item, on, act);
+  // A moment on this machine's clock, from what the box says in UTC.
+  function day(text) {
+    if (!text) return null;
+    if (typeof text === 'number') return new Date(text * 1000);
+    let iso = String(text).replace(' ', 'T');
+    if (/^\d{4}-\d\d-\d\d$/.test(iso)) iso += 'T00:00';
+    else if (!/Z|[+-]\d\d:?\d\d$/.test(iso)) iso += 'Z';
+    const d = new Date(iso);
+    return isNaN(d) ? null : d;
+  }
+  const when = text => { const d = day(text); return d ? d.toLocaleString([], { dateStyle: 'medium', ...(/^\d{4}-\d\d-\d\d$/.test(text) ? {} : { timeStyle: 'short' }) }) : String(text || ''); };
+  function short(text) {
+    const d = day(text);
+    if (!d) return '';
+    const s = d.getTime() / 1000, now = Date.now() / 1000;
+    if (s <= now && now - s < 6 * 86400) return since(s) === 'now' ? 'Just now' : since(s);
+    return d.toLocaleDateString([], { day: 'numeric', month: 'short', ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });
   }
 
-  async function loadTypes(focus) {
-    let d;
-    try { d = await call('memory_types'); } catch (e) { return sprite.banner(String(e)); }
-    types = d.types;
-    if (!theType()) { kind = types.length ? types[0].type : ''; page = 0; open = ''; record = null; }
-    drawTypes();
-    if (focus) { const on = typesCol.querySelector('li.on') || typesCol.querySelector('li'); if (on) on.focus(); }
-    loadList();
+  // ---- one record ----
+
+  // Names and values; what is long goes under its name.
+  function values(fields) {
+    const few = [], long = [];
+    for (const [name, value] of fields) if (value) (value.length > 120 || value.includes('\n') ? long : few).push([name, value]);
+    const out = few.length ? [pairs(few, 'facts2')] : [];
+    for (const [name, value] of long) { out.push(el('h3', '', name)); const text = el('div', 'whole', value); text.style.marginTop = 0; out.push(text); }
+    return out;
   }
 
-  function drawTypes() {
-    const rows = types.map(t => row(label(t.type), '', String(t.count), t.type === kind, () => choose(t.type)));
-    typesBody.replaceChildren(sprite.list(rows, 'Nothing here yet.'));
-    const t = theType();
-    listTitle.textContent = t ? label(t.type) : 'Records';
-    listState.textContent = t ? String(t.count) : '';
-  }
-
-  function choose(type) {
-    kind = type; page = 0; query = ''; search.value = ''; open = ''; record = null; editing = false; note = '';
-    drawTypes();
-    drawOne();
-    loadList(true);
-  }
-
-  async function loadList(focus) {
-    const t = theType();
-    listTitle.textContent = t ? label(t.type) : 'Records';
-    listState.textContent = t ? String(t.count) : '';
-    if (!t) { listBody.replaceChildren(); return drawOne(); }
-    const mine = ++turn;
-    let d;
-    try { d = await call('memory_list', { kind, own: t.own, query, page }); }
-    catch (e) { if (mine === turn) rowsBox.replaceChildren(el('p', 'error', String(e))); return; }
-    if (mine !== turn) return;
-    // Redrawing the rows takes the keyboard away from the one it was on.
-    const had = rowsBox.contains(document.activeElement);
-    const rows = d.rows.map(r => row(r.title, [when(r.at), r.snippet].filter(Boolean).join(' · '), '', r.id === open, () => openRecord(r.id)));
-    rows.forEach((li, i) => { li.dataset.id = d.rows[i].id; });
-    rowsBox.replaceChildren(sprite.list(rows, query ? 'Nothing found.' : 'Nothing here yet.'));
-    const back = el('button', 'quiet', 'Newer'), on = el('button', 'quiet', 'Older');
-    back.disabled = page === 0;
-    on.disabled = !d.more;
-    back.onclick = () => { page -= 1; loadList(true); };
-    on.onclick = () => { page += 1; loadList(true); };
-    pager.replaceChildren(back, el('span', 'note', 'Page ' + (page + 1)), on);
-    pager.hidden = page === 0 && !d.more;
-    if (!search.isConnected) listBody.replaceChildren(search, rowsBox, pager);
-    if (focus || had) rest();
-  }
-
-  // The keyboard goes back to the open record's row, or the first one.
-  function rest() {
-    const li = rowsBox.querySelector('li.on') || rowsBox.querySelector('li');
-    (li || root).focus();
-  }
-
-  async function openRecord(id) {
-    open = id; editing = false; asking = false; note = '';
-    for (const li of rowsBox.querySelectorAll('li')) li.classList.toggle('on', li.dataset.id === id);
-    try { record = await call('memory_record', { id }); }
-    catch (e) { if (open === id) { record = null; note = String(e); drawOne(); } return; }
-    if (open === id) drawOne();
-  }
-
-  function facts(pairs) {
-    const dl = el('dl', 'facts');
-    for (const [name, value] of pairs) if (value) dl.append(el('dt', '', name), el('dd', '', value));
-    return dl;
-  }
-
-  // Every field with its name; with `edit`, each in a box to change it.
-  function field(name, value, edit, key) {
-    const wrap = el('div', 'm-field');
-    wrap.append(el('div', 'm-name', name));
-    if (!edit) { wrap.append(el('div', 'm-value', value)); return wrap; }
-    const box = el(value.includes('\n') || value.length > 70 ? 'textarea' : 'input');
-    box.value = value;
-    box.dataset.key = key;
-    if (box.tagName === 'TEXTAREA') box.rows = Math.min(12, value.split('\n').length + 1);
-    wrap.append(box);
-    return wrap;
-  }
-
-  function drawOne() {
-    const r = record;
-    if (!r) {
-      oneTitle.textContent = '';
-      oneState.textContent = '';
-      oneHead.replaceChildren(oneTitle, oneState);
-      return oneBody.replaceChildren(...(note ? [el('p', 'error', note)] : []));
-    }
-    const parts = [];
-    if (note) parts.push(el('p', 'm-note', note));
-    oneTitle.textContent = r.title || 'Untitled';
-    const headButtons = [];
+  function full(r, room, note) {
+    const out = note ? [el('p', 'wrong', note)] : [];
     if (r.own) {
-      parts.push(facts([['Type', label(r.type)], ['Created', when(r.created_at)], ['Last changed', when(r.updated_at)],
-        ['Written by', [...new Set((r.writers || []).map(writer))].join(', ')]]));
-      if (editing) {
-        oneState.textContent = 'Editing';
-        const save = el('button', 'main', 'Save'), cancel = el('button', '', 'Cancel');
-        save.title = 'Save (Ctrl S)';
-        save.onclick = saveEdit;
-        cancel.onclick = () => { editing = false; drawOne(); rest(); };
-        headButtons.push(cancel, save);
-      } else if (asking) {
-        oneState.textContent = 'Delete this?';
-        const yes = el('button', 'm-danger', 'Delete'), no = el('button', '', 'Keep');
-        yes.onclick = remove;
-        no.onclick = () => { asking = false; drawOne(); rest(); };
-        headButtons.push(yes, no);
-      } else {
-        oneState.textContent = label(r.type);
-        const edit = el('button', '', 'Edit');
-        edit.title = 'Edit (E)';
-        edit.onclick = startEdit;
-        headButtons.push(edit);
-        const del = el('button', 'quiet', 'Delete');
-        del.onclick = () => { asking = true; drawOne(); oneHead.querySelector('button.m-danger').focus(); };
-        const bar = el('div', 'row start');
-        bar.append(del);
-        parts.push(bar);
-      }
-      parts.push(field('Title', r.title || '', editing, 'title'));
-      for (const [key, value] of Object.entries(r.fields || {})) parts.push(field(label(key), show(value), editing, 'field:' + key));
-      const blocks = r.blocks || [];
-      if (editing) blocks.forEach((b, i) => parts.push(field(i ? '' : 'Text', b.text || '', true, 'block:' + b.id)));
-      else if (r.markdown) parts.push(field('Text', r.markdown, false));
+      if (r.markdown) out.push(words(r.markdown));
+      out.push(...values(Object.entries(r.fields || {}).map(([k, v]) => [label(k), show(v)])));
+      out.push(pairs([['Last changed', when(r.updated_at)], ['Written by', [...new Set((r.writers || []).map(writer))].join(', ')]].filter(f => f[1]), 'facts2'));
+      out.push(buttons([['Edit', () => edit(r, room)], ['Delete', () => sure(r, room), 'else']]));
     } else {
-      oneState.textContent = r.from ? 'From ' + r.from : 'Read-only';
-      parts.push(facts([['Type', label(r.type)], ['Dated', when(r.at)], ['From', r.from]]));
-      parts.push(el('p', 'note m-readonly', 'This comes from ' + (r.from || 'a source') + ' and can\'t be changed here.'));
       const skip = ['id', 'type', 'title', 'at', 'source', 'from', 'own'];
-      for (const [key, value] of Object.entries(r)) if (!skip.includes(key)) parts.push(field(label(key), show(value), false));
+      out.push(...values([['Dated', when(r.at)], ...Object.entries(r).filter(([k]) => !skip.includes(k)).map(([k, v]) => [label(k), show(v)])]));
+      out.push(el('p', 'next', 'From ' + (r.from || 'a source') + ', so it can\u2019t be changed here.'));
     }
-    oneHead.replaceChildren(oneTitle, oneState, ...headButtons);
-    oneBody.replaceChildren(...parts);
+    room.replaceChildren(...out);
   }
 
-  function startEdit() {
-    if (!record || !record.own || editing) return;
-    editing = true; asking = false; note = '';
-    drawOne();
-    const first = oneCol.querySelector('input, textarea');
-    if (first) first.focus();
+  function sure(r, room) {
+    const ask = el('div');
+    ask.append(el('p', '', 'Delete this? You can\u2019t get it back here.'), buttons([['Delete', () => change(r, room, [], true), 'danger'], ['Keep it', () => full(r, room), 'else']]));
+    room.replaceChildren(ask);
+    ask.querySelector('.acts').lastElementChild.focus();
   }
 
-  async function saveEdit() {
-    if (!editing || !record) return;
-    const edits = [];
-    const blocks = Object.fromEntries((record.blocks || []).map(b => [b.id, b.text || '']));
-    for (const box of oneCol.querySelectorAll('[data-key]')) {
-      const key = box.dataset.key, value = box.value;
-      if (key === 'title') { if (value !== (record.title || '')) edits.push({ op: 'set_title', title: value }); }
-      else if (key.startsWith('field:')) { const k = key.slice(6); if (value !== show(record.fields[k])) edits.push({ op: 'set_field', key: k, value }); }
-      else { const id = key.slice(6); if (value !== blocks[id]) edits.push({ op: 'set_text', block: id, text: value }); }
-    }
-    if (!edits.length) { editing = false; drawOne(); return rest(); }
-    await change(edits, false);
-  }
-
-  const remove = () => change([], true);
-
-  async function change(edits, removing) {
-    const id = record.id;
-    let d;
-    try { d = await call('memory_change', { id, version: record.version, edits, remove: removing }); }
-    catch (e) { note = String(e); return drawOne(); }
-    if (open !== id) return;
-    editing = false; asking = false;
-    if (d.conflict) {
-      record = d.record;
-      note = 'This was changed on the box while you had it open. Nothing was saved. This is how it is now.';
-      drawOne();
-      rest();
-      return loadList();
-    }
-    note = '';
-    if (d.removed) { open = ''; record = null; drawOne(); root.focus(); return loadTypes().then(rest); }
-    record = d.record;
-    drawOne();
-    rest();
-    loadList();
-  }
-
-  // The keyboard: arrows through a list, Enter opens (the row does that
-  // itself), E edits, Ctrl+S saves, Escape cancels.
-  root.addEventListener('keydown', event => {
-    const at = event.target, typingIn = at.tagName === 'INPUT' || at.tagName === 'TEXTAREA';
-    const key = event.key;
-    if ((event.ctrlKey || event.metaKey) && key.toLowerCase() === 's') {
+  function edit(r, room) {
+    const form = el('form', 'edit');
+    const field = (name, key, value) => {
+      const wrap = el('label', '', name), long = value.includes('\n') || value.length > 70 || key.startsWith('block:');
+      const input = el(long ? 'textarea' : 'input');
+      if (long) input.rows = 1;
+      input.value = value;
+      input.dataset.key = key;
+      input._was = value;
+      if (!name) input.setAttribute('aria-label', 'Text');
+      wrap.append(input);
+      form.append(wrap);
+    };
+    field('Title', 'title', r.title || '');
+    for (const [k, v] of Object.entries(r.fields || {})) field(label(k), 'field:' + k, show(v));
+    (r.blocks || []).forEach((b, i) => field(i ? '' : 'Text', 'block:' + b.id, b.text || ''));
+    const save = () => {
+      const edits = [];
+      for (const input of form.querySelectorAll('[data-key]')) {
+        const key = input.dataset.key, value = input.value;
+        if (value === input._was) continue;
+        edits.push(key === 'title' ? { op: 'set_title', title: value }
+          : key.startsWith('field:') ? { op: 'set_field', key: key.slice(6), value } : { op: 'set_text', block: key.slice(6), text: value });
+      }
+      return edits.length ? change(r, room, edits, false) : full(r, room);
+    };
+    const acts = buttons([['Save', save, 'main'], ['Cancel', () => full(r, room), 'else']]);
+    form.append(acts);
+    form.onsubmit = event => { event.preventDefault(); acts.querySelector('.main').click(); };
+    form.onkeydown = event => {
+      const keep = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's';
+      if (event.key !== 'Escape' && !keep) return;
       event.preventDefault();
       event.stopPropagation();
-      return void saveEdit();
+      if (keep) form.requestSubmit(); else full(r, room);
+    };
+    room.replaceChildren(form);
+    form.querySelector('input, textarea').focus();
+  }
+
+  async function change(r, room, edits, remove) {
+    const d = await call('memory_change', { id: r.id, version: r.version, edits, remove });
+    if (d.conflict) {
+      held.set(r.id, d.record);
+      return full(d.record, room, 'This was changed on the box while you had it open. Nothing was saved. This is how it is now.');
     }
-    if (key === 'Escape') {
-      if (editing || asking) { editing = false; asking = false; drawOne(); rest(); }
-      else if (at === search && search.value) { search.value = ''; query = ''; page = 0; loadList(); }
-      else if (typingIn) at.blur();
-      return;
+    if (d.removed) {
+      rows = rows.filter(x => x.id !== r.id);
+      held.delete(r.id);
+      draw();
+      sprite.toast('Deleted');
+      return loadTypes();
     }
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
-    if (at === search && key === 'ArrowDown') { const li = rowsBox.querySelector('li'); if (li) { li.focus(); event.preventDefault(); } return; }
-    if (typingIn) return;
-    if (key.toLowerCase() === 'e') { event.preventDefault(); return startEdit(); }
-    if (key === '/') { event.preventDefault(); return search.focus(); }
-    const li = at.closest && at.closest('li.pick');
-    const inTypes = li && typesCol.contains(li), inList = li && rowsBox.contains(li);
-    if (key === 'ArrowDown' || key === 'ArrowUp') {
-      event.preventDefault();
-      if (!li) { const first = (open ? rowsBox : typesCol).querySelector('li.on, li'); return first && first.focus(); }
-      const next = key === 'ArrowDown' ? li.nextElementSibling : li.previousElementSibling;
-      if (next) next.focus();
-      else if (inList && key === 'ArrowUp') search.focus();
-    } else if (key === 'ArrowRight' && inTypes) {
-      const first = rowsBox.querySelector('li.on') || rowsBox.querySelector('li');
-      if (first) first.focus();
-    } else if (key === 'ArrowLeft' && inList) {
-      const on = typesCol.querySelector('li.on');
-      if (on) on.focus();
+    held.set(r.id, d.record);
+    const row = rows.find(x => x.id === r.id);
+    if (row) row.title = d.record.title;
+    const title = room.closest('.thing').querySelector('.t');
+    title.textContent = d.record.title || 'Untitled';
+    full(d.record, room);
+  }
+
+  async function inside(id, room) {
+    if (held.has(id)) return full(held.get(id), room);
+    room.replaceChildren(el('p', 'none', 'Reading\u2026'));
+    try { const r = await call('memory_record', { id }); held.set(id, r); full(r, room); }
+    catch (e) { room.replaceChildren(el('p', 'wrong', String(e))); }
+  }
+
+  const record = r => ['r:' + r.id, JSON.stringify([r.title, r.at, r.snippet]), () => card({
+    title: r.title || 'Untitled', line: [!kind && r.type && label(r.type), r.snippet].filter(Boolean).join(': '), when: short(r.at),
+    open: opened.get(r.id), toggled: is => opened.set(r.id, is), inside: room => inside(r.id, room),
+  })];
+
+  // ---- the page ----
+
+  const search = (() => {
+    const box = el('div', 'find'), input = el('input');
+    let typing = 0;
+    input.type = 'search';
+    input.oninput = () => { clearTimeout(typing); typing = setTimeout(() => { query = input.value.trim(); load(); }, 250); };
+    input.onkeydown = event => {
+      if (event.key === 'Escape' && input.value) { event.stopPropagation(); input.value = ''; query = ''; load(); }
+      if (event.key === 'ArrowDown') { const first = col.querySelector('summary, .left'); if (first) { event.preventDefault(); first.focus(); } }
+    };
+    box.append(input);
+    return box;
+  })();
+  const input = search.firstChild;
+
+  function go(type) {
+    kind = type; query = ''; input.value = ''; rows = []; page = 0; more = false;
+    opened.clear();
+    held.clear();
+    root.scrollTop = 0;
+    if (kind) load(); else { turn++; draw(); loadTypes(); }
+  }
+
+  function draw() {
+    const t = types && types.find(x => x.type === kind);
+    input.placeholder = t ? 'Search' : 'Search everything your box knows';
+    input.setAttribute('aria-label', input.placeholder);
+    const out = [kind ? ['kind', kind, () => {
+      const head = el('header', 'ph');
+      head.append(el('h1', '', label(kind)), button('All records', 'link', () => go('')));
+      return head;
+    }] : ['head', '', () => boxHead('memory')]];
+    if (!types) return paint(col, [...out, lead(failed || 'Reading\u2026')]);
+    const sum = types.reduce((n, x) => n + x.count, 0);
+    out.push(lead(t ? t.count.toLocaleString() + (t.count === 1 ? ' record' : ' records') + (t.own || !t.from ? '.' : ', from ' + (t.from === 'records' ? 'your workflows' : t.from) + '.')
+      : sum ? sum.toLocaleString() + ' records, of ' + types.length + (types.length === 1 ? ' kind.' : ' kinds.') : 'Nothing here yet.'));
+    out.push(['find', '', () => search]);
+    if (kind || query) {
+      out.push(['rows', '', () => el('div', 'going'), rows.map(record)]);
+      if (!rows.length) out.push(['none', String(reading), () => el('p', 'none', reading ? 'Reading\u2026' : query ? 'Nothing found.' : 'Nothing here yet.')]);
+      if (more) out.push(['older', '', () => button('Show older', 'rest', () => { page++; load(true); })]);
+    } else {
+      const shown = all ? types : types.slice(0, FEW);
+      if (shown.length) out.push(...h2('Kinds'));
+      out.push(...shown.map(x => ['k:' + x.type, JSON.stringify(x), () => {
+        const row = button('', 'left', () => go(x.type)), text = el('span', 'w');
+        text.append(el('span', 't', label(x.type)));
+        row.append(text, el('span', 'n', x.count.toLocaleString()), chevron());
+        return row;
+      }]));
+      if (types.length > FEW) {
+        const text = all ? 'Show fewer' : 'Show ' + (types.length - FEW) + ' more';
+        out.push(['more', text, () => button(text, 'rest', () => { all = !all; draw(); })]);
+      }
     }
+    paint(col, out);
+  }
+
+  async function loadTypes() {
+    try { types = (await call('memory_types')).types.sort((a, b) => b.count - a.count); failed = ''; }
+    catch (e) { failed = String(e); if (types) sprite.banner(failed); }
+    draw();
+  }
+
+  async function load(older) {
+    const mine = ++turn;
+    if (!older) { page = 0; more = false; }
+    if (!kind && !query) { rows = []; return draw(); }
+    reading = true;
+    if (!older) rows = [];
+    draw();
+    const t = types.find(x => x.type === kind);
+    try {
+      const d = await call('memory_list', { kind, own: !!(t && t.own), query, page });
+      if (mine !== turn) return;
+      rows = (older ? rows : []).concat(d.rows);
+      more = d.more;
+    } catch (e) { if (mine === turn) sprite.banner(String(e)); }
+    if (mine !== turn) return;
+    reading = false;
+    draw();
+  }
+
+  root.addEventListener('keydown', event => {
+    if (event.key !== '/' || event.ctrlKey || event.altKey || event.metaKey || /^(INPUT|TEXTAREA)$/.test(event.target.tagName)) return;
+    event.preventDefault();
+    input.focus();
   });
 
-  sprite.section('memory', { show: () => loadTypes(!root.contains(document.activeElement) || document.activeElement === root) });
+  sprite.section('memory', { show() { draw(); loadTypes(); }, news() { if (!kind) return loadTypes(); } });
 })();

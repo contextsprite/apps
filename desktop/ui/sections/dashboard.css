@@ -36,9 +36,10 @@
 .tile p { margin: 0; max-width: 44ch; white-space: pre-wrap; }
 .tile .empty { margin-top: 4px; }
 .tile .line {
-  display: grid; grid-template-columns: calc(2 * var(--key-text)) 1fr auto;
+  display: grid; grid-template-columns: 76px minmax(0, 1fr) auto;
   gap: 8px; align-items: baseline; font-variant-numeric: tabular-nums;
 }
+.tile .lead { overflow-wrap: break-word; }
 .tile .lead, .tile .figure { color: var(--sprite-muted); }
 .tile .answers { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .tile button { min-height: 27px; height: auto; max-width: 100%; padding: 4px 10px; line-height: 17px; white-space: normal; }

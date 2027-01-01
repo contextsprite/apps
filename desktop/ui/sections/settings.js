@@ -1,247 +1,180 @@
-// Settings: what the box says about itself, and this person's devices.
-// Facts are plain rows under group headings, in two columns where they fit;
-// devices are rows. Everything is built inside #settings-root.
+// Settings, over the page that is open: this desktop, the box, the person's
+// devices and the assistants.
 (() => {
-  const { call, item, list, ago } = sprite;
-  const root = $('settings-root');
-  let timer = 0;
+  const { call, ago } = sprite;
+  const { button } = sprite.cards;
+  const dialog = $('settings'), root = $('settings-root');
+  let timer = 0, armed = '', disarm = 0;
+  let about = null, aboutWrong = '', devices = null, devicesWrong = '';
 
   const gb = mb => (mb / 1024).toFixed(mb < 10240 ? 1 : 0) + ' GB';
 
-  // A group: a heading and its rows. Facts sit in a two-column grid.
-  function group(title, body, count) {
-    const section = el('section', 'group');
-    const heading = el('h2', '', title);
-    if (count != null) heading.append(el('span', '', String(count)));
-    section.append(heading, body);
-    return section;
+  // One line: a name, a smaller line under it, and what stands at the end.
+  function row(name, under, end, tag) {
+    const box = el(tag || 'div', 'set'), text = el('span', 'w', name);
+    if (under) text.append(el('span', 's', under));
+    const value = el('span', 'v');
+    value.append(...[end].flat().filter(Boolean));
+    box.append(text, value);
+    return box;
   }
-
-  // Facts as plain rows: name on the left, value on the right, hairline between.
-  function facts(pairs) {
-    const dl = el('dl', 'facts');
-    for (const [name, value, cls] of pairs) if (value) dl.append(el('dt', '', name), el('dd', cls || '', value));
-    return dl;
+  function part(title) {
+    const box = el('section'), body = el('div'), wrong = el('p', 'wrong');
+    wrong.hidden = true;
+    wrong.setAttribute('role', 'alert');
+    box.append(el('h3', '', title), body, wrong);
+    root.append(box);
+    return { box, body, say(text) { wrong.hidden = !text; wrong.textContent = text || ''; } };
   }
-
-  async function loadBox() {
-    let s;
-    try { s = await call('settings'); } catch (e) { return sprite.banner(String(e)); }
-    const out = [];
-    const u = s.update;
-    out.push(group('Your box', facts([
-      ['Name', s.person],
-      ['Version', s.version],
-      ['Updates', u && (u.available ? 'Version ' + u.available + ' is ready' : u.can_update ? 'Up to date' : 'This box doesn\'t update itself')],
-      ['Last time', u && u.last_version && u.last_version + ', ' + (u.last_result || '').replace(/_/g, ' ') + ' ' + ago(u.last_at)],
-    ])));
-    if (s.model) {
-      out.push(group('Model', facts([
-        ['Key', s.model.set ? 'Set' : 'None yet'],
-        ['Model', s.model.model],
-        ['From', s.model.maker],
-        ['Problem', s.model.trouble, 'bad'],
-      ])));
-    }
-    if (s.machine) {
-      const m = s.machine;
-      out.push(group('Machine', facts([
-        ['Name', m.name],
-        ['Processor', m.cpu + (m.cores ? ', ' + m.cores + ' cores' : '')],
-        ['Memory', gb(m.memory_free_mb) + ' free of ' + gb(m.memory_mb)],
-        ['Disk', gb(m.disk_free_mb) + ' free of ' + gb(m.disk_mb)],
-        ['Graphics', m.accelerators.join(', ')],
-      ])));
-    }
-    if (s.rounds) {
-      const r = s.rounds;
-      out.push(group('On its own', facts([
-        ['Looks by itself', r.on ? 'Every ' + r.every_hours + ' hours, ' + r.from_hour + ':00 to ' + r.to_hour + ':00' : 'Off'],
-        ['Today', String(r.today) + ' of at most ' + r.most_a_day],
-        ['Last time', ago(r.last_at) || 'Never'],
-      ])));
-    }
-    out.push(group('Assistants', list(s.assistants.map(a =>
-      item(a.name, [a.can_write ? 'Reads and writes notes' : 'Reads notes', a.mail !== 'none' && 'mail: ' + a.mail, ...a.plugins, ...a.records].filter(Boolean).join(' · '))),
-      'No assistants connected.'), s.assistants.length));
-    setBox(out);
-  }
-
-  // ---- this person's devices ----
-
-  const how = { claim: 'set the box up', code: 'joined with a code', icloud: 'joined through iCloud' };
-
-  // The Devices block is built once per coming into view; the 5 s poll and
-  // every action only repaint the list inside it, so a toggle keeps its state,
-  // an error stays until the next answer, and an armed button is not replaced.
-  let armed = '';
-  let disarm = 0;
-  let devicesData = null;   // the last good answer, null before one arrives
-  let devicesError = '';
-  let deviceListEl = null;
-  let devicesCountEl = null;
-  let devicesErrorEl = null;
-  let joinCodeEl = null;
-  let unlockBox = null;
-  let forgetBtn = null;
-
-  function arm(id) {
-    clearTimeout(disarm);
-    armed = id;
-    if (id) disarm = setTimeout(() => arm(''), 4000);
-    paintDevices();
-  }
-
-  function buildDevices() {
-    const body = el('div', 'devices-body');
-    deviceListEl = el('div', 'device-list');
-    body.append(deviceListEl);
-    joinCodeEl = el('p', 'key');
-    joinCodeEl.hidden = true;
-    body.append(joinCodeEl);
-    const unlockLabel = el('label', 'check');
-    unlockBox = el('input');
-    unlockBox.type = 'checkbox';
-    unlockBox.id = 'unlock-alone';
-    unlockBox.checked = sprite.state.unlocks !== false;
-    unlockBox.onchange = onUnlock;
-    unlockLabel.append(unlockBox, ' Unlock by itself after a restart');
-    body.append(unlockLabel);
-    devicesErrorEl = el('p', 'error');
-    devicesErrorEl.hidden = true;
-    body.append(devicesErrorEl);
-    const actions = el('div', 'row start');
-    const addBtn = el('button', '', 'Add a device');
-    addBtn.onclick = onAddDevice;
-    forgetBtn = el('button', 'quiet', 'Unpair this desktop');
-    forgetBtn.onclick = onForget;
-    actions.append(addBtn, forgetBtn);
-    body.append(actions);
-    const heading = el('h2', '', 'Devices');
-    devicesCountEl = el('span', '');
-    heading.append(devicesCountEl);
-    const section = el('section', 'group');
-    section.append(heading, body);
-    deviceParts = [section];
-    render();
-    paintDevices();
-  }
-
-  // Repaint only the list and the error; the switch, the buttons and an armed
-  // Remove keep their state across polls.
-  function paintDevices() {
-    if (!deviceListEl) return;
-    devicesErrorEl.hidden = !devicesError;
-    devicesErrorEl.textContent = devicesError;
-    devicesCountEl.textContent = devicesData ? String(devicesData.length) : '';
-    if (!devicesData) { deviceListEl.replaceChildren(); return; }
-    const rows = devicesData.map(d => {
-      const under = d.waiting
-        ? 'Asks to join through iCloud. Allow it only if it is yours.'
-        : (d.this ? 'This desktop · ' : '') + (how[d.how] || '');
-      // Buttons sit beside the text, not in .end (so the count check does not
-      // read their labels as a count beside the row's text).
-      const row = el('li', 'two');
-      const text = el('div', 'text', d.name || 'A device');
-      if (under) text.append(el('small', '', under));
-      row.append(text);
-      const buttons = [];
-      if (d.waiting) {
-        for (const [word, allow] of [['Allow', true], ['Refuse', false]]) {
-          const button = el('button', allow ? '' : 'quiet', word);
-          button.onclick = async () => {
-            for (const b of buttons) b.disabled = true;
-            devicesError = '';
-            try { await call('answer_device', { id: d.id, allow }); } catch (e) { devicesError = String(e); }
-            loadDevices();
-          };
-          buttons.push(button);
-        }
-      } else if (!d.this) {
-        const off = el('button', 'quiet', armed === d.id ? 'Remove it?' : 'Remove');
-        off.onclick = async () => {
-          if (armed !== d.id) return arm(d.id);
-          arm('');
-          try { await call('remove_device', { id: d.id }); } catch (e) { devicesError = String(e); }
-          loadDevices();
-        };
-        buttons.push(off);
-      }
-      if (buttons.length) {
-        const actions = el('span', 'device-actions');
-        actions.append(...buttons);
-        row.append(actions);
-      }
-      return row;
+  // A button that asks once more before it does what can't be taken back.
+  function twice(id, text, again, cls, run) {
+    const redraw = () => { drawDevices(); drawLeave(); };
+    return button(armed === id ? again : text, cls, () => {
+      clearTimeout(disarm);
+      if (armed === id) { armed = ''; return run(); }
+      armed = id;
+      disarm = setTimeout(() => { armed = ''; redraw(); }, 4000);
+      redraw();
     });
-    deviceListEl.replaceChildren(list(rows, 'No other devices yet.'));
   }
 
-  async function loadDevices() {
-    try { devicesData = await call('devices'); devicesError = ''; }
-    catch (e) { devicesError = String(e); }
-    paintDevices();
-  }
+  // The parts are built once; what changes is drawn inside them, so a switch
+  // keeps its state and the keyboard its place.
+  const desk = part('This desktop'), box = part('Your box'), ours = part('Devices'), helpers = part('Assistants'), leave = part('Leave');
 
-  function setBox(parts) { boxParts = parts; render(); }
-  let boxParts = [];
-  let deviceParts = [];
-  function render() {
-    root.replaceChildren(...boxParts, ...deviceParts);
-  }
-
-  async function onUnlock() {
-    const box = unlockBox;
-    const on = box.checked;
-    box.disabled = true;
-    devicesError = '';
-    paintDevices();
+  const unlock = el('input', 'sw');
+  unlock.type = 'checkbox';
+  unlock.id = 'unlock-alone';
+  unlock.setAttribute('role', 'switch');
+  unlock.onchange = async () => {
+    const on = unlock.checked;
+    unlock.disabled = true;
+    desk.say('');
     try {
       const now = await call('set_unlock_alone', { on });
-      box.checked = now.on;
-      if (now.error) devicesError = (now.on ? 'It is on, but this desktop has no lease yet: ' : 'It is off, but the box was not told: ') + now.error;
-    } catch (e) { box.checked = !on; devicesError = String(e); }
-    box.disabled = false;
-    paintDevices();
+      unlock.checked = now.on;
+      sprite.state.unlocks = now.on;
+      if (now.error) desk.say((now.on ? 'It is on, but this desktop can\u2019t do it yet: ' : 'It is off, but the box was not told: ') + now.error);
+    } catch (e) { unlock.checked = !on; desk.say(String(e)); }
+    unlock.disabled = false;
+  };
+  const size = el('span');
+  const smaller = button('\u2212', 'btn', () => sprite.stepScale(-1).then(drawSize)), larger = button('+', 'btn', () => sprite.stepScale(1).then(drawSize));
+  smaller.setAttribute('aria-label', 'Smaller');
+  larger.setAttribute('aria-label', 'Larger');
+  function drawSize() {
+    size.textContent = Math.round(sprite.scale / sprite.scaleDefault * 100) + '%';
+    smaller.disabled = sprite.scale <= sprite.scaleSteps[0];
+    larger.disabled = sprite.scale >= sprite.scaleSteps[sprite.scaleSteps.length - 1];
+  }
+  const sizes = row('Interface size', '', [smaller, size, larger]);
+  sizes.lastChild.classList.add('size');
+  desk.body.append(row('Open my box by itself after a restart', '', unlock, 'label'), sizes);
+
+  function drawAbout() {
+    box.say(aboutWrong);
+    if (!about) { box.body.replaceChildren(...(aboutWrong ? [] : [el('p', 'none', 'Reading\u2026')])); helpers.box.hidden = true; return; }
+    const s = about, u = s.update, m = s.machine, r = s.rounds, out = [];
+    const fact = (name, value, under) => { if (value) out.push(row(name, under, value)); };
+    fact('Belongs to', s.person);
+    fact('Version', s.version + (u && !u.available && u.can_update ? ', up to date' : ''),
+      u && u.available ? 'Version ' + u.available + ' is ready' : u && !u.can_update ? 'This box doesn\u2019t update itself' : '');
+    if (s.model) {
+      fact('Model', s.model.set ? s.model.model || 'Your key is set' : 'No key yet', s.model.set ? s.model.trouble : 'Add one from the phone app');
+      if (s.model.trouble) out[out.length - 1].querySelector('.s').classList.add('bad');
+    }
+    if (r) {
+      fact('Looks for things to do on its own', r.on ? (r.every_hours === 1 ? 'Every hour, ' : 'Every ' + r.every_hours + ' hours, ') + r.from_hour + ':00 to ' + r.to_hour + ':00' : 'Off',
+        r.on ? r.today + ' today, of at most ' + r.most_a_day + (r.last_at ? '. Last ' + ago(r.last_at) : '') : '');
+    }
+    if (m) {
+      fact('Storage', gb(m.disk_free_mb) + ' free of ' + gb(m.disk_mb));
+      fact('Memory', gb(m.memory_free_mb) + ' free of ' + gb(m.memory_mb));
+      fact('Machine', m.name, [m.cpu, ...m.accelerators].filter(x => x && x !== m.name).join(', '));
+    }
+    box.body.replaceChildren(...out);
+    helpers.box.hidden = !s.assistants.length;
+    helpers.body.replaceChildren(...s.assistants.map(a => row(a.name,
+      [a.mail !== 'none' && 'Mail: ' + a.mail, ...a.plugins, ...a.records].filter(Boolean).join(', '), a.can_write ? 'Reads and writes notes' : 'Reads notes')));
   }
 
-  async function onAddDevice() {
-    devicesError = '';
-    paintDevices();
+  const how = { claim: 'Set the box up', code: 'Joined with a code', icloud: 'Joined through iCloud' };
+  const list = el('div'), code = el('div'), adds = el('div', 'acts');
+  code.hidden = true;
+  adds.append(button('Add a device', '', async () => {
+    ours.say('');
     try {
       const made = await call('add_device');
-      joinCodeEl.hidden = false;
-      joinCodeEl.textContent = made.code + ' — type it on the new device within ten minutes.';
-    } catch (e) { devicesError = String(e); }
-    paintDevices();
+      code.hidden = false;
+      code.replaceChildren(el('span', 'code', made.code), el('p', 'none', 'Type it on the new device within ten minutes.'));
+    } catch (e) { ours.say(String(e)); }
+  }));
+  adds.style.marginTop = '9.6px';
+  ours.body.append(list, code, adds);
+
+  let drawnDevices = '';
+  function drawDevices() {
+    ours.say(devicesWrong);
+    const sig = JSON.stringify([devices, armed]);
+    if (sig === drawnDevices) return;
+    drawnDevices = sig;
+    const does = (run) => async () => {
+      devicesWrong = '';
+      try { await run(); } catch (e) { devicesWrong = String(e); return drawDevices(); }
+      await loadDevices();
+    };
+    const had = list.contains(document.activeElement) && document.activeElement.dataset.id;
+    list.replaceChildren(...(devices || []).map(d => {
+      if (d.waiting) {
+        return row(d.name || 'A device', 'Asks to join through iCloud. Allow it only if it is yours.', [
+          button('Allow', 'btn', does(() => call('answer_device', { id: d.id, allow: true }))), button('Refuse', 'btn', does(() => call('answer_device', { id: d.id, allow: false })))]);
+      }
+      const off = d.this ? 'This desktop' : twice(d.id, 'Remove', 'Remove it?', 'btn', does(() => call('remove_device', { id: d.id })));
+      if (!d.this) off.dataset.id = d.id;
+      return row(d.name || 'A device', d.this ? '' : [how[d.how], d.last_used && 'used ' + ago(d.last_used)].filter(Boolean).join(', '), off);
+    }));
+    if (had) { const again = list.querySelector('[data-id="' + CSS.escape(had) + '"]'); if (again) again.focus(); }
+  }
+  async function loadDevices() {
+    try { devices = await call('devices'); devicesWrong = ''; } catch (e) { devicesWrong = String(e); }
+    drawDevices();
   }
 
-  async function onForget() {
-    const btn = forgetBtn;
-    if (btn.dataset.sure !== '1') {
-      btn.dataset.sure = '1';
-      btn.textContent = 'Unpair it?';
-      setTimeout(() => { btn.dataset.sure = ''; btn.textContent = 'Unpair this desktop'; }, 4000);
-      return;
-    }
-    try { await call('forget'); } catch (e) { devicesError = String(e); return paintDevices(); }
-    location.reload();
+  function drawLeave() {
+    const had = leave.body.contains(document.activeElement);
+    leave.body.replaceChildren(twice('leave', 'Unpair this desktop', 'Unpair it?', 'btn red', async () => {
+      try { await call('forget'); location.reload(); } catch (e) { leave.say(String(e)); drawLeave(); }
+    }));
+    if (had) leave.body.firstChild.focus();
   }
 
-  sprite.section('settings', {
-    show() {
+  sprite.settings = {
+    open() {
+      if (dialog.open) return;
       armed = '';
-      devicesData = null;
-      devicesError = '';
-      boxParts = [];
-      deviceParts = [];
-      render();
-      loadBox();
-      buildDevices();
+      code.hidden = true;
+      unlock.checked = sprite.state.unlocks !== false;
+      for (const p of [desk, box, ours, leave]) p.say('');
+      drawSize();
+      drawAbout();
+      drawDevices();
+      drawLeave();
+      dialog.showModal();
+      root.scrollTop = 0;
+      root.focus();
+      call('settings').then(s => { about = s; aboutWrong = ''; }, e => { aboutWrong = String(e); }).then(drawAbout);
       loadDevices();
       clearInterval(timer);
       timer = setInterval(loadDevices, 5000);
     },
-    hide() { clearInterval(timer); },
-  });
+    close() { if (dialog.open) dialog.close(); },
+  };
+  dialog.onclose = () => { clearInterval(timer); clearTimeout(disarm); armed = ''; };
+  $('settings-close').onclick = () => dialog.close();
+  // A press beside it closes it; one that began inside, such as choosing text, does not.
+  let outside = false;
+  dialog.onpointerdown = event => { outside = event.target === dialog; };
+  dialog.onclick = event => { if (outside && event.target === dialog) dialog.close(); };
+  // The size also follows its keys.
+  addEventListener('keydown', () => { if (dialog.open) setTimeout(drawSize, 50); });
 })();

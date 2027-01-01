@@ -104,3 +104,41 @@ fn how_i_like_things_is_a_note_to_write_in() {
     assert_eq!(note.blocks().iter().map(|b| b.text.as_str()).collect::<Vec<_>>(), ["Nothing after ten"]);
     sprite_box.rt.shutdown_timeout(std::time::Duration::from_secs(2));
 }
+
+#[test]
+fn what_was_answered_on_a_card_is_in_what_was_done() {
+    let tmp = tempfile::tempdir().unwrap();
+    let sprite_box = TestBox::start(&tmp.path().join("box"));
+    let desk = Sprite::open(tmp.path().join("desk").to_string_lossy().into_owned(), Secrets::new(&Default::default())).unwrap();
+    desk.claim_with_link(sprite_box.link(), None, "Samira".into(), "Desk".into()).unwrap();
+    assert_eq!(desk.done_today().unwrap(), vec![]);
+
+    let setup = desk.add_agent("claude".into()).unwrap();
+    let config: serde_json::Value = serde_json::from_str(&setup.config_json).unwrap();
+    let agent = sprite_box
+        .rt
+        .block_on(Agent::connect(sprite_box.addr, config["cert_pem"].as_str().unwrap(), &setup.token));
+    let def = json!({ "name": "Did it arrive?", "start": { "now": true }, "events": { "yes": { "reply": "yes" }, "no": { "reply": "no" } }, "initial": "ASK", "states": {
+        "ASK": { "entry": [{ "tell": "Did it arrive?", "text": "Tell me.", "choices": ["yes", "no"] }], "on": [{ "event": "yes", "target": "DONE" }, { "event": "no", "target": "DONE" }], "stale": { "after": "2d", "target": "DONE" } },
+        "DONE": { "final": true } } });
+    let made = sprite_box.rt.block_on(agent.call("workflow_propose", json!({ "workflow": def })));
+    desk.enable_workflow(made["id"].as_str().unwrap_or_else(|| panic!("{made}")).into(), true)
+        .unwrap();
+    let asked = (0..100)
+        .find_map(|_| {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            desk.mind().unwrap().things.into_iter().next()
+        })
+        .expect("nothing was asked");
+    assert_eq!(asked.talk, Default::default());
+    desk.answer_mind(asked.id.clone(), "yes".into(), vec![]).unwrap();
+    let done = desk.done_today().unwrap();
+    assert_eq!(
+        (done.len(), done[0].id.as_str(), done[0].word.as_str()),
+        (1, asked.id.as_str(), "yes"),
+        "{done:?}"
+    );
+    // A workflow that went on is not taken back.
+    assert!(!done[0].undo && desk.undo_done(asked.id).is_err());
+    sprite_box.rt.shutdown_timeout(std::time::Duration::from_secs(2));
+}

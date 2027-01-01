@@ -2,7 +2,7 @@
 //! and how the goals stand, each with why.
 
 use serde_json::{Value, json};
-use sprite_core::{GoalPage, GoalRow, MindNoteRow, MindPage, MindRow};
+use sprite_core::{CardTalkRow, DoneRow, GoalPage, GoalRow, MindNoteRow, MindPage, MindRow};
 
 use crate::{App, off};
 
@@ -17,7 +17,16 @@ fn thing(t: &MindRow) -> Value {
         "choices": t.choices, "own": t.own, "note": t.note, "asks": asks(t), "picture": !t.picture.is_empty(),
         "how": t.how.iter().map(|s| json!({ "step": s.step, "text": s.text })).collect::<Vec<_>>(),
         "picks": t.picks.iter().map(|p| json!({ "id": p.id, "name": p.name })).collect::<Vec<_>>(),
+        "talk": talk(&t.talk),
     })
+}
+
+fn talk(t: &CardTalkRow) -> Value {
+    json!({ "thread": t.thread, "state": t.state, "text": t.text, "at": t.at })
+}
+
+fn done_row(d: &DoneRow) -> Value {
+    json!({ "id": d.id, "at": d.at, "line": d.line, "word": d.word, "said": d.said, "undo": d.undo, "talk": talk(&d.talk) })
 }
 
 fn note(n: &MindNoteRow) -> Value {
@@ -46,6 +55,19 @@ pub async fn mind(app: tauri::State<'_, App>) -> Result<Value, String> {
 #[tauri::command]
 pub async fn mind_answer(app: tauri::State<'_, App>, id: String, word: String, picked: Vec<String>) -> Result<String, String> {
     off(&app, move |sprite| sprite.answer_mind(id, word, picked)).await
+}
+
+/// What the person answered or put away today; nothing from a box that does
+/// not keep it yet.
+#[tauri::command]
+pub async fn done(app: tauri::State<'_, App>) -> Result<Vec<Value>, String> {
+    off(&app, |sprite| Ok(sprite.done_today().unwrap_or_default().iter().map(done_row).collect())).await
+}
+
+/// Take one of those back: it asks again.
+#[tauri::command]
+pub async fn done_undo(app: tauri::State<'_, App>, id: String) -> Result<(), String> {
+    off(&app, move |sprite| sprite.undo_done(id).map(|_| ())).await
 }
 
 /// Off the page: until tomorrow morning with `later`, or for good.

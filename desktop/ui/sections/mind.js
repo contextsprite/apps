@@ -1,271 +1,146 @@
-// Mind: what Sprite has on its mind, the things that wait for the person
-// first, with what was left behind on this machine under them. A thing
-// picked on the left is told in full on the right: what Sprite thinks, how
-// it got there, what comes next, and the words to answer it with.
+// Mind: what Sprite is thinking about. Nothing here waits for the person:
+// what does is on Today. Each thing can be opened, asked about and let go.
 (() => {
-  const { call, badge, since, act, heading, block, opens, words } = sprite;
+  const { call, since, words } = sprite;
+  const { card, fill, button, count, h2, toChat, openNote, openChat } = sprite.cards;
   const root = $('s-mind');
-  const DAY = 86400;
+  root.classList.add('calm');
+  const col = el('div', 'col');
+  root.append(col);
+  const FEW = 3;
 
-  let mind = null;       // the box's page, or null before the first answer
-  let failed = '';       // why the box's page could not be read
-  let work = null;       // the repositories on this machine
-  let picked = '';       // the id of the thing told on the right
-  let ticked = new Set();   // what is ticked of the picked thing's picks
+  let mind = null;      // the box's page, or null before the first answer
+  let failed = '';      // why it could not be read
+  let rules = false;    // "What I go by" is open instead
+  let all = false;      // everything it keeps an eye on is shown
   let timer = 0;
-  let drawn = '';
+  const opened = new Map();   // what the person opened or closed, by id
+  const asked = new Map();    // what they said on a card here, by its id
 
-  const count = (n, one, many) => n + ' ' + (n === 1 ? one : many);
-  const cap = word => word.charAt(0).toUpperCase() + word.slice(1);
+  const ago = at => { const s = since(at); return s === 'now' ? 'Just now' : s; };
 
-  // The word a thing is marked with. The colour only backs it up.
-  function mark(t, missing) {
-    if (missing) return ['Missing', 'warn'];
-    if (t.asks) return ['Asks you', 'warn'];
-    if (t.weight >= 5) return ['Needs you', 'bad'];
-    if (t.weight >= 3) return ['Going on', 'busy'];
-    return ['Settled', ''];
-  }
-  const needs = t => t.asks || t.weight >= 5;
-
-  const main = el('div', 'w-main');
-  const inner = el('div', 'w-inner');
-  main.append(inner);
-  const side = el('aside', 'w-side');
-  side.setAttribute('aria-label', 'Details');
-  root.append(main, side);
-
-  const all = () => mind ? mind.things.concat(mind.missing) : [];
-  const left = () => {
-    const now = Date.now() / 1000;
-    return work ? work.repos.filter(r => r.left && now - r.touched <= 30 * DAY) : [];
-  };
-
-  // ---- the left: one sentence, then the groups ----
-
-  function sentence() {
-    if (!mind) return failed ? 'Sprite\u2019s page could not be read.' : '';
-    const asking = mind.things.filter(needs);
-    const behind = left().length;
-    const tail = behind ? ' ' + cap(count(behind, 'repository has', 'repositories have')) + ' something left behind on this machine.' : '';
-    if (!asking.length) return 'Nothing needs you right now.' + tail;
-    return (asking.length === 1 ? 'One thing needs you.' : cap(count(asking.length, 'thing needs', 'things need')) + ' you.') + tail;
+  function thing(t, open) {
+    const said = asked.get(t.id);
+    const talk = t.talk || {};
+    let came = null;
+    if (talk.state === 'answered') came = { said: said ? 'You: ' + said : '', text: talk.text };
+    else if (talk.state === 'failed') came = { said: said ? 'You: ' + said : '', text: talk.text, failed: true, retry: said ? [said] : null };
+    else if (talk.state === 'working') came = { said: said ? 'You: ' + said : 'Working on what you said\u2026', text: '' };
+    const menu = [];
+    if (t.note) menu.push(['Open note', () => openNote(t.note)]);
+    if (talk.thread) menu.push(['Continue in chat', () => toChat(talk.thread)]);
+    menu.push(['Stop thinking about this', () => leave(t)]);
+    return ['t:' + t.id, JSON.stringify([t, said]), () => card({
+      title: t.line, line: (t.think || '').split('\n')[0], when: ago(t.at),
+      text: t.think, next: t.next, how: t.how, came, menu,
+      own: t.own && talk.state !== 'working', quiet: true, other: came ? 'Say something else\u2026' : 'Tell me more about this\u2026',
+      open: opened.has(t.id) ? opened.get(t.id) : open,
+      toggled: is => opened.set(t.id, is),
+      answer: async word => {
+        asked.set(t.id, word);
+        const thread = await call('mind_answer', { id: t.id, word, picked: [] });
+        t.sentTo = thread;
+      },
+      sent: async () => {
+        await load();
+        // A box from before cards kept what is said on them: it is a conversation there.
+        const now = mind && mind.things.find(x => x.id === t.id);
+        if (t.sentTo && !(now && now.talk && now.talk.thread)) openChat(t.sentTo);
+      },
+    })];
   }
 
-  function thingRow(t, missing) {
-    const row = el('li', 'w-row');
-    const [label, tone] = mark(t, missing);
-    const first = el('span', 'w-first');
-    first.append(badge(label, tone));
-    const text = el('div', 'w-text');
-    const name = el('div', 'w-name');
-    name.append(el('strong', '', t.line));
-    text.append(name);
-    const under = (t.think || t.next || '').split('\n')[0];
-    if (under) text.append(el('small', 'm-clip', under));
-    row.append(first, text, el('span', 'w-when', since(t.at)));
-    return opens(row, picked === t.id, () => { picked = picked === t.id ? '' : t.id; ticked = new Set(); draw(true); });
+  async function leave(t) {
+    mind = await call('mind_leave', { id: t.id, later: false });
+    draw();
+    sprite.toast('Sprite lets it go', async () => { await call('done_undo', { id: t.id }); await load(); });
   }
 
-  function repoRow(repo) {
-    const row = el('li', 'w-row');
-    const [first, ...rest] = repo.badges;
-    const lead = el('span', 'w-first');
-    lead.append(badge(first.label, first.tone));
-    const text = el('div', 'w-text');
-    const name = el('div', 'w-name');
-    name.append(el('strong', '', repo.name), ...rest.map(b => badge(b.label, b.tone)));
-    text.append(name, el('small', '', repo.line));
-    row.append(lead, text, el('span', 'w-when', since(repo.touched)));
-    return opens(row, false, () => sprite.sections.work.open(repo.path));
+  function group(title, cls, specs) {
+    if (!specs.length) return [];
+    return [...h2(title), ['g:' + title, JSON.stringify(specs.map(s => s.slice(0, 2))), () => el('div', cls), specs]];
   }
 
-  function group(title, sub, rows) {
-    const box = el('section', 'w-group');
-    const list = el('ul', 'w-rows');
-    list.append(...rows);
-    box.append(heading(title, sub), list);
+  const guess = g => ['g:' + g.id, JSON.stringify(g), () => card({
+    title: g.text, line: g.why, text: g.why, plain: true, choices: [['yes', 'That\u2019s right'], ['no', 'Not really']],
+    open: opened.get(g.id), toggled: is => opened.set(g.id, is),
+    answer: word => call('mind_answer', { id: g.id, word, picked: [] }), sent: load,
+  })];
+
+  function head(title, link, go) {
+    const box = el('header', 'ph');
+    box.append(el('h1', '', title), button(link, 'link', go));
     return box;
   }
 
-  function drawMain() {
-    const out = [el('p', 'm-say', sentence())];
-    if (failed) out.push(el('p', 'w-note', failed));
-    if (mind) {
-      const asking = mind.things.filter(needs);
-      const rest = mind.things.filter(t => !needs(t));
-      if (asking.length) out.push(group('Needs you', '', asking.map(t => thingRow(t, false))));
-      if (rest.length) out.push(group('Going on', 'nothing to do unless you want to', rest.map(t => thingRow(t, false))));
-      if (mind.missing.length) out.push(group('Waiting to be handed', 'send it in Chat', mind.missing.map(t => thingRow(t, true))));
+  function pageSpecs() {
+    const specs = [['head', '', () => head('Mind', 'What I go by', () => { rules = true; draw(); root.scrollTop = 0; })]];
+    const quiet = mind ? mind.things.filter(t => !t.asks) : [];
+    const big = quiet.filter(t => t.weight >= 3), small = quiet.filter(t => t.weight < 3);
+    const asks = mind ? mind.things.length - quiet.length + mind.missing.length : 0;
+    const lead = !mind ? (failed || (sprite.ready ? 'Reading\u2026' : ''))
+      : (quiet.length ? count(quiet.length, 'thing', 'things') + ' on my mind.' : 'Nothing in particular on my mind.')
+        + (asks ? ' ' + count(asks, 'question is', 'questions are') + ' waiting for you on Today.' : '');
+    specs.push(['lead', lead, () => el('p', 'lead', lead)]);
+    if (!mind) return specs;
+    specs.push(...group('Thinking about', 'needs', big.map((t, i) => thing(t, i === 0))));
+    const shown = all ? small : small.slice(0, FEW);
+    specs.push(...group('Keeping an eye on', 'going', shown.map(t => thing(t, false))));
+    if (small.length > FEW) {
+      const text = all ? 'Show fewer' : 'Show ' + (small.length - FEW) + ' more';
+      specs.push(['more', text, () => button(text, 'rest', () => { all = !all; draw(); })]);
     }
-    const behind = left();
-    if (behind.length) {
-      const box = group('Work on this machine', 'not committed or not pushed for more than a day', behind.slice(0, 6).map(repoRow));
-      const more = act(behind.length > 6 ? 'All ' + behind.length + ' in Work' : 'Open Work', 'quiet w-more', () => sprite.go('work'));
-      box.append(more);
-      out.push(box);
-    }
-    inner.replaceChildren(...out);
-  }
-
-  // ---- the right: one thing in full, or what Sprite goes by ----
-
-  async function answer(t, word, ids) {
-    const thread = await call('mind_answer', { id: t.id, word, picked: ids || [] });
-    picked = '';
-    if (thread) { sprite.sections.chat.open(thread); return sprite.go('chat'); }
-    await load();
-  }
-
-  async function leave(id, later) {
-    mind = await call('mind_leave', { id, later });
-    if (picked === id) picked = '';
-    draw(true);
-  }
-
-  function answers(t) {
-    const box = el('div', 'm-answers');
-    for (const pick of t.picks) {
-      const line = el('label', 'check');
-      const tick = el('input');
-      tick.type = 'checkbox';
-      tick.checked = ticked.has(pick.id);
-      tick.onchange = () => { if (tick.checked) ticked.add(pick.id); else ticked.delete(pick.id); draw(true); };
-      line.append(tick, el('span', '', pick.name));
-      box.append(line);
-    }
-    const buttons = el('div', 'w-actions');
-    if (ticked.size) {
-      // In the order they stand in.
-      const ids = t.picks.map(p => p.id).filter(id => ticked.has(id));
-      buttons.append(act(ids.length === 1 ? 'Only this one' : 'These ' + ids.length, 'main', () => answer(t, 'picked', ids)));
-    } else {
-      t.choices.forEach((word, i) => buttons.append(act(cap(word), i === 0 && !t.picks.length ? 'main' : '', () => answer(t, word))));
-    }
-    if (buttons.childElementCount) box.append(buttons);
-    return box;
-  }
-
-  // A matter of its own takes anything said about it.
-  function reply(t) {
-    const form = el('form', 'm-reply');
-    const text = el('textarea');
-    text.rows = 2;
-    text.placeholder = t.asks ? 'Your answer' : 'Set me straight';
-    text.setAttribute('aria-label', text.placeholder);
-    const send = el('button', t.asks && !t.choices.length && !t.picks.length ? 'main' : '', 'Send');
-    send.type = 'submit';
-    form.append(text, send);
-    form.onsubmit = async event => {
-      event.preventDefault();
-      const said = text.value.trim();
-      if (!said) return text.focus();
-      send.disabled = true;
-      try { await answer(t, said); } catch (e) { sprite.banner(String(e)); send.disabled = false; }
-    };
-    text.onkeydown = event => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) form.requestSubmit(); };
-    return form;
-  }
-
-  function sideThing(t, missing) {
-    const [label, tone] = mark(t, missing);
-    const top = el('div', 'm-top');
-    top.append(badge(label, tone), el('span', 'w-note', since(t.at) === 'now' ? 'Just now' : since(t.at) ? since(t.at) + ' ago' : ''));
-    const out = [el('h2', '', t.line), top];
-    if (t.think) out.push(block(missing ? 'Why I wait for it' : 'What I think', words(t.think)));
-    if (t.how.length) {
-      const steps = el('ol', 'm-steps');
-      for (const s of t.how) {
-        const li = el('li');
-        li.append(el('b', '', s.step), words(s.text));
-        steps.append(li);
-      }
-      out.push(block('How I got there', steps));
-    }
-    if (t.next) out.push(block('Next', words(t.next)));
-    if (t.picture) out.push(el('p', 'w-note', 'A picture goes with this. It shows in the phone app.'));
-    if (t.choices.length || t.picks.length) out.push(block(t.picks.length ? 'Which ones?' : 'Your answer', answers(t)));
-    if (t.own) out.push(reply(t));
-    if (missing) out.push(block('', act('Send it in Chat', 'main', () => sprite.go('chat'))));
-    const foot = el('div', 'w-actions m-foot');
-    if (t.note) foot.append(act('Open its note', '', () => { localStorage.setItem('note', t.note); sprite.go('notes'); }));
-    foot.append(act('Tomorrow', '', () => leave(t.id, true)), act('Put away', '', () => leave(t.id, false)));
-    out.push(foot);
-    return out;
-  }
-
-  function sideRest() {
-    const out = [el('h2', '', 'What I go by')];
-    if (!mind) return out.concat(el('p', 'w-note', failed || 'Reading\u2026'));
-    if (mind.guesses.length) {
-      out.push(block('I worked this out. Is it right?', ...mind.guesses.map(g => {
-        const box = el('div', 'w-tree');
-        const buttons = el('div', 'w-actions');
-        const say = word => async () => { await call('mind_answer', { id: g.id, word, picked: [] }); await load(); };
-        buttons.append(act('That\u2019s right', 'main', say('yes')), act('No', '', say('no')));
-        box.append(words(g.text), g.why ? el('small', '', g.why) : '', buttons);
-        return box;
-      })));
-    }
-    const told = mind.told.map(rule => {
-      const line = el('div', 'm-rule');
-      line.append(words(rule.text), act('Forget', 'quiet', () => leave(rule.id, false)));
-      return line;
-    });
-    out.push(block('You told me', ...(told.length ? told : [el('p', 'w-note', 'Nothing yet. Say it in Chat, like \u201Cnothing after ten at night\u201D.')]),
-      mind.how ? act('Write in it yourself', 'quiet m-link', () => { localStorage.setItem('note', mind.how); sprite.go('notes'); }) : null));
+    specs.push(...group('I may have noticed', 'going', mind.guesses.map(guess)));
     if (mind.thoughts.length) {
-      out.push(block('Lately', ...mind.thoughts.slice(0, 8).map(th => {
-        const box = el('div', 'm-thought');
-        box.append(el('small', '', since(th.at) === 'now' ? 'Just now' : since(th.at) + ' ago'), words(th.text));
-        if (th.thread) box.append(act(th.came || 'Open the thread', 'quiet m-link', () => { sprite.sections.chat.open(th.thread); sprite.go('chat'); }));
-        else if (th.came) box.append(el('small', '', th.came));
-        return box;
-      })));
+      specs.push(...h2('Lately'), ['lately', JSON.stringify(mind.thoughts), () => {
+        const log = el('div', 'log2');
+        for (const th of mind.thoughts) {
+          const what = el('div');
+          what.append(words(th.text));
+          if (th.thread) what.append(button(th.came || 'Open the conversation', 'link', () => openChat(th.thread)));
+          log.append(el('span', 'at', ago(th.at)), what);
+        }
+        return log;
+      }]);
     }
-    if (!mind.model) out.push(el('p', 'w-note', 'The box has no model key, so Sprite does not think about these by itself.'));
-    return out;
+    if (!mind.model) specs.push(['key', '', () => el('p', 'lead', 'The box has no model key, so Sprite does not think by itself.')]);
+    return specs;
   }
 
-  function draw(force) {
-    const text = JSON.stringify([mind, failed, left().map(r => [r.path, r.badges, r.line, r.touched]), picked, [...ticked]]);
-    if (!force && text === drawn) return;
-    drawn = text;
-    const thing = all().find(t => t.id === picked);
-    if (!thing) picked = '';
-    drawMain();
-    side.replaceChildren(...(thing ? sideThing(thing, mind.missing.includes(thing)) : sideRest()));
-    const asking = mind ? mind.things.filter(needs).length : 0;
-    sprite.count('mind-count', asking ? String(asking) : '', count(asking, 'thing needs', 'things need') + ' you');
+  function ruleSpecs() {
+    const told = mind ? mind.told : [];
+    return [
+      ['head2', '', () => head('What I go by', 'Back to Mind', () => { rules = false; draw(); root.scrollTop = 0; })],
+      ['lead', 'r', () => el('p', 'lead', 'What you told me about how you like things.')],
+      ...told.map(r => ['r:' + r.id, r.text, () => {
+        const row = el('div', 'rule2');
+        row.append(words(r.text), button('Forget', 'link', async () => {
+          try { mind = await call('mind_leave', { id: r.id, later: false }); draw(); } catch (e) { sprite.banner(String(e)); }
+        }));
+        return row;
+      }]),
+      ...(told.length ? [] : [['none', '', () => el('p', 'none', 'Nothing yet. Say it in a conversation, like \u201CNothing after ten at night\u201D.')]]),
+      ...(mind && mind.how ? [['write', '', () => button('Write it yourself', 'link flush', () => openNote(mind.how))]] : []),
+    ];
+  }
+
+  function draw() {
+    const specs = rules ? ruleSpecs() : pageSpecs();
+    // A group stays and only its cards change.
+    fill(col, specs.map(([key, sig, make, inner]) => [key, inner ? '' : sig, make]));
+    for (const [key, , , inner] of specs) if (inner) fill([...col.children].find(n => n._key === key), inner);
   }
 
   async function load() {
-    // What is on this machine is read even when the box cannot be.
-    call('work_repos').then(answer => { work = answer; draw(); }, () => {});
     if (!sprite.ready) return draw();
-    // Typing an answer: the page is not redrawn under it.
-    const typing = side.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA' && document.activeElement.value;
-    try {
-      const page = await call('mind');
-      failed = '';
-      if (typing) return;
-      mind = page;
-    } catch (e) { failed = String(e); }
+    try { mind = await call('mind'); failed = ''; } catch (e) { failed = String(e); if (mind) sprite.banner(failed); }
     draw();
   }
 
   sprite.section('mind', {
     local: true,
-    show() {
-      draw(true);
-      load();
-      clearInterval(timer);
-      timer = setInterval(load, 30000);
-      addEventListener('focus', load);
-    },
-    hide() {
-      clearInterval(timer);
-      removeEventListener('focus', load);
-    },
+    show() { draw(); load(); clearInterval(timer); timer = setInterval(load, 30000); },
+    hide() { clearInterval(timer); rules = false; asked.clear(); },
+    news: load,
   });
 })();

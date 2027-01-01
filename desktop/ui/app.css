@@ -4,19 +4,19 @@
 @font-face { font-family: "Inter Variable"; font-style: italic; font-weight: 100 900; font-display: swap;
   src: url("editor/fonts/inter-latin-wght-italic.woff2") format("woff2-variations"); }
 /* Sprite's own colours, the same on every desktop; the system decides only
-   light or dark. Made from the app icon's four: navy #2C3859, amber #FFC23D,
-   sky #9DC4F2, cream #FFF6DC (ios/Sprite/Theme.swift). These blocks are the
+   light or dark: quiet greys, with the app icon's navy, amber and sky for what
+   matters (ios/Sprite/Theme.swift). These blocks are the
    same in desktop/ui/app.css and docs/design/desktop-ux/after/after.css;
    docs/design/desktop-ux/contrast-check.mjs checks that and every contrast. */
 :root {
   color-scheme: light dark;
   --sprite-background: #ffffff;    /* ground: plain, as a Mac window's content is */
-  --sprite-side: #eceef3;          /* the sidebar and side panes: a cool grey from the navy */
-  --sprite-surface: #f0f1f5;       /* raised surface: badges, hover, cards */
+  --sprite-side: #f6f6f8;          /* the sidebar and side panes: a step off the ground */
+  --sprite-surface: #f3f4f7;       /* raised surface: badges, hover, cards */
   --sprite-text: #1b2130;          /* near-black with the navy in it */
-  --sprite-muted: #5b6375;         /* secondary text */
+  --sprite-muted: #5f6575;         /* secondary text */
   --sprite-accent: #2c3859;        /* links, marks, small fills: navy */
-  --sprite-accent-soft: #e3e6ee;   /* selection: the navy, thinned */
+  --sprite-accent-soft: #e7e9ef;   /* selection */
   --sprite-main: #ffc23d;          /* the main action: amber, */
   --sprite-on-main: #2c3859;       /* with navy text */
   --sprite-focus: #2c3859;         /* focus ring */
@@ -33,16 +33,16 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme=light]) {
-    --sprite-background: #161d30; --sprite-side: #111727; --sprite-surface: #222c47; --sprite-text: #fff6dc; --sprite-muted: #bdb9ac;
-    --sprite-accent: #9dc4f2; --sprite-accent-soft: #2f4367; --sprite-main: #ffc23d; --sprite-on-main: #2c3859;
-    --sprite-focus: #9dc4f2; --sprite-control: #8d97af; --sprite-warning: #ffc23d; --sprite-danger: #ffb1a6; --sprite-shade: #080b14;
+    --sprite-background: #181a20; --sprite-side: #13151a; --sprite-surface: #21242c; --sprite-text: #eeebe2; --sprite-muted: #a5a6ad;
+    --sprite-accent: #9dc4f2; --sprite-accent-soft: #282c36; --sprite-main: #ffc23d; --sprite-on-main: #2c3859;
+    --sprite-focus: #9dc4f2; --sprite-control: #8b8e98; --sprite-warning: #ffc23d; --sprite-danger: #ff9d91; --sprite-shade: #08090c;
   }
 }
 :root[data-theme=dark] {
   color-scheme: dark;
-  --sprite-background: #161d30; --sprite-side: #111727; --sprite-surface: #222c47; --sprite-text: #fff6dc; --sprite-muted: #bdb9ac;
-  --sprite-accent: #9dc4f2; --sprite-accent-soft: #2f4367; --sprite-main: #ffc23d; --sprite-on-main: #2c3859;
-  --sprite-focus: #9dc4f2; --sprite-control: #8d97af; --sprite-warning: #ffc23d; --sprite-danger: #ffb1a6; --sprite-shade: #080b14;
+  --sprite-background: #181a20; --sprite-side: #13151a; --sprite-surface: #21242c; --sprite-text: #eeebe2; --sprite-muted: #a5a6ad;
+  --sprite-accent: #9dc4f2; --sprite-accent-soft: #282c36; --sprite-main: #ffc23d; --sprite-on-main: #2c3859;
+  --sprite-focus: #9dc4f2; --sprite-control: #8b8e98; --sprite-warning: #ffc23d; --sprite-danger: #ff9d91; --sprite-shade: #08090c;
 }
 :root[data-theme=light] { color-scheme: light; }
 * { box-sizing: border-box; }
@@ -95,11 +95,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; font: 
   font-size: 12px; font-weight: 600; line-height: 16px; color: var(--sprite-muted);
   margin: 24px 0 8px;
 }
-.section:not(#s-notes) > h2:first-child,
-#workflows-root > h2:first-child,
-#settings-box > h2:first-child,
-#s-sources .s-body > h2:first-child,
-#s-memory .m-body > h2:first-child { margin-top: 0; }
+.section:not(#s-notes) > h2:first-child { margin-top: 0; }
 
 #claim { min-height: 100%; display: grid; place-items: center; padding: 24px; }
 #claim form { width: min(440px, 100%); display: grid; gap: 12px; }
@@ -121,26 +117,6 @@ label.check { display: flex; align-items: center; gap: 8px; margin: 12px 0 4px; 
 }
 /* On a Mac the window's buttons sit inside the sidebar: leave them room. */
 :root[data-os=macos] #sidebar { padding-top: 44px; }
-#sections { display: flex; flex-direction: column; gap: 2px; flex: 1; }
-#sections button {
-  display: flex; align-items: center; justify-content: flex-start; gap: 9px;
-  width: 100%; height: 30px; padding: 0 10px; border: 0; border-radius: 7px;
-  background: none; color: var(--sprite-text); font-size: 14px; line-height: 1;
-}
-#sections button:hover { background: color-mix(in srgb, var(--sprite-text) 6%, transparent); }
-#sections button.on { background: color-mix(in srgb, var(--sprite-text) 11%, transparent); font-weight: 600; }
-#sections button.bottom { margin-top: auto; }
-#sections .group {
-  margin: 0; padding: 16px 10px 6px;
-  font-size: 12px; font-weight: 600; line-height: 16px; color: var(--sprite-muted);
-}
-#sections .count { margin-left: auto; font-size: 12px; font-weight: 500; color: var(--sprite-muted); font-variant-numeric: tabular-nums; }
-#sections svg {
-  width: 16px; height: 16px; display: block; flex: none;
-  fill: none; stroke: currentColor; stroke-width: 1.4;
-  stroke-linecap: round; stroke-linejoin: round;
-}
-
 #content {
   display: flex; flex-direction: column; min-width: 0; min-height: 0;
   border-left: 1px solid var(--hair);
@@ -251,17 +227,11 @@ dl.facts dd { margin: 0; text-align: right; }
    Groups are told apart by the space around them and a heading without a line.
    Facts and a page's rows sit in a rounded box, as they do in a Mac's settings. */
 :root { --box: color-mix(in srgb, var(--sprite-side) 55%, var(--sprite-background)); }
-#s-dashboard .group h2, #settings-root .group > h2, #s-workflows .wf-flow .group > h2 {
-  border-bottom: 0; padding-bottom: 0; font-size: 13px; line-height: 18px;
-}
 dl.facts { background: var(--box); border-radius: 10px; padding: 3px 14px; }
 dl.facts > :nth-last-child(-n+2) { background-image: none; }
 .w-page .w-side dl.facts { background: none; border-radius: 0; padding: 0; }
-#s-sources dl.facts, #s-memory dl.facts { max-width: 620px; }
-#settings-root .list, .dash .list:not(.asks), #s-workflows .wf-flow .list {
+.dash .list:not(.asks) {
   background: var(--box); border-radius: 10px; padding: 3px 14px;
 }
-#settings-root .list > li:last-child, .dash .list:not(.asks) > li:last-child, #s-workflows .wf-flow .list > li:last-child { border-bottom: 0; }
+.dash .list:not(.asks) > li:last-child { border-bottom: 0; }
 .dash .list > li.pick:last-child::after { display: none; }
-#settings-root .group:has(dl.facts) { row-gap: 12px; }
-#settings-root .group + .group { margin-top: 28px; }

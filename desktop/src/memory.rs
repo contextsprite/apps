@@ -56,14 +56,22 @@ pub async fn memory_types(app: tauri::State<'_, App>) -> Result<Value, String> {
 #[tauri::command]
 pub async fn memory_list(app: tauri::State<'_, App>, kind: String, own: bool, query: String, page: u64) -> Result<Value, String> {
     off(&app, move |sprite| {
-        plain(&kind)?;
+        // Words with no type are looked for in all of them.
+        let all = kind.is_empty() && !query.trim().is_empty();
+        if !all {
+            plain(&kind)?;
+        }
         if !query.trim().is_empty() {
-            let found = ask(&sprite, "search", json!({ "query": query.trim(), "types": [kind], "limit": PAGE }))?;
+            let mut args = json!({ "query": query.trim(), "limit": PAGE });
+            if !all {
+                args["types"] = json!([kind]);
+            }
+            let found = ask(&sprite, "search", args)?;
             let rows: Vec<Value> = found["results"]
                 .as_array()
                 .map(|all| {
                     all.iter()
-                        .map(|r| json!({ "id": r["id"], "title": r["title"], "at": r.get("updated_at").or(r.get("at")), "snippet": r["snippet"] }))
+                        .map(|r| json!({ "id": r["id"], "type": r["type"], "title": r["title"], "at": r.get("updated_at").or(r.get("at")), "snippet": r["snippet"] }))
                         .collect()
                 })
                 .unwrap_or_default();

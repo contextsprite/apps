@@ -32,9 +32,12 @@ pub async fn dashboard(app: tauri::State<'_, App>) -> Result<Value, String> {
                 "urgent": c.urgent, "at": c.at, "run": c.run, "choices": c.choices,
                 "parts": c.parts.iter().map(part).collect::<Vec<_>>(),
             })).collect::<Vec<_>>(),
-            "approvals": sprite.approvals().unwrap_or_default().into_iter().filter(|a| a.state == "waiting").map(|a| json!({
-                "id": a.id, "source": a.source_name, "action": a.action, "about": a.about, "asked_by": a.asked_by, "at": a.asked_at,
-            })).collect::<Vec<_>>(),
+            // Those that wait, whole, and what came of the ones answered since.
+            "approvals": sprite.approvals().unwrap_or_default().iter().map(|a| {
+                let mut shown = crate::chat::approval(a);
+                shown["at"] = a.asked_at.into();
+                shown
+            }).collect::<Vec<_>>(),
             "todo": todo.into_iter().map(|t| json!({
                 "id": t.id, "kind": t.kind, "title": t.title, "due_at": t.due_at, "every": t.every,
             })).collect::<Vec<_>>(),
