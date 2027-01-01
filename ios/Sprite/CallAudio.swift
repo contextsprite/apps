@@ -1,4 +1,5 @@
 import AVFoundation
+import OSLog
 
 /// The microphone and the speaker of a call. What is heard goes to `send`
 /// as the box takes it; the voice is played as it comes. The phone's own
@@ -19,6 +20,33 @@ final class CallAudio: @unchecked Sendable {
     private var heardLevel = 0.0
     private var spoken: [(at: TimeInterval, loud: Double)] = []
     private var playhead: TimeInterval = 0
+    /// What the microphone side has seen in this call, for finding out why
+    /// nothing is heard: the sound's form, how much came and went on, and
+    /// each time the phone stopped the sound and why.
+    private var form = "no sound yet"
+    private var taps = 0
+    private var rawLevel = 0.0
+    private var lost = 0
+    private var sent = 0
+    private var stops: [String] = []
+    private var watching: [NSObjectProtocol] = []
+    private static let log = Logger(subsystem: "app.contextsprite", category: "call")
+
+    /// How the microphone side stands, in one line.
+    func readout() -> String {
+        let going = engine.isRunning
+        return lock.withLock { () -> String in
+            var line = "\(form) · \(taps) pieces · in \(String(format: "%.3f", rawLevel)) out \(String(format: "%.3f", heardLevel / 9))"
+            line += " · sent \(sent / 1000) kB · lost \(lost) · engine \(going ? "on" : "OFF")"
+            if !stops.isEmpty { line += " · " + stops.suffix(4).joined(separator: ", ") }
+            return line
+        }
+    }
+
+    private func note(_ what: String) {
+        Self.log.notice("call sound: \(what, privacy: .public)")
+        lock.withLock { stops.append(what) }
+    }
 
     /// How loud what is heard and what is said are at this moment, from 0 to 1.
     func levels() -> (heard: Double, spoken: Double) {
@@ -56,17 +84,99 @@ final class CallAudio: @unchecked Sendable {
         try engine.start()
         player.play()
         lock.withLock { running = true }
+        Self.log.notice("call sound: started, microphone \(from.sampleRate, privacy: .public) Hz \(from.channelCount, privacy: .public) ch")
+        watch()
+    }
+
+    /// The phone can stop the sound under a call: when what it plays through
+    /// or records from changes, when something else takes the sound, or when
+    /// its sound service starts again. Each is written down, and the sound is
+    /// started again.
+    private func watch() {
+        let center = NotificationCenter.default
+        let session = AVAudioSession.sharedInstance()
+        watching.append(center.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
+            self?.again("setup changed")
+        })
+        watching.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: session, queue: .main) { [weak self] told in
+            let kind = (told.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap { AVAudioSession.InterruptionType(rawValue: $0) }
+            if kind == .began {
+                self?.note("interrupted")
+            } else {
+                self?.again("interruption over")
+            }
+        })
+        watching.append(center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: session, queue: .main) { [weak self] _ in
+            self?.again("sound service reset")
+        })
+        watching.append(center.addObserver(forName: AVAudioSession.routeChangeNotification, object: session, queue: .main) { [weak self] told in
+            let why = (told.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt) ?? 0
+            let to = AVAudioSession.sharedInstance().currentRoute.inputs.first?.portType.rawValue ?? "no input"
+            self?.note("route \(why) \(to)")
+        })
+    }
+
+    /// Start the sound again after the phone stopped it.
+    private func again(_ why: String) {
+        guard lock.withLock({ running }) else { return }
+        guard !engine.isRunning else {
+            note(why)
+            return
+        }
+        let input = engine.inputNode
+        input.removeTap(onBus: 0)
+        input.installTap(onBus: 0, bufferSize: 1024, format: nil) { [weak self] buffer, _ in self?.take(buffer) }
+        do {
+            try AVAudioSession.sharedInstance().setActive(true)
+            engine.prepare()
+            try engine.start()
+            player.play()
+            note(why + ": started again")
+        } catch {
+            note(why + ": could not start again (\(error.localizedDescription))")
+        }
     }
 
     /// What the microphone heard, as 16-bit sound at the box's rate.
-    private func take(_ buffer: AVAudioPCMBuffer) {
-        guard let send, buffer.frameLength > 0 else { return }
+    private func take(_ piece: AVAudioPCMBuffer) {
+        guard let send, piece.frameLength > 0 else { return }
+        let was = piece.format
+        var raw = 0.0
+        if let samples = piece.floatChannelData {
+            var sum = 0.0
+            for i in 0..<Int(piece.frameLength) {
+                let sample = Double(samples[0][i])
+                sum += sample * sample
+            }
+            raw = (sum / Double(piece.frameLength)).squareRoot()
+        }
+        let kind = was.commonFormat == .pcmFormatFloat32 ? "float" : "form \(was.commonFormat.rawValue)"
+        lock.withLock {
+            taps += 1
+            rawLevel = raw
+            form = "\(Int(was.sampleRate)) Hz \(was.channelCount) ch \(kind)"
+        }
+        // With voice processing the microphone can come as several channels:
+        // the first is the voice, and only that one is taken.
+        let buffer: AVAudioPCMBuffer
+        if was.channelCount > 1, let all = piece.floatChannelData,
+           let one = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: was.sampleRate, channels: 1, interleaved: false),
+           let first = AVAudioPCMBuffer(pcmFormat: one, frameCapacity: piece.frameLength), let into = first.floatChannelData {
+            first.frameLength = piece.frameLength
+            into[0].update(from: all[0], count: Int(piece.frameLength))
+            buffer = first
+        } else {
+            buffer = piece
+        }
         // The converter is made for the form the sound really has, and made
         // again if that changes.
         if converter?.inputFormat != buffer.format {
             converter = AVAudioConverter(from: buffer.format, to: heard)
         }
-        guard let converter else { return }
+        guard let converter else {
+            lock.withLock { lost += 1 }
+            return
+        }
         let room = AVAudioFrameCount(Double(buffer.frameLength) * heard.sampleRate / buffer.format.sampleRate) + 64
         guard let out = AVAudioPCMBuffer(pcmFormat: heard, frameCapacity: room) else { return }
         var given = false
@@ -80,14 +190,20 @@ final class CallAudio: @unchecked Sendable {
             state.pointee = .haveData
             return buffer
         }
-        guard status != .error, out.frameLength > 0, let samples = out.int16ChannelData else { return }
+        guard status != .error, out.frameLength > 0, let samples = out.int16ChannelData else {
+            lock.withLock { lost += 1 }
+            return
+        }
         var sum = 0.0
         for i in 0..<Int(out.frameLength) {
             let sample = Double(samples[0][i]) / 32768
             sum += sample * sample
         }
         let loud = min(1, (sum / Double(out.frameLength)).squareRoot() * 9)
-        lock.withLock { heardLevel = loud }
+        lock.withLock {
+            heardLevel = loud
+            sent += Int(out.frameLength) * 2
+        }
         send(Data(bytes: samples[0], count: Int(out.frameLength) * 2))
     }
 
@@ -137,7 +253,8 @@ final class CallAudio: @unchecked Sendable {
             playhead = 0
         }
         player.stop()
-        player.play()
+        // Playing on an engine the phone has stopped is an error, not a silence.
+        if engine.isRunning { player.play() }
     }
 
     func stop() {
@@ -147,6 +264,8 @@ final class CallAudio: @unchecked Sendable {
             return was
         }
         guard was else { return }
+        for one in watching { NotificationCenter.default.removeObserver(one) }
+        watching.removeAll()
         engine.inputNode.removeTap(onBus: 0)
         player.stop()
         engine.stop()
