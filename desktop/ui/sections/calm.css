@@ -203,6 +203,8 @@
 .set .s { display: block; font-size: 12px; color: var(--sprite-muted); } .set .s.bad { color: var(--sprite-danger); }
 .set .v { flex: 0 1 auto; max-width: 60%; display: flex; align-items: center; gap: 6.4px; color: var(--sprite-muted); text-align: right; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 label.set { cursor: pointer; }
+.set select { height: 28.8px; padding: 0 9.6px; border: 0; border-radius: 7.2px; background: var(--tint); color: var(--sprite-text); font: inherit; font-size: 12px; cursor: pointer; } .set select:hover { background: var(--tint2); }
+.set.keyed { flex-wrap: wrap; gap: 8px 16px; } .set.keyed .w { flex: 1 0 100%; } .set.keyed .v { flex: 1 0 100%; max-width: none; } .set.keyed input { flex: 1; min-width: 0; height: 28.8px; border-radius: 7.2px; }
 .sw[type=checkbox] { appearance: none; position: relative; width: 32px; height: 19.2px; border-radius: 9.6px; background: color-mix(in srgb, var(--sprite-text) 22%, transparent); cursor: pointer; }
 .sw::after { content: ""; position: absolute; left: 2.4px; top: 2.4px; width: 14.4px; height: 14.4px; border-radius: 50%; background: #fff; transition: left .15s; }
 .sw:checked { background: var(--sprite-main); } .sw:checked::after { left: 15.2px; background: var(--sprite-on-main); }

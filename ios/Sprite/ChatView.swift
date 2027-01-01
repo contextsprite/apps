@@ -204,12 +204,6 @@ struct Conversation: View {
             .fullScreenCover(isPresented: Binding(get: { call.on && call.thread == thread }, set: { _ in })) {
                 CallView()
             }
-            .onChange(of: call.problem) {
-                if let said = call.problem {
-                    problem = said
-                    call.problem = nil
-                }
-            }
             .fullScreenCover(isPresented: $camera) {
                 CameraPicker { image in
                     camera = false
@@ -413,7 +407,9 @@ struct Conversation: View {
     /// microphone.
     private var composer: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if let problem {
+            // Why a call ended is the call's to keep: a conversation made for a call
+            // that never began is put away, and this screen's own words with it.
+            if let problem = problem ?? call.problem {
                 Label(problem, systemImage: "exclamationmark.triangle.fill")
                     .font(.footnote)
                     .frame(maxWidth: .infinity, alignment: .leading)

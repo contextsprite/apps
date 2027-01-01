@@ -436,6 +436,7 @@ fn main() {
             workflows::enable_workflow,
             workflows::run_workflow,
             settings::settings,
+            settings::set_voice,
             settings::devices,
             settings::add_device,
             settings::remove_device,

@@ -12,6 +12,7 @@ const now = Math.floor(Date.now() / 1000), H = 3600;
 const thing = (id, line, more) => ({ id, line, think: '', next: '', weight: 3, at: now - H, choices: [], own: id.startsWith('mnd'), note: '', asks: false, picture: false, how: [], picks: [], talk: { thread: '', state: '', text: '', at: 0 }, ...more });
 const conv = (id, title, ago, more) => ({ id, title, by_sprite: false, at: now - ago, last: '', unread: false, archived: false, card: '', ...more });
 const box = {
+  voice: { provider: 'mistral', openai: false },
   calls: [], fail: '', slow: 0, seq: 1, waiters: [],
   convs: [conv('c1', 'Bike repair pickup', 2 * H), conv('c2', 'Moving the dentist to Friday', 5 * H, { unread: true, by_sprite: true }), ...['Ideas for the long weekend', 'Which boiler model do we have?', 'Library books due soon', 'Rebuild the reading plan', 'Compare train times to Utrecht', 'Birthday list for Noor', 'Cheaper phone plan'].map((t, i) => conv('d' + i, t, (20 + i) * H)), conv('', 'Earlier with Sprite', 40 * 24 * H, { archived: true })],
   said: { c1: [
@@ -93,8 +94,14 @@ const made = {
   memory_list: a => { box.asked = a; return { rows: a.query ? [{ id: 'e1', type: 'bill', title: 'Electricity, December', at: now - 90 * H, snippet: 'your bill is ready' }] : a.kind === 'note' ? [{ id: 'n1', title: box.records.n1.title, at: '2027-01-01 08:00:00' }] : [{ id: a.page ? 'e2' : 'e1', title: a.page ? 'Water, March' : 'Electricity, December', at: '2026-12-28' }], more: a.kind === 'bill' && !a.query && !a.page }; },
   memory_record: a => structuredClone(box.records[a.id]),
   memory_change: a => { const r = box.records[a.id]; if (a.version !== r.version) return { conflict: true, record: structuredClone(r) }; if (a.remove) return { removed: true }; for (const e of a.edits) { if (e.op === 'set_title') r.title = e.title; if (e.op === 'set_field') r.fields[e.key] = e.value; if (e.op === 'set_text') { r.blocks[0].text = e.text; r.markdown = e.text; } } r.version++; return { record: structuredClone(r) }; },
-  settings: () => ({ person: 'Sam', version: '0.9.4', update: { available: '', can_update: true }, model: { set: true, model: 'Claude Opus 5.6', maker: 'Anthropic', trouble: '' }, machine: { name: 'study-box', cpu: 'Four small cores', cores: 4, memory_mb: 16384, memory_free_mb: 9000, disk_mb: 512000, disk_free_mb: 420000, accelerators: [] }, rounds: { on: true, every_hours: 2, most_a_day: 8, from_hour: 8, to_hour: 22, today: 3, last_at: now - H }, assistants: [{ name: 'Claude', can_write: true, mail: 'none', plugins: [], records: [] }, { name: 'Codex', can_write: false, mail: 'read', plugins: [], records: [] }] }),
+  settings: () => ({ person: 'Sam', version: '0.9.4', update: { available: '', can_update: true }, model: { set: true, model: 'Claude Opus 5.6', maker: 'Anthropic', trouble: '' }, voice: { ...box.voice }, machine: { name: 'study-box', cpu: 'Four small cores', cores: 4, memory_mb: 16384, memory_free_mb: 9000, disk_mb: 512000, disk_free_mb: 420000, accelerators: [] }, rounds: { on: true, every_hours: 2, most_a_day: 8, from_hour: 8, to_hour: 22, today: 3, last_at: now - H }, assistants: [{ name: 'Claude', can_write: true, mail: 'none', plugins: [], records: [] }, { name: 'Codex', can_write: false, mail: 'read', plugins: [], records: [] }] }),
   devices: () => { if (box.devicesFail) throw 'the devices are away'; return structuredClone(box.devices); }, remove_device: a => { box.devices = box.devices.filter(d => d.id !== a.id); }, answer_device: a => { box.devices.find(d => d.id === a.id).waiting = false; }, add_device: () => ({ code: 'K7QM-2XPA-9RTD' }), set_unlock_alone: a => ({ on: a.on }),
+  set_voice: a => {
+    if (a.openaiKey !== undefined) { if (a.openaiKey && a.openaiKey !== 'sk-good') throw 'OpenAI does not accept that key.'; box.voice.openai = !!a.openaiKey; }
+    if (a.provider) box.voice.provider = a.provider;
+    if (!box.voice.openai) box.voice.provider = 'mistral';
+    return { ...box.voice };
+  },
   call_start: a => { if (box.noMic) throw 'No microphone was found.'; box.call = { thread: a.thread, muted: false }; setTimeout(() => box.tell('call', { kind: 'ready', provider: 'Mistral', model: 'Flash' }), 50); },
   call_mute: a => { box.call.muted = a.on; }, call_interrupt: () => { box.cuts = (box.cuts || 0) + 1; }, call_end: () => { box.call = null; setTimeout(() => box.tell('call', { kind: 'ended' }), 20); },
   todo_done: () => {}, tasks: () => ({ tasks: [{ id: 't1', kind: 'reminder', title: 'Ring the allotment office', due_at: now - 30 * H, every: '' }] }), goals: () => ({ goals: [] }), work_repos: () => ({ repos: [] }),
@@ -321,6 +328,24 @@ async function check() {
     is('two do', box.devices.length === 2 && !panel.textContent.includes('Sam\u2019s phone'));
     press('Allow', panel); await wait(200); is('a device that asks is let in', !box.devices[1].waiting);
     press('Add a device', panel); await wait(100); is('a code for a new one', panel.textContent.includes('K7QM-2XPA-9RTD'));
+    // The voice on calls: OpenAI's needs a key, and a key it refuses is not kept.
+    const pick = () => document.getElementById('voice-pick'), key = () => document.getElementById('voice-key');
+    const choose = v => { pick().value = v; pick().dispatchEvent(new Event('change')); };
+    is('calls are on Mistral\u2019s voice to begin with', pick().value === 'mistral' && !key());
+    choose('openai'); await wait(50);
+    is('OpenAI\u2019s voice asks for its key first', !!key() && box.voice.provider === 'mistral' && panel.textContent.includes('platform.openai.com'));
+    key().value = 'sk-bad'; key().dispatchEvent(new Event('input')); press('Save', panel); await wait(100);
+    is('a refused key is said, and what was typed stays', panel.textContent.includes('does not accept that key') && key().value === 'sk-bad' && box.voice.provider === 'mistral');
+    key().value = 'sk-good'; key().dispatchEvent(new Event('input')); press('Save', panel); await wait(100);
+    is('a good key puts calls on OpenAI\u2019s voice', box.voice.provider === 'openai' && pick().value === 'openai' && !key() && panel.textContent.includes('The box has it') && !panel.textContent.includes('does not accept'));
+    choose('mistral'); await wait(100);
+    is('and back to Mistral\u2019s, keeping the key', box.voice.provider === 'mistral' && box.voice.openai && pick().value === 'mistral');
+    choose('openai'); await wait(100);
+    is('with the key there, choosing is enough', box.voice.provider === 'openai' && !key());
+    document.getElementById('voice-key-remove').click(); await wait(50);
+    is('one press keeps the key', box.voice.openai && document.getElementById('voice-key-remove').textContent === 'Remove it?');
+    document.getElementById('voice-key-remove').click(); await wait(100);
+    is('two take it away, and calls go back to Mistral\u2019s', !box.voice.openai && box.voice.provider === 'mistral' && pick().value === 'mistral' && !document.getElementById('voice-key-remove'));
     panel.querySelector('[aria-label=Larger]').click(); await wait(100); is('the size is set', text('.size span') === '112%', text('.size span'));
     document.getElementById('settings-close').click();
     is('closing it is back on the page', !panel.open && sprite.current === 'memory');
@@ -372,6 +397,7 @@ async function look(what, theme) {
   else if (what === 'call' || what === 'callchat' || what === 'calldock') { press('Bike repair pickup'); await wait(150); document.getElementById('call-go').click(); await wait(150); box.tell('call', { kind: 'speaking' }); box.tell('call', { kind: 'said', text: 'They open at nine on Monday. The email is on your screen to send.' }); if (what === 'callchat') press('Show chat'); if (what === 'calldock') sprite.go('dashboard'); }
   else if (what === 'more') press('Show more');
   else if (what === 'settings') sprite.go('settings');
+  else if (what === 'voice') { sprite.go('settings'); await wait(200); const p = document.getElementById('voice-pick'); p.value = 'openai'; p.dispatchEvent(new Event('change')); await wait(50); p.scrollIntoView({ block: 'center' }); }
   else if (what === 'done') { sprite.go('dashboard'); await wait(300); press('It\u2019s paid'); await wait(2600); $$('#s-dashboard .fold')[0].open = true; }
   else if (what === 'workflows2') { sprite.go('workflows'); await wait(300); for (const n of ['Back up photos', 'File scanned letters']) cardOf(n).open = false; cardOf('Bill reminders').open = true; }
   else if (what === 'workflows3') { sprite.go('workflows'); await wait(300); for (const n of ['Back up photos', 'Water the plants']) cardOf(n).open = false; const c = cardOf('File scanned letters'); c.open = true; }
