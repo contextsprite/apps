@@ -14,6 +14,23 @@ final class CallAudio: @unchecked Sendable {
     private let lock = NSLock()
     /// Where what the microphone hears goes.
     var send: ((Data) -> Void)?
+    /// How loud the microphone is just now, and the voice in pieces of a
+    /// twentieth of a second with the moment each is played.
+    private var heardLevel = 0.0
+    private var spoken: [(at: TimeInterval, loud: Double)] = []
+    private var playhead: TimeInterval = 0
+
+    /// How loud what is heard and what is said are at this moment, from 0 to 1.
+    func levels() -> (heard: Double, spoken: Double) {
+        let now = ProcessInfo.processInfo.systemUptime
+        return lock.withLock { () -> (heard: Double, spoken: Double) in
+            // What has been played is dropped; the piece playing now is the answer.
+            while spoken.count > 1, spoken[1].at <= now { spoken.removeFirst() }
+            var said = 0.0
+            if let first = spoken.first, first.at <= now, now - first.at < 0.1 { said = first.loud }
+            return (heardLevel, said)
+        }
+    }
 
     init() {
         voice = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: Double(callRateOut()), channels: 1, interleaved: false)!
@@ -57,6 +74,13 @@ final class CallAudio: @unchecked Sendable {
             return buffer
         }
         guard status != .error, out.frameLength > 0, let samples = out.int16ChannelData else { return }
+        var sum = 0.0
+        for i in 0..<Int(out.frameLength) {
+            let sample = Double(samples[0][i]) / 32768
+            sum += sample * sample
+        }
+        let loud = min(1, (sum / Double(out.frameLength)).squareRoot() * 9)
+        lock.withLock { heardLevel = loud }
         send(Data(bytes: samples[0], count: Int(out.frameLength) * 2))
     }
 
@@ -73,12 +97,38 @@ final class CallAudio: @unchecked Sendable {
                 out[0][i] = Float(Int16(littleEndian: raw.loadUnaligned(fromByteOffset: i * 2, as: Int16.self))) / 32768
             }
         }
+        // How loud each twentieth of a second of it is, for when it is played.
+        let piece = max(1, Int(voice.sampleRate / 20))
+        var pieces: [Double] = []
+        var from = 0
+        while from < count {
+            let to = min(count, from + piece)
+            var sum = 0.0
+            for i in from..<to {
+                let sample = Double(out[0][i])
+                sum += sample * sample
+            }
+            pieces.append(min(1, (sum / Double(to - from)).squareRoot() * 7))
+            from = to
+        }
+        let now = ProcessInfo.processInfo.systemUptime
+        lock.withLock {
+            if playhead < now { playhead = now }
+            for loud in pieces {
+                spoken.append((playhead, loud))
+                playhead += Double(piece) / voice.sampleRate
+            }
+        }
         player.scheduleBuffer(buffer, completionHandler: nil)
     }
 
     /// The voice was cut off: what waits to be played is dropped.
     func cut() {
         guard lock.withLock({ running }) else { return }
+        lock.withLock {
+            spoken.removeAll()
+            playhead = 0
+        }
         player.stop()
         player.play()
     }

@@ -2,11 +2,11 @@
    away from it, it is docked beside the areas, above the conversations. */
 #composer #call-go { background: none; color: var(--sprite-muted); }
 #composer #call-go:hover { background: var(--tint, var(--sprite-accent-soft)); color: var(--sprite-text); }
-.call-face { image-rendering: pixelated; flex: none; }
+.call-face { flex: none; }
 .call-clock { color: var(--sprite-muted); font-variant-numeric: tabular-nums; }
 
 #call-view { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4.8px; padding: 19.2px; text-align: center; }
-#call-view .call-face { width: 147.2px; height: 147.2px; }
+#call-view .call-face { width: min(352px, 46vh); height: min(352px, 46vh); margin: -32px 0; }
 #call-view .call-state { font-size: 13.6px; font-weight: 600; margin-top: 3.2px; }
 #call-view .call-clock { font-size: 11.2px; }
 #call-caption { max-width: 368px; min-height: 3.2em; margin: 8px 0 0; font-size: 13.6px; line-height: 1.5; color: var(--sprite-muted); text-wrap: pretty; }

@@ -137,6 +137,11 @@ final class CallModel: ObservableObject {
         updateActivity()
     }
 
+    /// How loud what is heard and what is said are just now, for Sprite to show.
+    func levels() -> (heard: Double, spoken: Double) {
+        audio?.levels() ?? (0, 0)
+    }
+
     /// Stop the voice at once.
     func interrupt() {
         guard on, let call, phase == .speaking else { return }

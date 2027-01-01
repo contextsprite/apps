@@ -109,32 +109,34 @@
   window.__TAURI__.event.listen('call', told);
   setInterval(() => { if (on) for (const n of document.querySelectorAll('.call-clock')) n.textContent = clock(); }, 500);
 
-  // Sprite, drawn in its own colours on any ground: it leans in to listen,
-  // looks up to think, and its mouth moves while it speaks.
-  const still = matchMedia('(prefers-reduced-motion: reduce)');
-  function paint() {
+  // Sprite is a cloud of grains (cloud.js), one for each place the call
+  // shows. What the microphone hears and what the voice says move it.
+  const clouds = new Map();
+  let heard = 0, spoken = 0, heardAt = 0, light = false, lookedAt = 0;
+  window.__TAURI__.event.listen('call-level', event => {
+    const [mic, voice] = [].concat(event.payload || 0);
+    // Speech is quiet as numbers go: it is brought up to where it shows.
+    heard = Math.min(1, (mic || 0) * 9); spoken = Math.min(1, (voice || 0) * 7); heardAt = performance.now();
+  });
+  function paint(now) {
+    requestAnimationFrame(paint);
     if (!on) return;
+    if (now - lookedAt > 1000) {
+      // Light or dark, as the page behind it is.
+      lookedAt = now;
+      const [r, gr, b] = (getComputedStyle(document.body).backgroundColor.match(/[\d.]+/g) || [0, 0, 0]).map(Number);
+      light = r * .3 + gr * .6 + b * .1 > 140;
+    }
+    const phase = on.state === 'connecting' || (on.muted && on.state === 'listening') ? 'off' : on.state;
+    const fresh = now - heardAt < 400;
+    const aim = !fresh ? 0 : phase === 'speaking' ? spoken : phase === 'listening' ? heard : 0;
     for (const c of document.querySelectorAll('canvas.call-face')) {
       if (c.closest('[hidden]')) continue;
-      const g = c.getContext('2d');
-      const t = still.matches ? 0 : Date.now() / 1000, wave = Math.sin(t * 3), beat = wave > 0 ? 1 : 0;
-      const sit = on.state === 'connecting' || (on.muted && on.state === 'listening');
-      const listen = on.state === 'listening' && !sit, think = on.state === 'thinking', talk = on.state === 'speaking';
-      const ink = '#143c35', mint = '#84e1af', light = '#bcf7cd', gold = '#ffb851';
-      const box = (x, y, w, h, k = ink) => { g.fillStyle = k; g.fillRect(x, y, w, h); };
-      g.clearRect(0, 0, 40, 40); g.save(); g.translate(listen ? 2 : 0, sit ? 4 : think ? -2 + Math.round(wave * 2) : beat);
-      box(19, 7, 2, 6); box(13, 5, 5, 3); box(15, 7, 5, 2); box(14, 6, 3, 1, mint); box(21, 4 + beat, 6, 4); box(20, 7, 5, 2); box(22, 5 + beat, 4, 2, gold);
-      for (const x of [12, 23]) { box(x, sit ? 27 : 29, 6, 4); box(x + 1, sit ? 28 : 30, 4, 2, mint); }
-      box(12, 11, 16, 20); box(9, 13, 22, 16); box(7, 16, 26, 10); box(13, 12, 14, 18, mint); box(10, 14, 20, 14, mint); box(8, 17, 24, 8, mint); box(13, 13, 13, 2, light); box(10, 15, 4, 2, light);
-      const x = listen ? 2 : think ? -2 : 0, y = think ? -2 : 0; box(11 + x, 16 + y, 18, 9); box(10 + x, 18 + y, 20, 5);
-      for (const eye of [14, 23]) { const blink = sit || t % 4 > 3.83; box(eye + x, blink ? 20 + y : 18 + y, 3, blink ? 1 : 4, light); }
-      if (talk) box(18, 22, 4, 1 + Math.round(1 + Math.sin(t * 16)), gold);
-      for (const side of [0, 1]) { const h = side && talk ? 15 + beat * 2 : listen ? 18 : 23; box(side ? 30 : 4, h, 6, 6); box(side ? 31 : 5, h + 1, 4, 4, mint); }
-      if (think) for (let k = 0; k < 3; k++) box(29 + k * 3, 10 - (Math.floor(t * 4) % 3 === k ? 2 : 0), 2, 2, ink);
-      g.restore();
+      if (!clouds.has(c)) clouds.set(c, sprite.cloud(c, c.closest('#call-view') ? 1800 : 130));
+      clouds.get(c).frame(now, phase, aim, light);
     }
   }
-  setInterval(paint, 83);
+  requestAnimationFrame(paint);
 
   sprite.voice = { mark, on: () => on && on.thread };
   mark();
