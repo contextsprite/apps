@@ -12,6 +12,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 sprite-core.workspace = true
 serde_json.workspace = true
+base64 = "0.22"
 tauri = { version = "2", features = [] }
 tauri-plugin-global-shortcut = "2"
 # Machine workflows: their files are TOML, and "a time of day" is the machine's own clock.
