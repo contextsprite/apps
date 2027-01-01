@@ -38,6 +38,7 @@ final class CallAudio: @unchecked Sendable {
     private var rawLevel = 0.0
     private var lost = 0
     private var sent = 0
+    private var cuts = 0
     private var stops: [String] = []
     private var watching: [NSObjectProtocol] = []
     private static let log = Logger(subsystem: "app.contextsprite", category: "call")
@@ -47,7 +48,7 @@ final class CallAudio: @unchecked Sendable {
         let going = engine.isRunning
         return lock.withLock { () -> String in
             var line = "\(form) · \(taps) pieces · in \(String(format: "%.3f", rawLevel)) out \(String(format: "%.3f", heardLevel / 9))"
-            line += " · sent \(sent / 1000) kB · lost \(lost) · engine \(going ? "on" : "OFF")"
+            line += " · sent \(sent / 1000) kB · lost \(lost) · cuts \(cuts) · engine \(going ? "on" : "OFF")"
             if !stops.isEmpty { line += " · " + stops.suffix(4).joined(separator: ", ") }
             return line
         }
@@ -140,6 +141,13 @@ final class CallAudio: @unchecked Sendable {
             try AVAudioSession.sharedInstance().setActive(true)
             engine.prepare()
             try engine.start()
+            // The player still counts itself as playing from before the stop, and
+            // playing it again does nothing: it is stopped first, as after a cut.
+            lock.withLock {
+                spoken.removeAll()
+                playhead = 0
+            }
+            player.stop()
             player.play()
             note(why + ": started again")
         } catch {
@@ -274,6 +282,7 @@ final class CallAudio: @unchecked Sendable {
         lock.withLock {
             spoken.removeAll()
             playhead = 0
+            cuts += 1
         }
         player.stop()
         // Playing on an engine the phone has stopped is an error, not a silence.
