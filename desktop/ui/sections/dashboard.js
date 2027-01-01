@@ -2,7 +2,7 @@
 // their day, what is due, and, folded away, what was done and told today.
 (() => {
   const { call, ago, since, words } = sprite;
-  const { card, fill, button, chevron, count, h2, fold, group, toChat, openNote, openChat } = sprite.cards;
+  const { card, fill, button, chevron, count, h2, fold, group, openNote, openOver } = sprite.cards;
   const root = $('s-dashboard');
   root.dataset.pane = 'main';
   const col = el('div', 'col');
@@ -68,7 +68,7 @@
       if (last.state === 'failed') { out.failed = true; out.retry = [h.word, h.ids]; }
       return out;
     }
-    if (h.thread) { out.text = 'This goes on in a conversation.'; out.open = () => openChat(h.thread); return out; }
+    if (h.thread) { out.text = 'This goes on in a conversation.'; out.open = () => openOver(h.thread, h.now.line); return out; }
     if (was && was.said) out.text = was.said;
     if (was && was.undo) out.undo = async () => { await call('done_undo', { id: h.now.id }); held.delete(h.now.id); await load(); };
     return out;
@@ -138,7 +138,7 @@
     const asking = waits.has(t.id);
     const menu = [];
     if (t.note) menu.push(['Open note', () => openNote(t.note)]);
-    if (thread) menu.push(['Continue in chat', () => toChat(thread)]);
+    if (thread) menu.push(['Open the conversation', () => openOver(thread, t.line)]);
     if (!isApproval(t.id) && asking) menu.push(['Remind me tomorrow', () => leave(t, true)], ['Put away', () => leave(t, false)]);
     const under = t.sub || (t.think || t.next || '').split('\n')[0];
     return ['t:' + t.id, JSON.stringify([t, h && [h.word, h.ids], result, first, asking]), () => card({
@@ -255,7 +255,7 @@
     const came = w.talk.state === 'answered' ? w.talk.text : w.talk.state === 'working' ? 'Working on it' : w.said;
     if (came) text.append(words(came));
     row.append(text);
-    if (w.talk.thread) row.append(button('Continue in chat', 'link', () => toChat(w.talk.thread)));
+    if (w.talk.thread) row.append(button('Open the conversation', 'link', () => openOver(w.talk.thread, w.line)));
     if (w.undo) row.append(button('Undo', 'link', async () => {
       try { await call('done_undo', { id: w.id }); held.delete(w.id); await load(); } catch (e) { sprite.banner(String(e)); }
     }));

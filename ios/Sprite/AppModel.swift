@@ -81,11 +81,15 @@ final class AppModel: ObservableObject {
 
     /// The conversation that is open. A new one has no thread until
     /// something is said in it; the key tells one visit from another.
-    struct OpenChat {
+    struct OpenChat: Identifiable {
         var key = UUID()
+        var id: UUID { key }
         var thread: String?
         var title = ""
     }
+
+    /// A conversation opened from a card, over the page the card is on.
+    @Published var over: OpenChat?
 
     @Published var shownView: ViewLink?
     /// The kinds of source this box has, and the ones this person set up.
@@ -655,7 +659,7 @@ final class AppModel: ObservableObject {
         toldOnMind[id] = word
         await loadToday()
         // A box from before cards kept what is said on them: it is a conversation there.
-        if !thread.isEmpty, mind?.things.first(where: { $0.id == id })?.talk.thread.isEmpty ?? true { openThread(thread, title: ask.line) }
+        if !thread.isEmpty, mind?.things.first(where: { $0.id == id })?.talk.thread.isEmpty ?? true { openOver(thread, title: ask.line) }
     }
 
     /// Take an answer back: it asks again.
@@ -762,6 +766,7 @@ final class AppModel: ObservableObject {
 
     /// Show a new conversation. It is kept from the first thing said in it.
     func freshConversation() {
+        over = nil
         chatPath = NavigationPath()
         if chat.thread != nil { chat = OpenChat() }
         showSettings = false
@@ -778,6 +783,7 @@ final class AppModel: ObservableObject {
     func archive(conversation id: String, _ archived: Bool) async {
         do { _ = try await core { try $0.archiveConversation(id: id, archived: archived) } } catch { return show(error) }
         if archived, chat.thread == id { chat = OpenChat() }
+        if archived, over?.thread == id { over = nil }
         await loadThreads()
         guard archived else { return say("Conversation brought back") }
         say("Conversation archived") { [weak self] in await self?.archive(conversation: id, false) }
@@ -786,6 +792,7 @@ final class AppModel: ObservableObject {
     func delete(conversation id: String) async {
         do { try await core { try $0.forgetChat(thread: id) } } catch { return show(error) }
         if chat.thread == id { chat = OpenChat() }
+        if over?.thread == id { over = nil }
         await loadThreads()
         say("Conversation deleted")
     }
@@ -808,13 +815,14 @@ final class AppModel: ObservableObject {
         }
 
         let wantsBox = destination == .box || destination == .updates
-        if browser.showing || showSettings || showAssistants || showUpdates || showApprovals || shownView != nil || (showBox && !wantsBox) {
+        if browser.showing || showSettings || showAssistants || showUpdates || showApprovals || shownView != nil || over != nil || (showBox && !wantsBox) {
             browser.showing = false
             showSettings = false
             showAssistants = false
             showUpdates = false
             showApprovals = false
             shownView = nil
+            over = nil
             showBox = false
             return
         }
@@ -835,8 +843,19 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Show what is said about a card over the page it is on: closed, they
+    /// are back where they were. It is not among the conversations for that.
+    func openOver(_ id: String, title: String) { over = OpenChat(thread: id, title: title) }
+
+    /// The conversation that is over a page, as one of the others.
+    func keepOver() async {
+        guard let open = over, let id = open.thread else { return }
+        if threads.contains(where: { $0.id == id }) { openThread(id, title: open.title) } else { await continueInChat(id, title: open.title) }
+    }
+
     /// Show a conversation, from anywhere in the app.
     func openThread(_ id: String, title: String) {
+        over = nil
         chatPath = NavigationPath()
         if chat.thread != id { chat = OpenChat(thread: id, title: title) }
         showSettings = false
@@ -861,7 +880,13 @@ final class AppModel: ObservableObject {
         var path = NavigationPath()
         path.append(page)
         settingsPath = path
-        showSettings = true
+        guard over != nil else { return showSettings = true }
+        // One sheet goes before the next can come.
+        over = nil
+        Task {
+            try? await Task.sleep(for: .milliseconds(600))
+            showSettings = true
+        }
     }
 
     /// A `sprite://` link opened from outside the app.

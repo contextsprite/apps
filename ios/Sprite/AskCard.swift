@@ -51,7 +51,7 @@ struct AskCard: View {
                 Button("Open note", systemImage: "note.text") { openNote(NoteLink(id: ask.note, title: ask.line)) }
             }
             if !thread.isEmpty {
-                Button("Continue in chat", systemImage: "bubble.left") { Task { await model.continueInChat(thread, title: ask.line) } }
+                Button("Open the conversation", systemImage: "bubble.left") { model.openOver(thread, title: ask.line) }
             }
             if ask.kind == .mind || ask.kind == .missing, asking || ask.own {
                 if asking { Button("Remind me tomorrow", systemImage: "clock") { model.leave(ask, later: true) } }
@@ -116,7 +116,7 @@ struct AskCard: View {
             Wrap {
                 if came.failed, let retry { Button("Try again") { go(retry.word, retry.picked) }.buttonStyle(CalmButton(tone: .main)) }
                 if came.undo { Button("Undo") { Task { await model.undo(ask.id) } }.buttonStyle(CalmButton()) }
-                if !came.thread.isEmpty { Button("Open the conversation") { model.openThread(came.thread, title: ask.line) }.buttonStyle(CalmButton()) }
+                if !came.thread.isEmpty { Button("Open the conversation") { model.openOver(came.thread, title: ask.line) }.buttonStyle(CalmButton()) }
             }
         }
         .padding(.top, 4)

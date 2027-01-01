@@ -306,7 +306,8 @@
     sprite.go('chat');
   };
   const openNote = id => { localStorage.setItem('note', id); sprite.go('notes'); };
-  const openChat = thread => { sprite.sections.chat.open(thread); sprite.go('chat'); };
+  // Over the page: closed, the person is back where they were.
+  const openOver = (thread, title) => sprite.sections.chat.over(thread, title, () => toChat(thread));
 
   // Groups: a heading and what is under it, a part that is folded away, and
   // rows past the first few.
@@ -325,5 +326,5 @@
     return word + ' ' + (n === 1 ? one : many);
   };
 
-  sprite.cards = { card, menu, buttons, pairs, paint, group, boxHead, lead, fill, icon, chevron, button, cap, count, h2, fold, toChat, openNote, openChat };
+  sprite.cards = { card, menu, buttons, pairs, paint, group, boxHead, lead, fill, icon, chevron, button, cap, count, h2, fold, toChat, openNote, openOver };
 })();

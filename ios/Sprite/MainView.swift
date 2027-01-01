@@ -43,10 +43,11 @@ struct MainView: View {
             }
         }
         .modifier(BrowserPresentation(browser: model.browser))
-        .modifier(SharedSheets(browser: model.browser, inSettings: false))
+        .modifier(SharedSheets(browser: model.browser, layer: .app))
         .sheet(isPresented: $model.showSettings, onDismiss: { model.settingsClosed() }) { SettingsView().environmentObject(model) }
-        .sheet(isPresented: $model.showApprovals) { ApprovalsView().environmentObject(model) }
-        .sheet(item: $model.shownView) { ViewSheet(link: $0) }
+        .modifier(TalkSheets(over: false))
+        // Only over a page: Settings, when it is asked for, comes instead.
+        .sheet(item: $model.over, onDismiss: { Task { await model.loadToday() } }) { TalkSheet(open: $0).environmentObject(model) }
         .onChange(of: phase) {
             model.browser.foreground(phase == .active)
             if phase == .background { leftAt = .now }
@@ -122,14 +123,48 @@ struct BrowserPresentation: ViewModifier {
     }
 }
 
-/// The sheets that can come up both over the app and over Settings. Two
-/// views cannot each show the same one, so only the one in front does.
+/// What a page of the app can lie under.
+enum Layer { case app, over, settings }
+
+/// What an answer in a conversation opens. The conversation is a page of its
+/// own or lies over another one, and only the one in front can show these.
+struct TalkSheets: ViewModifier {
+    @EnvironmentObject var model: AppModel
+    let over: Bool
+
+    private var front: Bool { (model.over != nil) == over }
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(isPresented: Binding(get: { front && model.showApprovals }, set: { if front { model.showApprovals = $0 } })) { ApprovalsView().environmentObject(model) }
+            .sheet(item: Binding(get: { front ? model.shownView : nil }, set: { if front { model.shownView = $0 } })) { ViewSheet(link: $0) }
+    }
+}
+
+/// A conversation opened from a card, over the page the card is on.
+struct TalkSheet: View {
+    @EnvironmentObject var model: AppModel
+    let open: AppModel.OpenChat
+
+    var body: some View {
+        NavigationStack {
+            Conversation(open: open, over: true)
+                .navigationDestination(for: String.self) { WorkflowView(id: $0) }
+        }
+        .modifier(SharedSheets(browser: model.browser, layer: .over))
+        .modifier(TalkSheets(over: true))
+    }
+}
+
+/// The sheets that can come up over the app, over a conversation that lies
+/// over it, and over Settings. Two views cannot each show the same one, so
+/// only the one in front does.
 struct SharedSheets: ViewModifier {
     @EnvironmentObject var model: AppModel
     @ObservedObject var browser: BrowserController
-    let inSettings: Bool
+    let layer: Layer
 
-    private var front: Bool { model.showSettings == inSettings }
+    private var front: Bool { layer == (model.showSettings ? .settings : model.over != nil ? .over : .app) }
 
     private func here(_ shown: ReferenceWritableKeyPath<AppModel, Bool>) -> Binding<Bool> {
         Binding(get: { front && model[keyPath: shown] }, set: { if front { model[keyPath: shown] = $0 } })

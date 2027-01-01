@@ -170,7 +170,7 @@ struct GoalView: View {
                 return made
             }
             await model.loadThreads()
-            model.openThread(thread.id, title: goal.title)
+            model.openOver(thread.id, title: goal.title)
         }
     }
 

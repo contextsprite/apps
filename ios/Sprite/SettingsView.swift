@@ -102,7 +102,7 @@ struct SettingsView: View {
             }
             .refreshable { await model.loadOverview() }
         }
-        .modifier(SharedSheets(browser: model.browser, inSettings: true))
+        .modifier(SharedSheets(browser: model.browser, layer: .settings))
     }
 
     /// A line that leads on by itself: the list draws its arrow.

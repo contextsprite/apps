@@ -75,7 +75,7 @@ struct MindView: View {
                     VStack(alignment: .leading, spacing: 0) {
                         Text(AttributedString(sprite: thought.text))
                         if !thought.thread.isEmpty {
-                            Button(thought.came.isEmpty ? "Open the conversation" : thought.came) { model.openThread(thought.thread, title: "Sprite") }
+                            Button(thought.came.isEmpty ? "Open the conversation" : thought.came) { model.openOver(thought.thread, title: "Sprite") }
                                 .buttonStyle(CalmButton(tone: .quiet)).padding(.leading, -6)
                         }
                     }
