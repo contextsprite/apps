@@ -1,10 +1,10 @@
 import SwiftUI
 
-/// Sources, a page under Settings. A source is a plugin: some run on the
+/// Sources, a page under Box. A source is a plugin: some run on the
 /// box, some will run on this phone. Listed here is every plugin this box
 /// has, for this person: the ones set up, which can be switched off and
-/// on, and the ones that can be added. It is shown inside the Settings
-/// tab's navigation, so it brings none of its own.
+/// on, and the ones that can be added. It is shown inside the Box tab's
+/// navigation, so it brings none of its own.
 struct PluginsView: View {
     @EnvironmentObject var model: AppModel
 
@@ -19,8 +19,8 @@ struct PluginsView: View {
     private var toGet: [PluginOfferRow] { model.offers.filter { $0.installed.isEmpty } }
 
     var body: some View {
-        Group {
-            List {
+        List {
+            Group {
                 if model.locked || model.offline {
                     Section {
                         Label(model.offline ? "Your box can't be reached, so this may be out of date." : "Your box is locked. Sources rest until it is unlocked.", systemImage: model.offline ? "wifi.slash" : "lock.fill")
@@ -30,7 +30,7 @@ struct PluginsView: View {
                 if !added.isEmpty {
                     Section("Yours") {
                         ForEach(added, id: \.id) { plugin in
-                            NavigationLink(value: plugin.id) {
+                            NavigationLink(value: BoxPlace.source(plugin.id)) {
                                 HStack(spacing: 12) {
                                     PluginLine(plugin: plugin, accounts: accounts(plugin))
                                     Spacer()
@@ -46,7 +46,7 @@ struct PluginsView: View {
                 if !available.isEmpty {
                     Section {
                         ForEach(available, id: \.id) { plugin in
-                            NavigationLink(value: plugin.id) { PluginLine(plugin: plugin, accounts: []) }
+                            NavigationLink(value: BoxPlace.source(plugin.id)) { PluginLine(plugin: plugin, accounts: []) }
                         }
                     } header: {
                         Text("On your box")
@@ -89,12 +89,12 @@ struct PluginsView: View {
                     Text("A source brings something of yours into your box: mail, a calendar, and more as plugins are written. What a source brings in is encrypted with your key, and no assistant sees it until you share it. Of Health, you choose what may be shared at all.")
                 }
             }
-            .navigationTitle("Sources")
-            .navigationBarTitleDisplayMode(.inline)
-            .navigationDestination(for: String.self) { PluginView(id: $0) }
-            .refreshable { await model.loadOverview() }
-            .task { await model.loadOverview() }
+            .calmRows()
         }
+        .calmList()
+        .navigationTitle("Sources")
+        .refreshable { await model.loadOverview() }
+        .task { await model.loadOverview() }
     }
 }
 

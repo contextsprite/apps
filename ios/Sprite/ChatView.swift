@@ -2,100 +2,148 @@ import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// A thread to open from anywhere in the app.
-struct ThreadLink: Hashable {
-    let id: String
-    let title: String
-}
-
 enum ChatPlace: Hashable {
-    case threads
+    case list
 }
 
-/// The first tab: the main conversation with the box, and from it the
-/// threads, each a conversation about one thing.
+/// The Sprite tab: one conversation, and from it the others. There is no
+/// standing one: a new one is empty, and is kept from the first thing
+/// said in it.
 struct ChatView: View {
     @EnvironmentObject var model: AppModel
 
     var body: some View {
         NavigationStack(path: $model.chatPath) {
-            Conversation(thread: "", title: "Sprite")
+            Conversation(open: model.chat)
+                .id(model.chat.key)
                 .navigationDestination(for: String.self) { WorkflowView(id: $0) }
-                .navigationDestination(for: ChatPlace.self) { _ in ThreadsView() }
-                .navigationDestination(for: ThreadLink.self) { Conversation(thread: $0.id, title: $0.title) }
+                .navigationDestination(for: ChatPlace.self) { _ in ConversationsView() }
         }
     }
 }
 
-/// The threads beside the main conversation: the ones the box opened to
-/// tell something, and the ones the person opened.
-struct ThreadsView: View {
+/// The conversations: the person's own first, then those Sprite began,
+/// and the archived ones when asked for.
+struct ConversationsView: View {
     @EnvironmentObject var model: AppModel
+    @State private var find = ""
+    @State private var found: [ThreadRow]?
+    @State private var allIts = false
+    @State private var old = false
+    @State private var deleting: ThreadRow?
 
     var body: some View {
+        let list = Conversations(all: found ?? model.threads)
         List {
-            if model.threads.isEmpty {
-                Text("No threads yet.").foregroundStyle(.secondary)
-            }
-            ForEach(model.threads, id: \.id) { thread in
-                NavigationLink(value: ThreadLink(id: thread.id, title: name(thread))) {
-                    HStack(alignment: .top, spacing: 10) {
-                        Circle().fill(thread.unread ? Color.spriteAmber : Color.clear).frame(width: 9, height: 9).padding(.top, 6)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(name(thread)).font(.headline).lineLimit(1)
-                            if !thread.last.isEmpty { Text(thread.last).font(.subheadline).foregroundStyle(.secondary).lineLimit(2) }
-                            Text(Date(timeIntervalSince1970: TimeInterval(thread.at)).formatted(.relative(presentation: .named)))
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
+            if found != nil {
+                rows(list.all)
+            } else {
+                rows(list.mine)
+                let its = list.its(whole: allIts), more = list.its(whole: true).count - its.count
+                if !its.isEmpty {
+                    Section {
+                        rows(its)
+                        if more > 0 { quiet("Show \(more) more") { allIts = true } }
+                    } header: { heading("Started by Sprite") }
                 }
-                .swipeActions { Button("Delete", role: .destructive) { delete(thread) } }
+                if !list.archived.isEmpty {
+                    Section {
+                        if old { rows(list.archived) } else { quiet("Show archived (\(list.archived.count))") { old = true } }
+                    } header: { if old { heading("Archived") } }
+                }
             }
         }
-        .navigationTitle("Threads")
+        .listStyle(.plain)
+        .calmList()
+        .overlay {
+            if list.all.isEmpty {
+                if found != nil { ContentUnavailableView.search(text: find) } else { ContentUnavailableView("No conversations yet", systemImage: "bubble.left") }
+            }
+        }
+        .navigationTitle("Conversations")
         .navigationBarTitleDisplayMode(.inline)
+        .searchable(text: $find, placement: .navigationBarDrawer(displayMode: .always), prompt: "Find in conversations")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button("New thread", systemImage: "square.and.pencil") { open() }
+                Button("New conversation", systemImage: "square.and.pencil") { model.freshConversation() }
+            }
+        }
+        .safeAreaInset(edge: .bottom) { ToastBar() }
+        .confirmationDialog("Delete \u{201C}\(deleting?.name ?? "")\u{201D}?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible, presenting: deleting) { thread in
+            Button("Delete", role: .destructive) {
+                Task {
+                    await model.delete(conversation: thread.id)
+                    await search()
+                }
             }
         }
         .task { await model.loadThreads() }
+        .task(id: find) {
+            // Not a question to the box for every letter.
+            if !find.isEmpty { try? await Task.sleep(for: .milliseconds(300)) }
+            if !Task.isCancelled { await search() }
+        }
         .refreshable { await model.loadThreads() }
     }
 
-    private func name(_ thread: ThreadRow) -> String {
-        thread.title.isEmpty ? "New thread" : thread.title
+    private func search() async {
+        let words = find.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !words.isEmpty else { found = nil; return }
+        do {
+            let list = try await model.core { try $0.conversations(find: words) }
+            if !Task.isCancelled { found = list }
+        } catch { model.show(error) }
     }
 
-    private func open() {
-        Task {
-            do {
-                let made = try await model.core { try $0.newThread() }
-                await model.loadThreads()
-                model.chatPath.append(ThreadLink(id: made.id, title: "New thread"))
-            } catch { model.show(error) }
-        }
+    private func heading(_ title: String) -> some View {
+        Text(title).font(.footnote.weight(.bold)).textCase(.uppercase).tracking(0.9).foregroundStyle(Color.primary.opacity(0.86))
     }
 
-    private func delete(_ thread: ThreadRow) {
-        let id = thread.id
-        model.threads.removeAll { $0.id == id }
-        Task {
-            do { try await model.core { try $0.forgetChat(thread: id) } } catch { model.show(error) }
-            await model.loadThreads()
+    private func quiet(_ title: String, run: @escaping () -> Void) -> some View {
+        Button(title) { withAnimation(.snappy) { run() } }
+            .foregroundStyle(Color.calmQuiet)
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+    }
+
+    private func rows(_ threads: [ThreadRow]) -> some View {
+        ForEach(threads, id: \.id) { thread in
+            Button { model.openThread(thread.id, title: thread.name) } label: {
+                HStack(spacing: 10) {
+                    Text(thread.name).lineLimit(1)
+                    Spacer(minLength: 8)
+                    if thread.unread { Circle().fill(Color.spriteAmber).frame(width: 8, height: 8).accessibilityLabel("New answer") }
+                    Text(ago(thread.at)).font(.footnote).foregroundStyle(Color.calmQuiet)
+                }
+                .frame(minHeight: 36)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+            .swipeActions(edge: .trailing) {
+                Button("Delete", role: .destructive) { deleting = thread }
+                Button(thread.archived ? "Bring back" : "Archive") {
+                    Task {
+                        await model.archive(conversation: thread.id, !thread.archived)
+                        await search()
+                    }
+                }
+            }
         }
     }
 }
 
-/// One conversation with the box: the main one, or a thread. What the
+extension ThreadRow {
+    var name: String { title.isEmpty ? "New conversation" : title }
+}
+
+/// One conversation with the box. What the
 /// person says is kept on the box; its model answers there, and the
 /// answer shows up here.
 struct Conversation: View {
     @EnvironmentObject var model: AppModel
-    @Environment(\.dismiss) private var dismiss
-    /// Empty: the main conversation.
-    let thread: String
-    let title: String
+    let open: AppModel.OpenChat
     @State private var messages: [ChatRow] = []
     @State private var hasModel = true
     @State private var loaded = false
@@ -125,6 +173,7 @@ struct Conversation: View {
 
     var body: some View {
         content
+            .background(Color.calmGround.ignoresSafeArea())
             // The message field sits in the bottom safe area: it rides the
             // keyboard, and the conversation scrolls behind it.
             .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -133,12 +182,16 @@ struct Conversation: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .principal) { heading }
-                ToolbarItem(placement: .topBarTrailing) { more }
+                ToolbarItem(placement: .topBarLeading) { others }
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    if thread != nil { more }
+                    Button("New conversation", systemImage: "square.and.pencil") { model.freshConversation() }
+                        .disabled(thread == nil)
+                }
             }
             // Asked on the page, not on the menu, which is gone by the time it shows.
-            .confirmationDialog(thread.isEmpty ? "Forget this conversation?" : "Delete this thread?", isPresented: $forgetting, titleVisibility: .visible) {
-                Button(thread.isEmpty ? "Forget it" : "Delete", role: .destructive) { forget() }
+            .confirmationDialog("Delete \u{201C}\(title)\u{201D}?", isPresented: $forgetting, titleVisibility: .visible) {
+                Button("Delete", role: .destructive) { if let thread { Task { await model.delete(conversation: thread) } } }
             }
             .photosPicker(isPresented: $pickingPhotos, selection: $picked, maxSelectionCount: max(1, Self.most - attached.count - attaching), matching: .images)
             .onChange(of: picked) { attachPicked() }
@@ -152,48 +205,53 @@ struct Conversation: View {
                 }
                 .ignoresSafeArea()
             }
-            .task { await follow() }
-            .onAppear { shown = true }
+            .task(id: thread) { await follow() }
+            .onChange(of: hasWords) { model.drafting = hasWords }
+            .onAppear {
+                shown = true
+                model.drafting = hasWords
+            }
+            .safeAreaInset(edge: .top, spacing: 0) { if model.toast != nil { ToastBar().padding(.top, 8) } }
             .onDisappear { shown = false; writing = false; recorder.cancel() }
     }
 
-    /// The title. In the main conversation it leads to the threads.
-    @ViewBuilder
-    private var heading: some View {
-        if thread.isEmpty {
-            NavigationLink(value: ChatPlace.threads) {
-                HStack(spacing: 5) {
-                    Text(title).font(.headline)
-                    if model.threads.contains(where: { $0.unread }) {
-                        Circle().fill(Color.spriteAmber).frame(width: 8, height: 8)
-                    }
-                    Image(systemName: "chevron.down").font(.caption.weight(.bold)).foregroundStyle(.secondary)
-                }
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            // The keyboard is put away before the page changes. Left up, it
-            // comes back with this page and stands over the message field.
-            .simultaneousGesture(TapGesture().onEnded { putAway() })
-            .accessibilityLabel("Threads")
-        } else {
-            Text(title).font(.headline).lineLimit(1)
-        }
+    /// Nil: a new one, not kept yet.
+    private var thread: String? { model.chat.key == open.key ? model.chat.thread : open.thread }
+
+    /// Its name as the box has it now: it gives a new one a proper title
+    /// after the first answer.
+    private var title: String {
+        guard let thread else { return "New conversation" }
+        if let known = model.threads.first(where: { $0.id == thread }), !known.title.isEmpty { return known.title }
+        return open.title.isEmpty ? "New conversation" : open.title
     }
 
-    /// What is seldom wanted, behind one button: a new thread, and forgetting this one.
+    private var archived: Bool { model.threads.first { $0.id == thread }?.archived ?? false }
+
+    private var hasWords: Bool { !draft.isEmpty || !attached.isEmpty || attaching > 0 || sending != nil }
+
+    /// The way to the other conversations.
+    private var others: some View {
+        NavigationLink(value: ChatPlace.list) {
+            Image(systemName: "line.3.horizontal")
+                .overlay(alignment: .topTrailing) {
+                    if Conversations(all: model.threads).unread {
+                        Circle().fill(Color.spriteAmber).frame(width: 8, height: 8).offset(x: 5, y: -4)
+                    }
+                }
+        }
+        // The keyboard is put away before the page changes. Left up, it
+        // comes back with this page and stands over the message field.
+        .simultaneousGesture(TapGesture().onEnded { putAway() })
+        .accessibilityLabel("Conversations")
+    }
+
     private var more: some View {
         Menu {
-            if thread.isEmpty {
-                Button("New thread", systemImage: "square.and.pencil") { newThread() }
+            Button(archived ? "Bring back" : "Archive", systemImage: archived ? "tray.and.arrow.up" : "archivebox") {
+                if let thread { Task { await model.archive(conversation: thread, !archived) } }
             }
-            Button(role: .destructive) {
-                forgetting = true
-            } label: {
-                Label(thread.isEmpty ? "Start over" : "Delete thread", systemImage: thread.isEmpty ? "eraser" : "trash")
-            }
-            .disabled(thread.isEmpty && messages.isEmpty)
+            Button("Delete\u{2026}", systemImage: "trash", role: .destructive) { forgetting = true }
             ProblemButton(place: "Sprite")
         } label: {
             Image(systemName: "ellipsis.circle")
@@ -213,7 +271,7 @@ struct Conversation: View {
     /// Stop the answer being worked on; what waits is answered next.
     private func stop() {
         Task {
-            let id = thread
+            guard let id = thread else { return }
             do { try await model.core { try $0.chatStop(thread: id) } } catch { problem = model.text(error) }
             _ = await load()
         }
@@ -228,7 +286,7 @@ struct Conversation: View {
     private var content: some View {
         if loaded && !hasModel {
             needsKey
-        } else if loaded && messages.isEmpty && sending == nil {
+        } else if (loaded || thread == nil) && messages.isEmpty && sending == nil {
             empty
         } else {
             conversation
@@ -247,7 +305,7 @@ struct Conversation: View {
                             // Holding the words selects them, so the menu is also under the answer.
                             if answer {
                                 Menu {
-                                    ProblemButton(place: "chat", about: .answer(thread: thread, seq: message.seq))
+                                    ProblemButton(place: "chat", about: .answer(thread: thread ?? "", seq: message.seq))
                                 } label: {
                                     Image(systemName: "ellipsis").font(.footnote).foregroundStyle(.secondary)
                                         .frame(width: 44, height: 30, alignment: .leading)
@@ -259,7 +317,7 @@ struct Conversation: View {
                         .id(message.seq)
                         .contextMenu {
                             if answer {
-                                ProblemButton(place: "chat", about: .answer(thread: thread, seq: message.seq))
+                                ProblemButton(place: "chat", about: .answer(thread: thread ?? "", seq: message.seq))
                             }
                         }
                     }
@@ -290,10 +348,9 @@ struct Conversation: View {
     private var empty: some View {
         VStack(spacing: 10) {
             Spacer()
-            SymbolTile(symbol: "sparkles", size: 52)
-            Text("Ask Sprite anything").font(.title3.bold())
-            Text("What's on today? Remind me to call the dentist. Tell me when my parcel is close.")
-                .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Text("What can I do?").font(.title2.bold())
+            Text("Ask, or tell me something to remember.")
+                .foregroundStyle(Color.calmQuiet).multilineTextAlignment(.center)
             Spacer()
         }
         .padding(28)
@@ -450,9 +507,9 @@ struct Conversation: View {
                         if file.kind == "photo" {
                             PhotoThumb(id: file.id, side: 64)
                         } else if file.kind == "voice note" {
-                            VoiceChip(file: file, mine: false).frame(maxWidth: 240)
+                            VoiceChip(file: file).frame(maxWidth: 240)
                         } else {
-                            FileChip(file: file, mine: false)
+                            FileChip(file: file)
                         }
                     }
                     .overlay(alignment: .topTrailing) {
@@ -585,8 +642,7 @@ struct Conversation: View {
         draft = ""
         Task {
             do {
-                let id = thread
-                let kept = try await model.core { try $0.say(thread: id, text: text, files: files) }
+                let kept = try await say(text, files)
                 problem = nil
                 attached = []
                 messages.append(contentsOf: kept.filter { new in !messages.contains { $0.seq == new.seq } })
@@ -598,33 +654,34 @@ struct Conversation: View {
         }
     }
 
-    private func newThread() {
-        Task {
-            do {
-                let made = try await model.core { try $0.newThread() }
-                await model.loadThreads()
-                model.chatPath.append(ThreadLink(id: made.id, title: "New thread"))
-            } catch { model.show(error) }
-        }
-    }
-
-    private func forget() {
-        Task {
-            do {
-                let id = thread
-                try await model.core { try $0.forgetChat(thread: id) }
-                messages = []
-                if !id.isEmpty {
-                    await model.loadThreads()
-                    dismiss()
-                }
-            } catch { problem = model.text(error) }
+    /// Say it here. A new conversation is made for it first, and is not
+    /// kept when it could not be said.
+    private func say(_ text: String, _ files: [String]) async throws -> [ChatRow] {
+        if let id = thread { return try await model.core { try $0.say(thread: id, text: text, files: files) } }
+        let made = try await model.core { try $0.newThread() }
+        do {
+            let kept = try await model.core { try $0.say(thread: made.id, text: text, files: files) }
+            // The page now follows it, and reads its name with it.
+            if model.chat.key == open.key { model.chat.thread = made.id }
+            return kept
+        } catch {
+            _ = try? await model.core { try $0.forgetChat(thread: made.id) }
+            throw error
         }
     }
 
     /// Read the conversation; gives where to wait from for what comes next.
     private func load() async -> UInt64? {
-        let id = thread
+        guard let id = thread else {
+            // Nothing to read yet: only whether the box can answer.
+            guard let info = try? await model.core({ try $0.model() }) else {
+                await model.reach()
+                return nil
+            }
+            hasModel = info.set
+            loaded = true
+            return 0
+        }
         guard let page = try? await model.core({ try $0.chat(thread: id, before: 0) }) else {
             await model.reach()
             return nil
@@ -644,6 +701,14 @@ struct Conversation: View {
             guard let from = since else {
                 since = await load()
                 if since == nil { try? await Task.sleep(for: .seconds(3)) }
+                continue
+            }
+            // In a new one nothing comes until something is said.
+            if thread == nil {
+                if hasModel { return }
+                // A key may be added meanwhile.
+                try? await Task.sleep(for: .seconds(3))
+                since = nil
                 continue
             }
             do {
@@ -667,7 +732,6 @@ struct Conversation: View {
 /// A file that came with a message: its name and what it is.
 struct FileChip: View {
     let file: ChatFileRow
-    let mine: Bool
 
     var body: some View {
         HStack(spacing: 8) {
@@ -679,8 +743,7 @@ struct FileChip: View {
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
-        .foregroundStyle(mine ? Color.spriteCream : Color.primary)
-        .background(mine ? Color.spriteNavy : Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(Color.calmSurface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
 
@@ -711,9 +774,9 @@ struct ChatBubble: View {
                     if file.kind == "photo" {
                         PhotoThumb(id: file.id)
                     } else if file.kind == "voice note" {
-                        VoiceChip(file: file, mine: message.mine)
+                        VoiceChip(file: file)
                     } else {
-                        FileChip(file: file, mine: message.mine)
+                        FileChip(file: file)
                     }
                 }
             }
@@ -721,8 +784,7 @@ struct ChatBubble: View {
                 if message.mine {
                     Text(words).textSelection(.enabled)
                         .padding(.horizontal, 14).padding(.vertical, 10)
-                        .foregroundStyle(Color.spriteCream)
-                        .background(Color.spriteNavy, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .background(Color.calmSurface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                 } else {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         if message.failed { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.spriteAmber) }
@@ -813,10 +875,7 @@ struct ChatCardView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(card.title.uppercased())
-                .font(.caption.weight(.semibold))
-                .tracking(0.8)
-                .foregroundStyle(.secondary)
+            Text(card.title).font(.footnote).foregroundStyle(Color.calmQuiet)
             if !card.headline.isEmpty {
                 Text(card.headline).font(.title3.weight(.semibold))
             }
@@ -834,7 +893,7 @@ struct ChatCardView: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Color.calmSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .textSelection(.enabled)
     }
 }
