@@ -39,6 +39,12 @@ final class CallAudio: @unchecked Sendable {
     private var lost = 0
     private var sent = 0
     private var cuts = 0
+    /// Whether the voice is played softly, how often it was, and a count that
+    /// tells a change of loudness under way that a newer one has taken over.
+    private var soft = false
+    private var lowers = 0
+    private var turns = 0
+    private static let softly: Float = 0.25
     private var stops: [String] = []
     private var watching: [NSObjectProtocol] = []
     private static let log = Logger(subsystem: "app.contextsprite", category: "call")
@@ -48,7 +54,7 @@ final class CallAudio: @unchecked Sendable {
         let going = engine.isRunning
         return lock.withLock { () -> String in
             var line = "\(form) · \(taps) pieces · in \(String(format: "%.3f", rawLevel)) out \(String(format: "%.3f", heardLevel / 9))"
-            line += " · sent \(sent / 1000) kB · lost \(lost) · cuts \(cuts) · engine \(going ? "on" : "OFF")"
+            line += " · sent \(sent / 1000) kB · lost \(lost) · cuts \(cuts) · soft \(lowers) · engine \(going ? "on" : "OFF")"
             if !stops.isEmpty { line += " · " + stops.suffix(4).joined(separator: ", ") }
             return line
         }
@@ -276,6 +282,25 @@ final class CallAudio: @unchecked Sendable {
         player.scheduleBuffer(buffer, completionHandler: nil)
     }
 
+    /// The person may be starting to talk: the voice is played softly while
+    /// `on`. It gets there and back in a few steps, so that nothing clicks.
+    func lower(_ on: Bool) {
+        guard lock.withLock({ running }) else { return }
+        let turn = lock.withLock { () -> Int in
+            soft = on
+            turns += 1
+            if on { lowers += 1 }
+            return turns
+        }
+        let (from, to) = (player.volume, on ? Self.softly : Float(1))
+        for step in 1...6 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.01 * Double(step)) { [weak self] in
+                guard let self, self.lock.withLock({ self.running && self.turns == turn }) else { return }
+                self.player.volume = from + (to - from) * Float(step) / 6
+            }
+        }
+    }
+
     /// The voice was cut off: what waits to be played is dropped.
     func cut() {
         guard lock.withLock({ running }) else { return }
@@ -283,8 +308,11 @@ final class CallAudio: @unchecked Sendable {
             spoken.removeAll()
             playhead = 0
             cuts += 1
+            soft = false
+            turns += 1
         }
         player.stop()
+        player.volume = 1
         // Playing on an engine the phone has stopped is an error, not a silence.
         if engine.isRunning { player.play() }
     }

@@ -104,6 +104,38 @@ pub struct Cushion {
     still: usize,
 }
 
+/// How loud the voice is played: softly while the person may be starting to
+/// talk, and it gets there and back over a moment, not at once, so that
+/// nothing clicks.
+pub struct Loudness {
+    now: f32,
+    step: f32,
+}
+
+/// How loud the voice is when it is played softly.
+pub const SOFT: f32 = 0.25;
+
+impl Loudness {
+    pub fn new(rate: u32) -> Self {
+        // From full to soft in 60 ms.
+        Loudness {
+            now: 1.0,
+            step: (1.0 - SOFT) / (rate as f32 * 0.06),
+        }
+    }
+
+    /// How loud the next sample is.
+    pub fn next(&mut self, soft: bool) -> f32 {
+        let to = if soft { SOFT } else { 1.0 };
+        self.now = if self.now < to {
+            (self.now + self.step).min(to)
+        } else {
+            (self.now - self.step).max(to)
+        };
+        self.now
+    }
+}
+
 /// Whether the voice of this maker comes at the pace of speech.
 pub fn paced(provider: &str) -> bool {
     provider == "OpenAI"
@@ -233,6 +265,7 @@ fn told(event: &CallEvent) -> serde_json::Value {
         CallEvent::Heard { text, last } => json!({ "kind": "heard", "text": text, "last": last }),
         CallEvent::Said { text } => json!({ "kind": "said", "text": text }),
         CallEvent::Cut => json!({ "kind": "cut" }),
+        CallEvent::Lower { on } => json!({ "kind": "lower", "on": on }),
         CallEvent::Failed { why } => json!({ "kind": "failed", "why": why }),
         CallEvent::Ended => json!({ "kind": "ended" }),
     }
@@ -246,6 +279,8 @@ struct Listener {
     rate: Mutex<Option<Rate>>,
     /// The voice comes at the pace of speech, and is held back a moment before it plays.
     paced: Arc<std::sync::atomic::AtomicBool>,
+    /// The person may be starting to talk: the voice is played softly.
+    soft: Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl CallListener for Listener {
@@ -253,8 +288,12 @@ impl CallListener for Listener {
         if let CallEvent::Ready { provider, .. } = &event {
             self.paced.store(paced(provider), std::sync::atomic::Ordering::Relaxed);
         }
+        if let CallEvent::Lower { on } = &event {
+            self.soft.store(*on, std::sync::atomic::Ordering::Relaxed);
+        }
         if event == CallEvent::Cut {
             self.waiting.lock().unwrap_or_else(|e| e.into_inner()).clear();
+            self.soft.store(false, std::sync::atomic::Ordering::Relaxed);
         }
         if event == CallEvent::Ended {
             // The microphone and the speaker are let go of with the call.
@@ -332,6 +371,8 @@ fn sound(app: AppHandle, call: Arc<Call>, listener: Arc<Listener>, done: std::sy
         let waiting = listener.waiting.clone();
         let paced = listener.paced.clone();
         let mut cushion = Cushion::new(plays.sample_rate().0);
+        let soft = listener.soft.clone();
+        let mut loudness = Loudness::new(plays.sample_rate().0);
         let mut back = Rate::new(plays.sample_rate().0, call_rate_in());
         let (mut played, mut told) = (Vec::<f32>::new(), Vec::<f32>::new());
         let output = speaker
@@ -344,8 +385,9 @@ fn sound(app: AppHandle, call: Arc<Call>, listener: Arc<Listener>, done: std::sy
                         let mut waiting = waiting.lock().unwrap_or_else(|e| e.into_inner());
                         let wanted = out.len() / channels.max(1);
                         let plays = cushion.plays(paced.load(std::sync::atomic::Ordering::Relaxed), waiting.len(), wanted);
+                        let soft = soft.load(std::sync::atomic::Ordering::Relaxed);
                         for frame in out.chunks_mut(channels.max(1)) {
-                            let sample = if plays { waiting.pop_front().unwrap_or(0.0) } else { 0.0 };
+                            let sample = if plays { waiting.pop_front().unwrap_or(0.0) } else { 0.0 } * loudness.next(soft);
                             frame.fill(sample);
                             played.push(sample);
                             sum += sample * sample;
@@ -392,6 +434,7 @@ pub async fn call_start(handle: AppHandle, app: tauri::State<'_, App>, voice: ta
         waiting: waiting.clone(),
         rate: Mutex::new(None),
         paced: Arc::default(),
+        soft: Arc::default(),
     });
     let (sprite, ears) = (app.sprite.clone(), listener.clone());
     let call = tauri::async_runtime::spawn_blocking(move || sprite.call(thread, ears).map_err(said))
@@ -621,6 +664,22 @@ mod tests {
             echo.played(piece);
         }
         assert_eq!(echo.kept.len(), 1000 % ECHO_FRAME);
+    }
+
+    #[test]
+    fn the_voice_gets_soft_and_loud_again_over_a_moment() {
+        let mut loudness = Loudness::new(48_000);
+        assert_eq!(loudness.next(false), 1.0);
+        // Softer with each sample, and soft after 60 ms.
+        let first = loudness.next(true);
+        assert!(first < 1.0 && first > 0.99);
+        let after = (0..2880).map(|_| loudness.next(true)).last().unwrap();
+        assert!((after - SOFT).abs() < 1e-3, "{after}");
+        assert_eq!(loudness.next(true), SOFT);
+        // And back the same way.
+        assert!(loudness.next(false) > SOFT);
+        let back = (0..2880).map(|_| loudness.next(false)).last().unwrap();
+        assert_eq!(back, 1.0);
     }
 
     #[test]

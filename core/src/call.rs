@@ -40,8 +40,14 @@ pub enum CallEvent {
     Said {
         text: String,
     },
-    /// Stop playing at once and drop what is waiting to be played.
+    /// Stop playing at once and drop what is waiting to be played. The voice
+    /// is at its full loudness again after it.
     Cut,
+    /// The person may be starting to talk: the voice is played softly while
+    /// `on`, and at its full loudness again when it is not.
+    Lower {
+        on: bool,
+    },
     /// The call cannot go on, and why, in words for the person.
     Failed {
         why: String,
@@ -196,8 +202,13 @@ fn run(mut socket: Socket, told: Receiver<Tell>, listener: Arc<dyn CallListener>
                     listener.event(CallEvent::Failed { why });
                 }
                 Ok(CallHears::Ended) => break None,
-                // Something a newer box says: nothing to do with it here.
-                Err(_) => {}
+                // Something a newer box says. That the voice is to be lowered is
+                // read by hand until the box's own words for it are taken in here.
+                Err(_) => {
+                    if let Some(on) = lower(&text) {
+                        listener.event(CallEvent::Lower { on });
+                    }
+                }
             },
             Ok(Message::Close(_)) | Err(tungstenite::Error::ConnectionClosed | tungstenite::Error::AlreadyClosed) => break None,
             Ok(_) => {}
@@ -210,4 +221,22 @@ fn run(mut socket: Socket, told: Receiver<Tell>, listener: Arc<dyn CallListener>
     }
     let _ = socket.close(None);
     listener.event(CallEvent::Ended);
+}
+
+/// Whether what the box says is that the voice is to be played softly, or at
+/// its full loudness again.
+fn lower(says: &str) -> Option<bool> {
+    let says: serde_json::Value = serde_json::from_str(says).ok()?;
+    (says["type"] == "lower").then(|| says["on"].as_bool().unwrap_or(false))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_box_says_when_the_voice_is_to_be_soft() {
+        assert_eq!(super::lower(r#"{"type":"lower","on":true}"#), Some(true));
+        assert_eq!(super::lower(r#"{"type":"lower","on":false}"#), Some(false));
+        assert_eq!(super::lower(r#"{"type":"something_newer"}"#), None);
+        assert_eq!(super::lower("not json"), None);
+    }
 }
