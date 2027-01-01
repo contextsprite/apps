@@ -46,11 +46,12 @@ final class CallAudio: @unchecked Sendable {
         engine.attach(player)
         engine.connect(player, to: engine.mainMixerNode, format: voice)
         let from = input.outputFormat(forBus: 0)
-        guard from.sampleRate > 0, from.channelCount > 0, let converter = AVAudioConverter(from: from, to: heard) else {
+        guard from.sampleRate > 0, from.channelCount > 0 else {
             throw VoiceTrouble.recording
         }
-        self.converter = converter
-        input.installTap(onBus: 0, bufferSize: 1024, format: from) { [weak self] buffer, _ in self?.take(buffer) }
+        // The tap takes the microphone's sound in whatever form it comes: with
+        // voice processing that form can change when the engine starts.
+        input.installTap(onBus: 0, bufferSize: 1024, format: nil) { [weak self] buffer, _ in self?.take(buffer) }
         engine.prepare()
         try engine.start()
         player.play()
@@ -59,7 +60,13 @@ final class CallAudio: @unchecked Sendable {
 
     /// What the microphone heard, as 16-bit sound at the box's rate.
     private func take(_ buffer: AVAudioPCMBuffer) {
-        guard let converter, let send else { return }
+        guard let send, buffer.frameLength > 0 else { return }
+        // The converter is made for the form the sound really has, and made
+        // again if that changes.
+        if converter?.inputFormat != buffer.format {
+            converter = AVAudioConverter(from: buffer.format, to: heard)
+        }
+        guard let converter else { return }
         let room = AVAudioFrameCount(Double(buffer.frameLength) * heard.sampleRate / buffer.format.sampleRate) + 64
         guard let out = AVAudioPCMBuffer(pcmFormat: heard, frameCapacity: room) else { return }
         var given = false
