@@ -64,7 +64,7 @@
       box.append(heading(title, String(groups[key].length)), list);
       inner.append(box);
     }
-    if (!tasks.length) inner.append(el('p', 'empty', 'Nothing to do. Tell Sprite in Chat what to remind you of.'));
+    if (!tasks.length) inner.append(el('p', 'empty', 'Nothing to do. Tell Sprite in a conversation what to remind you of.'));
     root.replaceChildren(inner);
     sprite.sub('tasks', tasks.length ? count(tasks.length, 'open', 'open') + ', most pressing first' : '');
     marks();

@@ -25,7 +25,7 @@ fn row(m: &ChatRow, waits: Vec<Value>) -> Value {
 // names its `workflow`, which is what takes its place once it is answered.
 
 /// Something to be done outside the box: all of it is shown, as on the phone.
-fn approval(a: &ApprovalRow) -> Value {
+pub(crate) fn approval(a: &ApprovalRow) -> Value {
     let mail = a.action == "send" && !a.to.is_empty();
     let to = a.to.join(", ");
     if a.state != "waiting" {
@@ -147,12 +147,38 @@ fn answer(sprite: &Sprite, kind: &str, id: String, word: String) -> Result<(), S
 }
 
 fn thread_row(t: ThreadRow) -> Value {
-    json!({ "id": t.id, "title": t.title, "by_sprite": t.by_sprite, "at": t.at, "last": t.last, "unread": t.unread })
+    json!({
+        "id": t.id, "title": t.title, "by_sprite": t.by_sprite, "at": t.at, "last": t.last,
+        "unread": t.unread, "archived": t.archived, "card": t.card,
+    })
+}
+
+/// The person's conversations, archived ones too, or those where `find` was
+/// said. What goes on on a card is not among them.
+#[tauri::command]
+pub async fn conversations(app: tauri::State<'_, App>, find: String) -> Result<Vec<Value>, String> {
+    off(&app, move |sprite| {
+        let all = sprite.conversations(find)?;
+        Ok(all.into_iter().filter(|t| t.card.is_empty()).map(thread_row).collect())
+    })
+    .await
 }
 
 #[tauri::command]
-pub async fn threads(app: tauri::State<'_, App>) -> Result<Vec<Value>, String> {
-    off(&app, |sprite| Ok(sprite.threads()?.into_iter().map(thread_row).collect())).await
+pub async fn conversation_archive(app: tauri::State<'_, App>, id: String, archived: bool) -> Result<(), String> {
+    off(&app, move |sprite| sprite.archive_conversation(id, archived).map(|_| ())).await
+}
+
+/// Gone with all its words, on every device.
+#[tauri::command]
+pub async fn conversation_delete(app: tauri::State<'_, App>, id: String) -> Result<(), String> {
+    off(&app, move |sprite| sprite.forget_chat(id)).await
+}
+
+/// Make a conversation of what went on on a card.
+#[tauri::command]
+pub async fn card_to_conversation(app: tauri::State<'_, App>, thread: String) -> Result<(), String> {
+    off(&app, move |sprite| sprite.card_to_conversation(thread).map(|_| ())).await
 }
 
 #[tauri::command]

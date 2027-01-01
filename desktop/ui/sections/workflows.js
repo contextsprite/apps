@@ -1,180 +1,176 @@
-// Workflows: box and machine workflows in one list on the left, the open one
-// on the right. Machine workflows come from machine.js (sprite.machine).
+// Box, Workflows: what runs by itself, on the box and on this machine, as one
+// page. What waits for a yes or is broken comes first.
 (() => {
-  const { call, item, list, ago } = sprite;
-  const root = $('workflows-root');
-  let picked = '';
-  let pickedKind = '';   // 'box' or 'machine'
-  let boxCache = [];
+  const { call, ago, since } = sprite;
+  const { card, paint, group, boxHead, lead, count, cap, button, fold } = sprite.cards;
+  const m = sprite.machine;
+  const root = $('s-workflows');
+  const col = el('div', 'col');
+  root.append(col);
+  let box = null, failed = '', timer = 0;
+  let wanted = '';            // the one to bring into view
+  let off = false;            // those that are off are shown
+  const opened = new Map();
+  const told = new Set();     // those whose steps are shown in words too
 
-  // The two panes: a list and the one that is open. The list pane keeps no
-  // title of its own: the window's strip above already says "Workflows".
-  const panes = el('div', 'wf-panes');
-  const listPane = el('div', 'wf-list');
-  listPane.dataset.pane = 'list';
-  const listHead = el('header', 'strip side');
-  const listScroll = el('div', 'wf-scroll');
-  listPane.append(listHead, listScroll);
-  const onePane = el('div', 'wf-one');
-  onePane.dataset.pane = 'main';
-  const oneHead = el('header', 'strip');
-  const oneTitle = el('h1');
-  const oneBadge = el('span', 'badge');
-  const oneState = el('span', 'state');
-  const oneBody = el('div', 'wf-flow');
-  onePane.append(oneHead, oneBody);
-  panes.append(listPane, onePane);
-  root.append(panes);
+  const short = at => { const s = since(at); return s === 'now' ? 'Just now' : s; };
+  const open = (id, first) => ({ open: opened.has(id) ? opened.get(id) : !!first, toggled: is => opened.set(id, is) });
+  // How it goes is the picture; the same in words is folded under it. Without
+  // a picture the words are all there is.
+  function goes(id, picture, ...inWords) {
+    if (!picture) return inWords;
+    return [picture, fold(id, 'Steps in words', inWords, told.has(id), open => { if (open) told.add(id); else told.delete(id); })];
+  }
+  // Its words are the person's, so it starts with theirs to finish.
+  const change = w => ['Ask for a change', () => {
+    sprite.sections.chat.fresh();
+    $('text').value = 'Change the workflow \u201C' + w.name + '\u201D: ';
+    $('text').dispatchEvent(new Event('input'));
+  }];
 
-  // The list is two parts, so a machine poll redraws only its own part and
-  // never replaces a box row under the person's click.
-  const boxPart = el('div', 'wf-box');
-  const machinePart = el('div', 'wf-machine');
-  listScroll.append(boxPart, machinePart);
+  function runs(all) {
+    const list = el('div', 'lately');
+    for (const [at, what, under, out] of all) {
+      const cell = el('div', '', what);
+      if (under) cell.append(el('small', '', under));
+      for (const text of out || []) cell.append(el('pre', '', text));
+      list.append(el('span', 'at', short(at)), cell);
+    }
+    return list;
+  }
+  const words = (lines, cls) => {
+    const list = el('div', 'steps');
+    lines.forEach((l, n) => {
+      const line = el('div', cls(l, n), l.text);
+      if (l.depth) line.style.paddingLeft = l.depth * 16 + 'px';
+      list.append(line);
+    });
+    return list;
+  };
 
-  function switchFor(w, kind) {
-    const on = el('input');
-    on.type = 'checkbox';
-    on.checked = w.enabled;
-    on.disabled = w.waiting;
-    on.title = 'On';
-    on.onclick = event => event.stopPropagation();
-    on.onchange = async () => {
-      on.disabled = true;
-      try {
-        if (kind === 'machine') await call('machine_enable', { id: w.id, enabled: on.checked });
-        else await call('enable_workflow', { id: w.id, enabled: on.checked });
-      } catch (e) { sprite.banner(String(e)); }
-      load();
-    };
-    return on;
+  // ---- on the box ----
+
+  const turnBox = async (w, on) => { await call('enable_workflow', { id: w.id, enabled: on }); await load(); };
+
+  async function inBox(w, room) {
+    let full;
+    try { full = await call('workflow', { id: w.id }); } catch (e) { return room.replaceChildren(el('p', 'wrong', String(e))); }
+    const out = goes('b:' + w.id, sprite.flow.figure(full.graph, full.name), words(full.lines, l => 'k-' + l.kind));
+    if (full.needs_model.length) out.push(el('p', 'next', 'Needs a model: ' + full.needs_model.join(', ')));
+    if (!w.waiting) {
+      out.push(el('h3', '', 'Lately'), full.recent.length ? runs(full.recent.slice(0, 5).map(r => {
+        const last = r.steps.length ? r.steps[r.steps.length - 1].text : '';
+        return [r.started_at, r.outcome ? cap(r.outcome) : r.state || 'Under way', r.question || last];
+      })) : el('p', 'none', 'Nothing has started it yet.'));
+    }
+    room.replaceChildren(...out);
   }
 
-  function boxRow(w) {
-    const under = w.waiting ? 'Waiting for your yes'
-      : [w.runs + (w.runs === 1 ? ' run' : ' runs'), w.active ? w.active + ' under way' : '', w.written_by && 'by ' + w.written_by].filter(Boolean).join(' · ');
-    const row = item(w.name, under, switchFor(w, 'box'));
-    return sprite.pick(row, w.id === picked && pickedKind === 'box', () => { pick(w.id, 'box'); });
+  function boxCard(w, first) {
+    const id = 'b:' + w.id;
+    const answer = word => async () => { await call('answer_wait', { kind: 'workflow', id: w.id, word }); await load(); };
+    const menu = w.waiting ? [] : [change(w)];
+    if (w.enabled) menu.push(['Turn off', async () => { await turnBox(w, false); sprite.toast(w.name + ' is off', () => turnBox(w, true)); }]);
+    const acts = w.waiting ? [['Turn it on', answer('yes'), 'main'], ['Decline', answer('no')]]
+      : !w.enabled ? [['Turn on', () => turnBox(w, true), 'main']]
+        : w.on_demand ? [['Run now', async () => { await call('run_workflow', { id: w.id }); await load(); }]] : [];
+    return [id, JSON.stringify([w, first]), () => card({
+      title: w.name,
+      line: w.waiting ? 'Waiting for your yes' : w.active ? 'Under way' : w.runs ? 'Ran ' + (w.runs === 1 ? 'once' : w.runs.toLocaleString() + ' times') : 'Not run yet',
+      when: w.written_by ? 'By ' + w.written_by : '', menu, acts, actsFirst: true, inside: room => inBox(w, room), ...open(id, first),
+    })];
   }
 
-  function pick(id, kind) {
-    if (picked === id && pickedKind === kind) { picked = ''; pickedKind = ''; }
-    else { picked = id; pickedKind = kind; }
-    load();
+  // ---- on this machine ----
+
+  const turnHere = async (w, on) => { await call('machine_enable', { id: w.id, enabled: on }); await load(); };
+
+  function inMachine(w, room) {
+    const out = [], last = w.runs[0];
+    if (w.broken) out.push(el('p', '', w.broken));
+    else {
+      if (w.problem) out.push(el('p', 'wrong', w.problem));
+      if (m.data.allow_problem) out.push(el('p', 'wrong', m.data.allow_problem));
+      const here = last && last.state !== 'done' ? last.next : -1;
+      out.push(...goes('m:' + w.id, sprite.flow.figure(sprite.flow.steps(w.trigger, w.lines, here), w.name),
+        words([{ kind: 'start', text: w.trigger }, ...w.lines.map((l, n) => ({ ...l, text: (n + 1) + '. ' + l.text }))], (l, n) => 'k-' + l.kind + (n - 1 === here ? ' here' : '')),
+        sprite.cards.pairs([['File', m.data.folder + '/' + w.id + '.toml'], ['What it may touch', m.data.allow_file]], 'facts2')));
+    }
+    // What it waits for is said above already.
+    const past = w.runs.filter(r => r.state !== 'waiting');
+    if (past.length || !(w.broken || w.runs.length)) {
+      out.push(el('h3', '', 'Lately'), past.length ? runs(past.slice(0, 5).map(r => {
+        const under = ['Started by ' + m.by(r) + (r.file ? ', ' + r.file : ''), r.outcome !== 'refused' && r.reason].filter(Boolean).join('. ');
+        return [r.started_at, m.outcome(r), under, r.steps.filter(s => !s.ok || s.output).map(s => (s.ok ? '\u2713 ' : '\u2717 ') + s.text + (s.output ? '\n' + s.output : ''))];
+      })) : el('p', 'none', 'Nothing has started it yet.'));
+    }
+    room.replaceChildren(...out);
   }
 
-  // A full look: the box's workflows and the machine's, then both panes.
+  function machineCard(w, first) {
+    const id = 'm:' + w.id, last = w.runs[0], wait = w.runs.find(r => r.state === 'waiting');
+    const answer = allow => async () => { await call('machine_answer', { run: wait.id, allow }); await load(); };
+    const menu = [];
+    if (w.enabled && !w.broken) menu.push(['Turn off', async () => { await turnHere(w, false); sprite.toast(w.name + ' is off', () => turnHere(w, true)); }]);
+    const acts = wait ? [['Allow', answer(true), 'main'], ['Refuse', answer(false)]] : w.broken ? []
+      : [...(w.enabled ? [] : [['Turn on', () => turnHere(w, true), 'main']]), ['Run now', async () => { await call('machine_run', { id: w.id }); await load(); }]];
+    return [id, JSON.stringify([w, first]), () => card({
+      title: w.name,
+      line: wait ? wait.question : w.broken ? 'It can\u2019t run' : w.problem || (last ? m.outcome(last) : 'Not run yet'),
+      when: w.broken || w.problem ? 'Not working' : last ? short(last.started_at) : '', tone: w.broken || w.problem ? 'bad' : '',
+      text: wait ? wait.question : '', menu, acts, actsFirst: true, inside: room => inMachine(w, room), ...open(id, first),
+    })];
+  }
+
+  // ---- the page ----
+
+  function draw() {
+    const out = [['head', '', () => boxHead('workflows')]];
+    if (!box) return paint(col, [...out, lead(failed || 'Reading\u2026')]);
+    const here = (m.data && m.data.workflows) || [];
+    const look = w => w.broken || w.problem || w.runs.some(r => r.state === 'waiting');
+    const asks = [...here.filter(look).map(w => [machineCard, w]), ...box.filter(w => w.waiting).map(w => [boxCard, w])];
+    const on = box.filter(w => w.enabled && !w.waiting), onHere = here.filter(w => w.enabled && !look(w));
+    const idle = [...box.filter(w => !w.enabled && !w.waiting).map(w => boxCard(w)), ...here.filter(w => !w.enabled && !look(w)).map(w => machineCard(w))];
+    out.push(lead((on.length + onHere.length ? count(on.length + onHere.length, 'is on.', 'are on.') : 'None is on.')
+      + (asks.length ? ' ' + count(asks.length, 'needs you.', 'need you.') : '')));
+    out.push(...group('Needs you', 'needs', asks.map(([make, w], i) => make(w, i === 0))));
+    out.push(...group('On your box', 'going', on.map(w => boxCard(w))));
+    out.push(...group('On this machine', 'going', onHere.map(w => machineCard(w))));
+    if (m.error) out.push(['here', m.error, () => el('p', 'wrong', 'The workflows on this machine can\u2019t be read: ' + m.error)]);
+    if (idle.length) {
+      const text = off ? 'Hide those that are off' : 'Show ' + idle.length + ' that ' + (idle.length === 1 ? 'is' : 'are') + ' off';
+      if (off) out.push(...group('Off', 'going', idle));
+      out.push(['off', text, () => button(text, 'rest', () => { off = !off; draw(); })]);
+    }
+    paint(col, out);
+    const node = wanted && [...col.querySelectorAll('.thing')].find(n => n._key === wanted);
+    if (node) { wanted = ''; node.open = true; node.scrollIntoView({ block: 'start' }); node.querySelector('summary').focus({ preventScroll: true }); }
+  }
+
   async function load() {
-    let box = [];
-    try { box = await call('workflows'); } catch (e) { return sprite.banner(String(e)); }
-    boxCache = box;
-    if (sprite.machine) await sprite.machine.load();
-    renderList();
-    renderDetail();
+    const [all] = await Promise.allSettled([call('workflows'), m.load()]);
+    if (all.status === 'fulfilled') { box = all.value; failed = ''; } else { failed = String(all.reason); if (box) sprite.banner(failed); }
+    draw();
   }
 
-  // The machine poll found a change: redraw only the machine part and, when a
-  // machine workflow is open, its detail. The box is not asked again.
-  function machineChanged() {
-    paintMachine();
-    if (picked && pickedKind === 'machine') renderDetail();
-  }
-
-  function renderList() {
-    boxPart.replaceChildren(...(boxCache.length
-      ? [el('h2', '', 'On your box'), list(boxCache.map(boxRow), 'No workflows yet.')]
-      : []));
-    paintMachine();
-    if (!boxCache.length && !sprite.machine) boxPart.replaceChildren(el('p', 'empty', 'No workflows yet.'));
-  }
-
-  // The machine part: its heading, then the rows or what went wrong or the
-  // line saying there are none, then the note about where they live. Always
-  // shown once the machine side has answered, even when the list is empty.
-  function paintMachine() {
-    const m = sprite.machine;
-    if (!m) { machinePart.replaceChildren(); return; }
-    const out = [el('h2', '', 'On this machine')];
-    if (m.error) out.push(el('p', 'error', m.error));
-    else if (m.data) {
-      out.push(list(m.rows(m.data, picked, pickedKind, pick), 'No machine workflows yet.'));
-      out.push(el('p', 'note', 'These live on this desktop only and run only while this app is running. Workflows: ' + m.data.folder + ' · What they may touch: ' + m.data.allow_file));
-    }
-    machinePart.replaceChildren(...out);
-  }
-
-  function renderDetail() {
-    if (picked && pickedKind === 'box') {
-      if (boxCache.some(w => w.id === picked)) showBox(picked);
-      else clearDetail();
-    } else if (picked && pickedKind === 'machine' && sprite.machine && sprite.machine.data) {
-      // A workflow that has vanished since it was opened clears the pane.
-      const shown = sprite.machine.show(sprite.machine.data, picked, oneHead, oneTitle, oneBadge, oneState, oneBody, load);
-      if (!shown) clearDetail();
-    } else clearDetail();
-  }
-
-  function clearDetail() {
-    oneTitle.textContent = '';
-    oneBadge.textContent = '';
-    oneBadge.hidden = true;
-    oneState.textContent = '';
-    oneHead.replaceChildren(oneTitle, oneBadge, oneState);
-    oneBody.replaceChildren(el('p', 'empty', 'Choose a workflow to see what it does.'));
-  }
-
-  async function showBox(id) {
-    let w;
-    try { w = await call('workflow', { id }); } catch (e) { return oneBody.replaceChildren(el('p', 'error', String(e))); }
-    if (id !== picked || pickedKind !== 'box') return;
-    oneTitle.textContent = w.name;
-    oneBadge.hidden = false;
-    oneBadge.textContent = (w.enabled ? 'On' : 'Off') + (w.written_by ? ' · by ' + w.written_by : '');
-    oneState.textContent = '';
-    const headButtons = [];
-    if (w.on_demand && w.enabled) {
-      const run = el('button', '', 'Run now');
-      run.onclick = async () => {
-        run.disabled = true;
-        try { await call('run_workflow', { id }); } catch (e) { sprite.banner(String(e)); }
-        load();
-      };
-      headButtons.push(run);
-    }
-    oneHead.replaceChildren(oneTitle, oneBadge, oneState, ...headButtons);
-
-    const out = [];
-    // The picture first, as on the phone: it is what the workflow does.
-    const picture = sprite.flow.figure(w.graph, w.name);
-    if (picture) {
-      const pictureGroup = el('section', 'group wide');
-      pictureGroup.append(el('h2', '', 'Diagram'), picture);
-      out.push(pictureGroup);
-    }
-    const wordsGroup = el('section', 'group');
-    wordsGroup.append(el('h2', '', 'In words'));
-    const words = el('div', 'words');
-    for (const l of w.lines) {
-      const line = el('div', 'k-' + l.kind, l.text);
-      // Nested lines step in by their depth, one text keyline per step.
-      if (l.depth) line.style.paddingLeft = 'calc(var(--key-text) * ' + l.depth + ')';
-      words.append(line);
-    }
-    wordsGroup.append(words);
-    out.push(wordsGroup);
-    if (w.needs_model.length) out.push(el('p', 'note', 'Needs a model: ' + w.needs_model.join(', ')));
-    const runsGroup = el('section', 'group');
-    const runsHead = el('h2', '', 'Runs');
-    if (w.recent.length) runsHead.append(el('span', '', String(w.recent.length)));
-    runsGroup.append(runsHead);
-    runsGroup.append(list(w.recent.map(r => {
-      const last = r.steps.length ? r.steps[r.steps.length - 1].text : '';
-      return item(r.outcome ? r.outcome[0].toUpperCase() + r.outcome.slice(1) : (r.state || 'Under way'), r.question || last, ago(r.started_at));
-    }), 'Nothing has started it yet.'));
-    out.push(runsGroup);
-    oneBody.replaceChildren(...out);
-  }
-
-  sprite.section('workflows', { show: load });
-  sprite.workflows = { reload: load, pick, machineChanged };
+  sprite.section('workflows', {
+    // Open at one of them, such as the one a report on Today is from.
+    reveal(id) {
+      const w = box && box.find(x => x.id === id);
+      if (w && !w.enabled) off = true;
+      opened.set('b:' + id, true);
+      wanted = 'b:' + id;
+      sprite.go('workflows');
+    },
+    show() {
+      draw();
+      load();
+      clearInterval(timer);
+      // A waiting yes and how a run goes show by themselves. The box is not asked again.
+      timer = setInterval(async () => { if (await m.load()) draw(); }, 2000);
+    },
+    hide() { clearInterval(timer); told.clear(); },
+    news: load,
+  });
 })();

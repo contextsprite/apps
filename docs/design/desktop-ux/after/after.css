@@ -10,12 +10,12 @@
    docs/design/desktop-ux/contrast-check.mjs checks that and every contrast. */
 :root {
   color-scheme: light dark;
-  --sprite-background: #fffbf0;    /* ground: paper with a tint of the cream */
-  --sprite-surface: #fbf0d2;       /* raised surface: badges, hover, cards */
-  --sprite-text: #2c3859;          /* navy */
-  --sprite-muted: #59627a;         /* secondary text */
+  --sprite-background: #ffffff;    /* ground: paper with a tint of the cream */
+  --sprite-side: #f6f6f8; --sprite-surface: #f3f4f7;       /* raised surface: badges, hover, cards */
+  --sprite-text: #1b2130;          /* navy */
+  --sprite-muted: #5f6575;         /* secondary text */
   --sprite-accent: #2c3859;        /* links, marks, small fills: navy */
-  --sprite-accent-soft: #d3e2f3;   /* selection: a tint of the sky */
+  --sprite-accent-soft: #e7e9ef;   /* selection: a tint of the sky */
   --sprite-main: #ffc23d;          /* the main action: amber, */
   --sprite-on-main: #2c3859;       /* with navy text */
   --sprite-focus: #2c3859;         /* focus ring */
@@ -82,16 +82,16 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme=light]) {
-    --sprite-background: #161d30; --sprite-surface: #222c47; --sprite-text: #fff6dc; --sprite-muted: #bdb9ac;
-    --sprite-accent: #9dc4f2; --sprite-accent-soft: #2f4367; --sprite-main: #ffc23d; --sprite-on-main: #2c3859;
-    --sprite-focus: #9dc4f2; --sprite-control: #8d97af; --sprite-warning: #ffc23d; --sprite-danger: #ffb1a6; --sprite-shade: #080b14;
+    --sprite-background: #181a20; --sprite-side: #13151a; --sprite-surface: #21242c; --sprite-text: #eeebe2; --sprite-muted: #a5a6ad;
+    --sprite-accent: #9dc4f2; --sprite-accent-soft: #282c36; --sprite-main: #ffc23d; --sprite-on-main: #2c3859;
+    --sprite-focus: #9dc4f2; --sprite-control: #8b8e98; --sprite-warning: #ffc23d; --sprite-danger: #ff9d91; --sprite-shade: #08090c;
   }
 }
 :root[data-theme=dark] {
   color-scheme: dark;
-  --sprite-background: #161d30; --sprite-surface: #222c47; --sprite-text: #fff6dc; --sprite-muted: #bdb9ac;
-  --sprite-accent: #9dc4f2; --sprite-accent-soft: #2f4367; --sprite-main: #ffc23d; --sprite-on-main: #2c3859;
-  --sprite-focus: #9dc4f2; --sprite-control: #8d97af; --sprite-warning: #ffc23d; --sprite-danger: #ffb1a6; --sprite-shade: #080b14;
+  --sprite-background: #181a20; --sprite-side: #13151a; --sprite-surface: #21242c; --sprite-text: #eeebe2; --sprite-muted: #a5a6ad;
+  --sprite-accent: #9dc4f2; --sprite-accent-soft: #282c36; --sprite-main: #ffc23d; --sprite-on-main: #2c3859;
+  --sprite-focus: #9dc4f2; --sprite-control: #8b8e98; --sprite-warning: #ffc23d; --sprite-danger: #ff9d91; --sprite-shade: #08090c;
 }
 :root[data-theme=light] { color-scheme: light; }
 

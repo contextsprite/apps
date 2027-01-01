@@ -25,7 +25,7 @@ mod people;
 mod workflows;
 
 pub use lease::{LeaseOutcome, answer_lease, answer_lease_unwoken, answer_run, notice_text};
-pub use mind::{MindNoteRow, MindPage, MindRow, MindStepRow, PickRow, ThoughtRow};
+pub use mind::{CardTalkRow, DoneRow, MindNoteRow, MindPage, MindRow, MindStepRow, PickRow, ThoughtRow};
 pub use workflows::{CardPart, WorkflowRow};
 
 use std::collections::HashMap;
@@ -361,6 +361,11 @@ pub struct ThreadRow {
     pub last: String,
     /// The box said something here that has not been read.
     pub unread: bool,
+    /// Out of the way: put there, or quiet for a month.
+    pub archived: bool,
+    /// The thing it was answered on, when it goes on on a card; empty:
+    /// it is a conversation.
+    pub card: String,
 }
 
 /// How the box works by itself, and where that stands.
@@ -668,6 +673,28 @@ fn experiment_rows(all: Vec<sprite_proto::Experiment>) -> Vec<ExperimentRow> {
         .collect()
 }
 
+impl Sprite {
+    fn change_thread(&self, set: sprite_proto::ThreadSet) -> Result<ThreadRow> {
+        let client = client_of(&self.lock())?.clone();
+        Ok(thread_row(client.put("/v1/threads", &set)?))
+    }
+}
+
+/// Words as part of an address.
+fn escaped(words: &str) -> String {
+    words
+        .trim()
+        .bytes()
+        .map(|b| {
+            if b.is_ascii_alphanumeric() {
+                (b as char).to_string()
+            } else {
+                format!("%{b:02X}")
+            }
+        })
+        .collect()
+}
+
 fn thread_row(t: sprite_proto::ChatThread) -> ThreadRow {
     ThreadRow {
         id: t.id,
@@ -676,6 +703,8 @@ fn thread_row(t: sprite_proto::ChatThread) -> ThreadRow {
         at: t.at,
         last: t.last,
         unread: t.unread,
+        archived: t.archived,
+        card: t.card,
     }
 }
 
@@ -1748,6 +1777,58 @@ impl Sprite {
         let inner = self.lock();
         let all: Vec<sprite_proto::ChatThread> = client_of(&inner)?.get("/v1/threads")?;
         Ok(all.into_iter().map(thread_row).collect())
+    }
+
+    /// Every conversation, the latest spoken in first: the first one,
+    /// whose id is empty, and the archived ones too. With `find`, those
+    /// where that was said. What goes on on a card has its `card`.
+    pub fn conversations(&self, find: String) -> Result<Vec<ThreadRow>> {
+        let client = client_of(&self.lock())?.clone();
+        let all: Vec<serde_json::Value> = client.get(&format!("/v1/threads?all=true&q={}", escaped(&find)))?;
+        // A box from before the archive lists them without saying so, and
+        // leaves the first one out.
+        let older = all.iter().any(|t| t.get("archived").is_none());
+        let first = all.iter().any(|t| t["id"] == "");
+        let mut rows: Vec<ThreadRow> = all
+            .into_iter()
+            .filter_map(|t| serde_json::from_value::<sprite_proto::ChatThread>(t).ok())
+            .map(thread_row)
+            .collect();
+        if (older || rows.is_empty()) && !first && find.trim().is_empty() {
+            let chat: sprite_proto::Chat = client.get("/v1/chat?limit=1&thread=")?;
+            if let Some(last) = chat.messages.last() {
+                rows.push(ThreadRow {
+                    id: String::new(),
+                    title: "Earlier with Sprite".into(),
+                    by_sprite: false,
+                    at: last.at,
+                    last: last.text.chars().take(140).collect(),
+                    unread: false,
+                    archived: false,
+                    card: String::new(),
+                });
+            }
+            rows.sort_by_key(|t| std::cmp::Reverse(t.at));
+        }
+        Ok(rows)
+    }
+
+    /// Archive a conversation, or bring it back.
+    pub fn archive_conversation(&self, id: String, archived: bool) -> Result<ThreadRow> {
+        self.change_thread(sprite_proto::ThreadSet {
+            id,
+            archived: Some(archived),
+            conversation: false,
+        })
+    }
+
+    /// Make a conversation of what went on on a card.
+    pub fn card_to_conversation(&self, thread: String) -> Result<ThreadRow> {
+        self.change_thread(sprite_proto::ThreadSet {
+            id: thread,
+            archived: None,
+            conversation: true,
+        })
     }
 
     /// Open a thread to talk about one thing in.

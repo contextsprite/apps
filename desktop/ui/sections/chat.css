@@ -10,28 +10,8 @@
   --key-hang: 8px;         /* how far the selected row's fill hangs outside its text */
   --key-read: 620px;       /* the reading column, centred */
   --chat-side: max(var(--key-inset), calc(50% - var(--key-read) / 2)); /* from the pane's edge to the column */
-  display: grid; grid-template-columns: var(--key-list) minmax(0, 1fr);
 }
 
-/* The threads. The hairline is drawn inside the list's width, so the conversation starts on the list keyline. */
-#thread-col { display: flex; flex-direction: column; min-width: 0; min-height: 0; line-height: 19px; box-shadow: inset -1px 0 0 var(--hair); }
-#s-chat #thread-col > header.strip.side { padding: 0 var(--key-list-inset); }
-/* "+" is 27 px (odd, as rule 1 asks), 1 px down in the 36 px strip, its glyph lifted onto its own middle. */
-#s-chat #thread-col > header.strip.side > button { width: 27px; height: 27px; margin-top: 1px; padding: 0 0 2px; }
-#threads { overflow-y: auto; padding: 0 var(--key-hang) 8px; }
-#threads a { display: block; padding: 4px var(--key-hang); border-radius: var(--sprite-radius); color: inherit; text-decoration: none; cursor: default; }
-#threads a:hover { background: var(--sprite-surface); }
-#threads a.on { background: var(--sprite-accent-soft); }
-#threads a:focus-visible { outline: 2px solid var(--sprite-accent); outline-offset: -2px; }
-#threads .title, #threads .last { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#threads .unread .title { font-weight: 600; }
-#threads .last { color: var(--sprite-muted); font-size: 12px; line-height: 16px; }
-
-/* The conversation: one column, the composer under it on the same two lines. */
-#chat-pane { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
-#chat-pane > header.strip { padding: 0 var(--key-end) 0 var(--key-inset); line-height: 19px; }
-#chat-pane > .banner { padding: 8px var(--key-end) 8px var(--key-inset); }
-#messages { flex: 1; min-height: 0; overflow-y: auto; padding: 16px var(--chat-side) 16px; display: flex; flex-direction: column; gap: 12px; line-height: 20px; }
 .msg { overflow-wrap: anywhere; }
 .msg .plain { white-space: pre-wrap; }
 /* What the person said is in semibold, with no box: every message starts on the column's line. */
@@ -90,18 +70,8 @@
 .msg .card .said.bad { color: var(--sprite-danger); }
 
 .files { color: var(--sprite-muted); font-size: 12px; line-height: 16px; margin-top: 4px; }
-#composer { flex: none; padding: 8px var(--chat-side) 16px; }
-/* One field: the words, and at its end a round button that sends them. The
-   button belongs to the field, so the two cannot sit at different heights. */
-#composer .field {
-  display: flex; align-items: flex-end; gap: 6px; padding: 4px 4px 4px 12px;
-  border: 1px solid var(--sprite-border); border-radius: 18px; background: var(--sprite-background);
-}
-#composer .field:focus-within { border-color: var(--sprite-focus); box-shadow: 0 0 0 3px color-mix(in srgb, var(--sprite-focus) 18%, transparent); }
-#text {
-  flex: 1; min-width: 0; resize: none; overflow-x: hidden; min-height: 26px; max-height: 180px;
-  padding: 3px 0; line-height: 20px; border: 0; border-radius: 0; background: none;
-}
+#composer .field { min-width: 0; }
+#text { flex: 1; min-width: 0; resize: none; overflow-x: hidden; border: 0; border-radius: 0; background: none; }
 #text:focus { outline: none; }
 #composer button {
   flex: none; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%;
@@ -112,8 +82,3 @@
 #composer #stop svg { fill: currentColor; stroke: none; }
 /* Nothing written yet: the button is there, and quiet. */
 #text:placeholder-shown ~ #send { background: var(--sprite-surface); color: var(--sprite-muted); }
-
-/* A small window: the list gives way, and the column runs from the inset to the right inset. */
-@media (max-width: 1000px) {
-  #s-chat { --key-list: 200px; --key-inset: 16px; --key-end: 16px; --key-read: initial; --chat-side: var(--key-inset); }
-}

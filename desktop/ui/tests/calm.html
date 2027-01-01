@@ -1,0 +1,352 @@
+<!doctype html>
+<!-- Page test for the window itself: index.html with a made-up box behind it.
+     Checks the conversations, the cards of Today and Mind, and what is said
+     on them. All text is invented.
+     Run: serve desktop/ui (python3 -m http.server 5189 -b 127.0.0.1), then
+       chromium --headless --dump-dom --virtual-time-budget=60000 http://127.0.0.1:5189/tests/calm.html
+     and read #test-result. With #show=<page> nothing is checked: the page is
+     there to be looked at (mind, today, chat, new, menu, more, tasks...). -->
+<meta charset="utf-8">
+<script>
+const now = Math.floor(Date.now() / 1000), H = 3600;
+const thing = (id, line, more) => ({ id, line, think: '', next: '', weight: 3, at: now - H, choices: [], own: id.startsWith('mnd'), note: '', asks: false, picture: false, how: [], picks: [], talk: { thread: '', state: '', text: '', at: 0 }, ...more });
+const conv = (id, title, ago, more) => ({ id, title, by_sprite: false, at: now - ago, last: '', unread: false, archived: false, card: '', ...more });
+const box = {
+  calls: [], fail: '', slow: 0, seq: 1, waiters: [],
+  convs: [conv('c1', 'Bike repair pickup', 2 * H), conv('c2', 'Moving the dentist to Friday', 5 * H, { unread: true, by_sprite: true }), ...['Ideas for the long weekend', 'Which boiler model do we have?', 'Library books due soon', 'Rebuild the reading plan', 'Compare train times to Utrecht', 'Birthday list for Noor', 'Cheaper phone plan'].map((t, i) => conv('d' + i, t, (20 + i) * H)), conv('', 'Earlier with Sprite', 40 * 24 * H, { archived: true })],
+  said: { c1: [
+    { seq: 1, mine: true, text: 'When can I pick up the bike?' },
+    { seq: 2, text: 'It\u2019s ready now. The shop is open until 18:00 today and closed tomorrow.', cards: [{ title: 'From the shop\u2019s email', headline: 'Front brake and new chain', text: '', parts: [{ title: '', empty: '', lines: [{ lead: '2207', title: 'Ticket', detail: 'since Thursday', figure: '\u20AC64.50' }] }] }] },
+    { seq: 3, mine: true, text: 'I can\u2019t make it before six. Could you ask them to keep it until Monday?' },
+    { seq: 4, text: 'Yes. Here\u2019s what I\u2019d send them:', waits: [{ kind: 'approval', id: 'a9', open: true, title: 'Sprite wants to send an email', question: 'Ticket 2207', facts: [['To', 'shop@example.com']], text: 'Could you keep the bike until Monday morning? Thanks!', note: '', choices: [['yes', 'Send it'], ['no', 'Don\u2019t send']] }] },
+  ] },
+  mind: { model: true, how: 'n1',
+    things: [
+      thing('wf1', 'Is the electricity bill paid?', { think: '\u20AC84.20 to Northgrid, due today. I can\u2019t see a payment yet.', next: 'Waiting for you', weight: 4, asks: true, choices: ['it\u2019s paid', 'remind me tonight'] }),
+      thing('mnd1', 'Should I book the later train?', { think: 'The 18:15 leaves ten minutes after choir ends. The one after it costs the same.', next: 'Waiting for your answer', weight: 4, asks: true, choices: ['Book the later one', 'Keep it'], how: [{ step: 'I noticed', text: 'Choir runs until five past six.' }], note: 'n2' }),
+      thing('wf2', 'Which parcels should come tomorrow?', { think: 'The depot holds them until Tuesday.', weight: 2, asks: true, choices: ['not tomorrow'], picks: [{ id: 'p1', name: 'Seed order' }, { id: 'p2', name: 'Bike tyres' }] }),
+      thing('mnd2', 'Will the roof hold until the repair?', { think: 'If the roofer comes on Tuesday, the repair is done two days before the rain. It only goes wrong if it is moved again, and that has happened twice.', next: 'I\u2019m keeping two others in mind. If it moves, I\u2019ll ask you on Today.', weight: 4, how: [{ step: 'I noticed', text: 'The forecast turned to rain on Thursday.' }, { step: 'I looked', text: 'The last two dates were both moved by a week.' }], note: 'n3' }),
+      thing('mnd3', 'Lisbon is creeping up', { think: 'The hotel is \u20AC40 more than last week.', at: now - 26 * H }),
+      ...['The seed order', 'The reading goal', 'The allotment tenancy', 'The phone contract', 'The long weekend'].map((t, i) => thing('mnd1' + i, t, { weight: 2, think: 'Nothing to do until next week.', at: now - 30 * H })),
+    ],
+    missing: [], thoughts: [{ at: now - 3 * H, text: 'Looked at the depot page. Both parcels are still there.', came: '', thread: '' }, { at: now - 5 * H, text: 'The roofer wrote back.', came: 'Told you', thread: 'c2' }],
+    guesses: [{ id: 'g1', text: 'You don\u2019t like calls before nine', why: 'You moved three morning calls to later this month.' }],
+    told: [{ id: 'r1', text: 'Nothing after ten at night.' }, { id: 'r2', text: 'Bills over \u20AC200 need a word from me first.' }] },
+  approvals: [{ kind: 'approval', id: 'a1', open: true, title: 'Sprite wants to send an email', question: 'Re: Tuesday at nine', facts: [['From', 'Home mail'], ['To', 'office@example.com']], text: 'Hello, Tuesday at nine is fine. The side gate will be open.', note: 'It goes out only if you send it.', choices: [['yes', 'Send it'], ['no', 'Don\u2019t send']], at: now - 1200 }],
+  done: [{ id: 's9', at: now - 4 * H, line: 'Keep track of big chores', word: 'no', said: 'You said no, so it was put away.', undo: true, talk: { thread: '', state: '', text: '', at: 0 } }],
+  sources: [
+    { id: 's1', connector: 'mail', name: 'Home mail', state: 'working', paused: false, last_ok: now - 600, error: '', items: 12043 },
+    { id: 's2', connector: 'ical', name: 'Calendar', state: 'trouble', paused: false, last_ok: now - 26 * H, error: 'The server did not accept the password.', items: 212 },
+    { id: 's3', connector: 'bank', name: 'Bank', state: 'working', paused: false, last_ok: now - 2 * H, error: '', items: 1904 },
+    { id: 's4', connector: 'weather', name: 'Weather', state: 'paused', paused: true, last_ok: now - 400 * H, error: '', items: 30 }],
+  kinds: [{ id: 'mail', name: 'Mail', about: 'Brings in your email.', version: '1.4.0' }, { id: 'ical', name: 'Calendar', about: 'Your appointments.', version: '1.1.0' }, { id: 'bank', name: 'Bank', about: 'Payments, as your bank lists them.', version: '0.9.2' }, { id: 'weather', name: 'Weather', about: 'The week ahead.', version: '1.0.0' }, { id: 'parcels', name: 'Parcels', about: 'Follows what is on its way.', version: '0.3.0' }],
+  flows: [['b1', 'Bill reminders', 41, true, false, 'Sprite'], ['b2', 'Morning report', 212, true, false, ''], ['b3', 'Leave on time', 3, false, false, 'you'], ['b4', 'Water the plants', 0, false, true, 'Sprite']].map(([id, name, runs, enabled, waiting, written_by]) => ({ id, name, runs, enabled, waiting, written_by, active: 0, on_demand: true, needs_model: [] })),
+  machine: { folder: '/home/sam/flows', allow_file: '/home/sam/allow.toml', allow_problem: '', workflows: [
+    { id: 'm1', name: 'Back up photos', enabled: true, broken: '', problem: '', trigger: 'Every day at 22:00', lines: [{ kind: 'run', text: 'Run rsync to /mnt/backup' }], runs: [{ id: 'r1', state: 'waiting', outcome: '', started_by: 'time', started_at: now - 300, next: 0, steps: [], question: 'Run rsync to /mnt/backup?', reason: '', file: null }] },
+    { id: 'm2', name: 'File scanned letters', enabled: true, broken: '', problem: '', trigger: 'When a PDF appears in Scans', lines: [{ kind: 'read', text: 'Read it' }, { kind: 'run', text: 'Move it to Letters' }], runs: [{ id: 'r2', state: 'done', outcome: 'done', started_by: 'file', started_at: now - 3 * H, next: 2, steps: [{ ok: true, text: 'Read it', output: 'Two pages' }, { ok: true, text: 'Moved it', output: '' }], question: '', reason: '', file: 'letter.pdf' }] }] },
+  types: [['bill', 48, false, 'Home mail'], ['appointment', 212, false, 'Calendar'], ['email', 12043, false, 'Home mail'], ['note', 31, true, ''], ['list_item', 12, true, ''], ['parcel', 31, false, 'records'], ['payment', 1904, false, 'Bank'], ['person', 67, false, 'Home mail'], ['workout', 160, false, ''], ['place', 9, false, '']].map(([type, count, own, from]) => ({ type, count, own, from, about: '' })),
+  records: { n1: { id: 'n1', own: true, type: 'note', version: 3, title: 'Allotment plan', fields: { status: 'open' }, blocks: [{ id: 'k1', text: 'Beans along the fence.' }], markdown: 'Beans along the **fence**.', updated_at: '2027-01-01 08:00:00', writers: ['agent:Sprite', 'device:x'] }, e1: { id: 'e1', own: false, type: 'bill', title: 'Electricity, December', at: '2026-12-28', from: 'Home mail', amount: '84.20', supplier: 'Northgrid', text: 'Dear customer,\nyour bill is ready.' } },
+  devices: [{ id: 'v1', name: 'Desktop (study)', this: true, how: 'claim' }, { id: 'v2', name: 'Sam\u2019s phone', how: 'code', last_used: now - 300 }, { id: 'v3', name: 'Tablet', waiting: true, how: 'icloud' }],
+  change() { box.seq++; for (const w of box.waiters.splice(0)) w({ seq: box.seq, changed: true }); },
+};
+const made = {
+  start: () => ({ paired: true, kept: true }), theme: () => ({ os: 'linux' }), zoom_get: () => 1.25, zoom_set: a => a.level,
+  conversations: a => box.convs.filter(c => !a.find || (c.title + JSON.stringify(box.said[c.id] || '')).toLowerCase().includes(a.find.toLowerCase())).sort((a, b) => b.at - a.at),
+  conversation_archive: a => { box.convs.find(c => c.id === a.id).archived = a.archived; },
+  conversation_delete: a => { box.convs = box.convs.filter(c => c.id !== a.id); },
+  card_to_conversation: a => { box.convs.push(conv(a.thread, 'Made from a card', 0)); },
+  new_thread: () => { const c = conv('n' + box.convs.length, '', 0); box.convs.push(c); return c; },
+  chat: a => { const all = (box.said[a.thread] || []).filter(m => !a.before || m.seq < a.before); return { messages: all.slice(-60).map(m => ({ at: now, mine: false, thinking: false, failed: false, stopped: false, doing: '', waits: [], files: [], cards: [], ...m })), has_model: true, seq: box.seq }; },
+  say: a => { if (box.fail) { const e = box.fail; box.fail = ''; throw e; } const c = box.convs.find(c => c.id === a.thread); c.title = c.title || a.text; c.at = now; const l = box.said[a.thread] = box.said[a.thread] || []; l.push({ seq: 100 + l.length, mine: true, text: a.text }, { seq: 101 + l.length, text: '', thinking: true }); },
+  stop: () => {}, wait: a => a.since ? new Promise(r => box.waiters.push(r)) : { seq: box.seq, changed: true },
+  mind: () => structuredClone(box.mind), done: () => structuredClone(box.done),
+  dashboard: () => structuredClone({ approvals: box.approvals,
+    cards: [{ workflow_id: 'w1', name: 'Morning report', headline: '', text: '', urgent: false, at: now, run: '', choices: [], parts: [{ title: '', empty: '', lines: [{ lead: '09:30', title: 'Stand-up', detail: 'room 2', figure: '15 min' }, { lead: '13:00', title: 'Lunch with Priya', detail: 'Mill Lane', figure: '1 h' }, { lead: '18:15', title: 'Choir', detail: 'St Anne\u2019s hall', figure: '1.5 h' }] }] },
+      { workflow_id: 'b1', name: 'Bills', headline: '2 to pay', text: '- Northgrid: 84.20 EUR, by Friday 1 January\n- Water: 31.00 EUR, by Thursday 14 January', urgent: false, at: now - H, run: '', choices: [], parts: [] },
+      { workflow_id: 'b2', name: 'Letters', headline: '?, ?\u00B0 to ?\u00B0, ?% chance of rain', text: 'Today Nothing at a set time. Unread mail - Letter A', urgent: false, at: now - 3 * H, run: '', choices: [], parts: [{ title: 'Today', empty: 'Nothing at a set time.', lines: [] }, { title: 'Unread mail', empty: '', lines: ['A', 'B', 'C', 'D', 'E', 'F', 'G'].map(t => ({ lead: '', title: 'Letter ' + t, detail: 'Shop', figure: '' })) }] }].filter(c => (box.flows.find(f => f.id === c.workflow_id) || { enabled: true }).enabled),
+    todo: [{ id: 't1', kind: 'reminder', title: 'Ring the allotment office', due_at: now - 30 * H, every: '' }, { id: 't2', kind: 'chore', title: 'Water the tomatoes', due_at: now, every: 'day' }], goals: [],
+    notices: [{ seq: 1, at: now - 6 * H, title: 'The seed order left the depot', text: 'It comes tomorrow.' }], views: [{ id: 'v1', title: 'Household money', about: 'What went out this month', updated_at: now - 4 * H }] }),
+  mind_answer: async a => {
+    if (box.slow) await new Promise(r => setTimeout(r, box.slow));
+    if (box.fail) { const e = box.fail; box.fail = ''; throw e; }
+    const t = box.mind.things.find(t => t.id === a.id);
+    if (!a.id.startsWith('mnd')) {
+      box.mind.things = box.mind.things.filter(x => x !== t);
+      if (t) box.done.unshift({ id: a.id, at: now, line: t.line, word: a.word, said: '', undo: false, talk: { thread: '', state: '', text: '', at: 0 } });
+      return '';
+    }
+    Object.assign(t, { choices: [], asks: false, talk: { thread: 'k' + a.id, state: 'working', text: '', at: now } });
+    return 'k' + a.id;
+  },
+  mind_leave: a => { const t = box.mind.things.find(t => t.id === a.id); box.mind.things = box.mind.things.filter(x => x !== t); box.put = t; return structuredClone(box.mind); },
+  done_undo: a => { box.done = box.done.filter(d => d.id !== a.id); if (box.put) box.mind.things.push(box.put); box.put = null; },
+  answer_wait: a => { box.approvals = box.approvals.map(x => x.id === a.id ? { ...x, open: false, answer: a.word === 'yes' ? 'Sent to office@example.com.' : 'Not sent. You declined it.' } : x); },
+  sources: () => structuredClone({ sources: box.sources.map(s => ({ ...s, log: [] })), kinds: box.kinds }),
+  source: a => ({ ...box.sources.find(s => s.id === a.id), log: ['10:02 Looked, nothing new', '09:52 Two new letters'] }),
+  pause_source: a => { const s = box.sources.find(s => s.id === a.id); s.paused = a.paused; s.state = a.paused ? 'paused' : 'working'; },
+  refresh_source: a => { if (box.fail) { const e = box.fail; box.fail = ''; throw e; } const s = box.sources.find(s => s.id === a.id); s.state = 'working'; s.error = ''; s.last_ok = now; },
+  workflows: () => structuredClone(box.flows), enable_workflow: a => { box.flows.find(w => w.id === a.id).enabled = a.enabled; }, run_workflow: a => { box.flows.find(w => w.id === a.id).runs++; },
+  workflow: a => ({ ...box.flows.find(w => w.id === a.id), graph: sprite.flow.steps('Starts every day at 08:00', [{ kind: 'read', text: 'Looks for bills in your mail' }], -1), lines: [{ kind: 'start', text: 'Starts every day at 08:00', depth: 0 }, { kind: 'action', text: 'Looks for bills in your mail', depth: 1 }], recent: [{ id: 'q', started_at: now - 2 * H, outcome: 'done', state: '', question: '', steps: [{ at: now, text: 'Asked about two bills' }] }] }),
+  machine_workflows: () => { if (box.machineFail) throw 'the folder is away'; return structuredClone(box.machine); },
+  machine_answer: a => { const r = box.machine.workflows[0].runs[0]; r.state = 'done'; r.outcome = a.allow ? 'done' : 'refused'; }, machine_enable: a => { box.machine.workflows.find(w => w.id === a.id).enabled = a.enabled; }, machine_run: () => {},
+  memory_types: () => structuredClone({ types: box.types }),
+  memory_list: a => { box.asked = a; return { rows: a.query ? [{ id: 'e1', type: 'bill', title: 'Electricity, December', at: now - 90 * H, snippet: 'your bill is ready' }] : a.kind === 'note' ? [{ id: 'n1', title: box.records.n1.title, at: '2027-01-01 08:00:00' }] : [{ id: a.page ? 'e2' : 'e1', title: a.page ? 'Water, March' : 'Electricity, December', at: '2026-12-28' }], more: a.kind === 'bill' && !a.query && !a.page }; },
+  memory_record: a => structuredClone(box.records[a.id]),
+  memory_change: a => { const r = box.records[a.id]; if (a.version !== r.version) return { conflict: true, record: structuredClone(r) }; if (a.remove) return { removed: true }; for (const e of a.edits) { if (e.op === 'set_title') r.title = e.title; if (e.op === 'set_field') r.fields[e.key] = e.value; if (e.op === 'set_text') { r.blocks[0].text = e.text; r.markdown = e.text; } } r.version++; return { record: structuredClone(r) }; },
+  settings: () => ({ person: 'Sam', version: '0.9.4', update: { available: '', can_update: true }, model: { set: true, model: 'Claude Opus 5.6', maker: 'Anthropic', trouble: '' }, machine: { name: 'study-box', cpu: 'Four small cores', cores: 4, memory_mb: 16384, memory_free_mb: 9000, disk_mb: 512000, disk_free_mb: 420000, accelerators: [] }, rounds: { on: true, every_hours: 2, most_a_day: 8, from_hour: 8, to_hour: 22, today: 3, last_at: now - H }, assistants: [{ name: 'Claude', can_write: true, mail: 'none', plugins: [], records: [] }, { name: 'Codex', can_write: false, mail: 'read', plugins: [], records: [] }] }),
+  devices: () => { if (box.devicesFail) throw 'the devices are away'; return structuredClone(box.devices); }, remove_device: a => { box.devices = box.devices.filter(d => d.id !== a.id); }, answer_device: a => { box.devices.find(d => d.id === a.id).waiting = false; }, add_device: () => ({ code: 'K7QM-2XPA-9RTD' }), set_unlock_alone: a => ({ on: a.on }),
+  todo_done: () => {}, tasks: () => ({ tasks: [{ id: 't1', kind: 'reminder', title: 'Ring the allotment office', due_at: now - 30 * H, every: '' }] }), goals: () => ({ goals: [] }), work_repos: () => ({ repos: [] }),
+};
+window.__TAURI__ = { core: { convertFileSrc: p => p, invoke: async (name, args) => {
+  box.calls.push(name);
+  if (!made[name]) throw 'the made-up box has no ' + name;
+  return made[name](args || {});
+} }, event: { listen: async () => () => {} } };
+window.box = box;
+
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const $$ = s => [...document.querySelectorAll(s)];
+const text = s => ($$(s)[0] || {}).textContent || '';
+const press = (label, within) => { const b = [...(within || document).querySelectorAll('button, summary')].find(b => b.textContent.trim() === label && !b.closest('[hidden]')); if (!b) throw new Error('no button “' + label + '”'); b.click(); };
+const cardOf = line => $$('.thing, .still').find(c => (c.querySelector('.t') || {}).textContent === line);
+
+async function check() {
+  const out = []; let bad = 0;
+  const is = (name, ok, saw) => { out.push((ok ? 'pass ' : 'FAIL ') + name + (ok || saw === undefined ? '' : ' (saw: ' + saw + ')')); if (!ok) bad++; };
+  try {
+    is('opens on a new conversation', text('#chat-title') === 'New conversation' && !document.getElementById('s-chat').hidden);
+    is('nothing is kept until something is said', !box.calls.includes('new_thread'));
+    const named = $$('#conversations > *').map(n => n.textContent);
+    is('the list has the latest eight of theirs, and not the archived one', named.indexOf('Started by Sprite') === 8 && !named.includes('Earlier with Sprite'), named.join());
+    is('what Sprite began comes after theirs, however new', named[0] === 'Bike repair pickup' && named[9].startsWith('Moving the dentist'), named.join());
+    is('a new answer has a dot', !!document.querySelector('[data-id=cc2] .new'));
+    press('Show more');
+    is('the archived ones are under the rest', text('#conversations').includes('ArchivedEarlier with Sprite'));
+    const find = document.querySelector('#conversations input');
+    find.value = 'brake'; find.oninput(); await wait(500);
+    is('one is found by what was said in it', $$('#conversations .conv[data-id]').length === 1 && text('#conversations').includes('Bike repair pickup'));
+    press('Show fewer');
+
+    document.getElementById('text').value = 'What is on tomorrow?';
+    const before = box.convs.length;
+    box.fail = 'no model key yet'; document.getElementById('composer').requestSubmit(); await wait(300);
+    is('what did not get through leaves no conversation behind', box.convs.length === before && text('#chat-title') === 'New conversation', box.convs.length - before);
+    is('and the words are still there', document.getElementById('text').value === 'What is on tomorrow?' && text('#banner').includes('no model key'));
+    document.getElementById('composer').requestSubmit(); await wait(300);
+    is('it is named for what was said', text('#chat-title') === 'What is on tomorrow?', text('#chat-title'));
+    const talk = box.convs.find(c => c.title === 'What is on tomorrow?'); talk.title = 'Plans for tomorrow'; box.change(); await wait(600);
+    is('a better name shows by itself', text('#chat-title') === 'Plans for tomorrow' && text('#conversations').includes('Plans for tomorrow'), text('#chat-title'));
+    talk.title = 'What is on tomorrow?'; box.change(); await wait(600);
+    is('and its answer is being worked on', text('#messages').includes('Thinking'));
+    const mine = Object.keys(box.said).find(k => k.startsWith('n'));
+    box.said[mine][1] = { seq: 101, text: 'Nothing **yet**.' }; box.change(); await wait(300);
+    is('the answer comes by itself', text('#messages').includes('Nothing yet.'));
+
+    press('Bike repair pickup'); await wait(200);
+    document.querySelector('#chat-menu .dots').click(); press('Archive'); await wait(300);
+    is('archiving leaves a new conversation', text('#chat-title') === 'New conversation' && !text('#conversations').includes('Bike repair'));
+    press('Undo', document.getElementById('toast')); await wait(300);
+    is('and can be undone', text('#chat-title') === 'Bike repair pickup', text('#chat-title'));
+    document.querySelector('#chat-menu .dots').click(); press('Delete\u2026');
+    is('deleting asks first', document.getElementById('sure').open && box.convs.some(c => c.id === 'c1'));
+    press('Keep it', document.getElementById('sure')); await wait(100);
+    is('and keeps it on a no', box.convs.some(c => c.id === 'c1'));
+
+    const long = []; for (let i = 1; i <= 130; i++) long.push({ seq: i, mine: i % 2 === 1, text: 'Line ' + i });
+    box.said.d0 = long; press('Ideas for the long weekend'); await wait(200);
+    press('Show what was said before'); await wait(200); press('Show what was said before'); await wait(200);
+    is('all of a long conversation can be read', $$('.msg').length === 130 && !document.querySelector('.earlier'), $$('.msg').length);
+
+    sprite.go('dashboard'); await wait(300);
+    is('the number beside Today is what there is to decide', text('#today-count') === '4', text('#today-count'));
+    is('there is no field until it is asked for', !document.querySelector('#s-dashboard textarea'));
+    is('what Sprite only thinks about is not here', !text('#s-dashboard').includes('roof'));
+    const going = () => $$('#s-dashboard .going > .thing');
+    is('each report is one row, the day itself open', going().map(r => r.querySelector('.t').textContent).join() === 'Morning report,Bills,Letters' && going().map(r => r.open).join() === 'true,false,false', going().map(r => r.textContent).join('|'));
+    is('what the box did not know is left out', !going()[2].textContent.includes('?') && going()[2].querySelector('.line').textContent === 'Unread mail: 7', going()[2].querySelector('.line').textContent);
+    going()[1].open = true; going()[2].open = true; await wait(50);
+    is('a report in plain words is a list too', going()[1].querySelectorAll('.what').length === 2 && !going()[1].textContent.includes('- '));
+    is('a long part starts short', going()[2].querySelectorAll('.what').length === 4);
+    is('and nothing is said twice', !going()[2].textContent.includes('- Letter A'));
+    press('Show 3 more', going()[2]); is('and is shown whole when asked', going()[2].querySelectorAll('.what').length === 7);
+    going()[1].querySelector('.dots').click(); press('Turn off', going()[1]); await wait(300);
+    is('a report is turned off where it is read', going().length === 2 && !box.flows[0].enabled);
+    press('Undo', document.getElementById('toast')); await wait(300); is('and back on', going().length === 3);
+    going()[1].querySelector('.dots').click(); press('Open the workflow', going()[1]); await wait(500);
+    is('or its workflow opened', sprite.current === 'workflows' && cardOf('Bill reminders').open);
+    cardOf('Bill reminders').open = false; sprite.go('sources'); sprite.go('dashboard'); await wait(300);
+    box.slow = 300; press('It\u2019s paid'); await wait(80);
+    is('the card says it is sending', text('.busy') === 'Sending\u2026', text('.busy'));
+    await wait(500); box.slow = 0;
+    is('and then what was said, on the same page', sprite.current === 'dashboard' && cardOf('Is the electricity bill paid?').textContent.includes('You: It\u2019s paid'));
+    is('an answered card asks no more', !cardOf('Is the electricity bill paid?').querySelector('.acts'));
+    is('and stays in its place', $$('#s-dashboard .needs .t')[0].textContent === 'Is the electricity bill paid?', $$('#s-dashboard .needs .t')[0].textContent);
+    await wait(2200);
+    const doneRow = () => $$('#s-dashboard .fold')[0];
+    is('then it moves to what is done', !$$('#s-dashboard .needs .t').some(t => t.textContent === 'Is the electricity bill paid?') && doneRow().textContent.includes('Is the electricity bill paid?') && !doneRow().open);
+    box.fail = 'the box is away'; const train = () => cardOf('Should I book the later train?');
+    train().open = true; press('Book the later one', train()); await wait(300);
+    is('a failure stays on the card', train().textContent.includes('did not get through: the box is away'));
+    press('Try again', train()); await wait(300);
+    is('longer work is one line', train().className === 'still' && train().textContent.includes('Working on it'));
+    Object.assign(box.mind.things.find(t => t.id === 'mnd1'), { asks: true, choices: ['Yes, pay', 'No'], talk: { thread: 'kmnd1', state: 'answered', text: 'It costs \u20AC4 to change. Shall I?', at: now } });
+    box.change(); await wait(400);
+    is('a further question is asked on the same card', sprite.current === 'dashboard' && train().textContent.includes('It costs \u20AC4') && train().textContent.includes('Yes, pay'));
+    press('Something else\u2026', train());
+    const field = train().querySelector('textarea'); field.value = 'Only if'; box.mind.things.find(t => t.id === 'mnd1').at = now; box.change(); await wait(400);
+    is('what is being typed is left alone', document.contains(field) && field.value === 'Only if');
+    press('Cancel', train());
+    const parcels = cardOf('Which parcels should come tomorrow?'); parcels.open = true;
+    parcels.querySelector('input').click(); press('Only this one', parcels); await wait(300);
+    is('what was picked is named', cardOf('Which parcels should come tomorrow?').textContent.includes('You: Seed order'));
+    const mail = cardOf('Re: Tuesday at nine'); mail.open = true; press('Send it', mail); await wait(300);
+    is('a mail says it was sent', cardOf('Re: Tuesday at nine').textContent.includes('Sent to office@example.com.'));
+    await wait(2200);
+    is('what needs nothing more is folded away', !doneRow().open && doneRow().textContent.includes('Done today (4)') && doneRow().textContent.includes('You: Seed order') && doneRow().textContent.includes('Sent to office@example.com.'), doneRow().textContent);
+    is('what still asks stays', $$('#s-dashboard .needs .t').map(t => t.textContent).join() === 'Should I book the later train?', $$('#s-dashboard .needs .t').map(t => t.textContent).join());
+    const booked = box.mind.things.find(t => t.id === 'mnd1'), asked1 = structuredClone(booked);
+    press('Yes, pay', train()); await wait(300);
+    is('work on it keeps it in sight', train().className === 'still');
+    Object.assign(booked, { talk: { thread: 'kmnd1', state: 'answered', text: 'Booked, seat 14.', at: now } }); box.change(); await wait(2600);
+    is('an answer that asks nothing moves too, and is marked new', !document.querySelector('#s-dashboard .needs') && doneRow().textContent.includes('Booked, seat 14.') && doneRow().textContent.includes('1 new answer'));
+    doneRow().querySelector('summary').click(); await wait(200);
+    is('until it was looked at', doneRow().open && !doneRow().textContent.includes('new answer'));
+    Object.assign(booked, asked1); box.change(); await wait(400);
+    is('and it comes back if it asks again', train().textContent.includes('It costs \u20AC4') && !doneRow().textContent.includes('later train'));
+    train().querySelector('.dots').click(); press('Continue in chat', train()); await wait(300);
+    is('only the person makes a conversation of a card', sprite.current === 'chat' && text('#chat-title') === 'Made from a card', text('#chat-title'));
+
+    sprite.go('mind'); await wait(300);
+    is('Mind asks nothing', !$$('#s-mind .needs .acts .main').length && !text('#s-mind .needs').includes('electricity'));
+    const roof = () => cardOf('Will the roof hold until the repair?');
+    press('Tell me more about this\u2026', roof()); roof().querySelector('textarea').value = 'How bad is the rain?'; roof().querySelector('form').requestSubmit(); await wait(300);
+    is('a question to it stays on the card', sprite.current === 'mind' && roof().textContent.includes('You: How bad is the rain?'));
+    roof().querySelector('.dots').click(); press('Stop thinking about this', roof()); await wait(200);
+    is('a thing can be let go', !roof());
+    press('Undo', document.getElementById('toast')); await wait(300);
+    is('and taken back', !!roof());
+    press('What I go by'); is('what it goes by is a page of its own', text('#s-mind h1') === 'What I go by' && text('#s-mind').includes('after ten'));
+    // A box from before cards kept what is said on them.
+    box.mind.things.push(thing('mnd9', 'Shall I renew the library card?', { asks: true, choices: ['Renew it'] }));
+    const newer = made.mind_answer;
+    made.mind_answer = a => { box.mind.things = box.mind.things.filter(t => t.id !== a.id); return 'c2'; };
+    sprite.go('dashboard'); await wait(300);
+    const card = () => cardOf('Shall I renew the library card?');
+    card().open = true; press('Renew it', card()); await wait(300);
+    is('an older box: the card says where it goes on', sprite.current === 'dashboard' && card().textContent.includes('This goes on in a conversation.'));
+    press('Open the conversation', card()); await wait(300);
+    is('and opens it only when asked to', sprite.current === 'chat' && text('#chat-title') === 'Moving the dentist to Friday', text('#chat-title'));
+    made.mind_answer = newer;
+    // ---- Box ----
+    document.querySelector('#sidebar [data-section=sources]').click(); await wait(300);
+    is('what is not working comes first, and is open', $$('#s-sources .needs .t')[0].textContent === 'Calendar' && text('#s-sources .needs').includes('did not accept the password'));
+    is('a source is called what it is, and then what it was named', cardOf('Mail').textContent.includes('Home mail') && !cardOf('Home mail'));
+    box.fail = 'still no answer'; press('Try again', cardOf('Calendar')); await wait(200);
+    is('a button that fails says so on its card', cardOf('Calendar').textContent.includes('still no answer'));
+    press('Try again', cardOf('Calendar')); await wait(200);
+    is('and it moves once it works', !document.querySelector('#s-sources .needs') && !!cardOf('Calendar'));
+    cardOf('Bank').open = true; cardOf('Bank').querySelector('.dots').click(); press('Turn off', cardOf('Bank')); await wait(200);
+    is('a source is turned off', box.sources[2].paused);
+    press('Undo', document.getElementById('toast')); await wait(200);
+    is('and on again', !box.sources[2].paused);
+    cardOf('Bank').querySelector('.dots').click(); press('What it has been doing', cardOf('Bank')); await wait(200);
+    is('what it did is there when asked for', cardOf('Bank').textContent.includes('Two new letters'));
+
+    press('Workflows', document.querySelector('#s-sources .tabs')); await wait(300);
+    is('what needs a yes comes first', $$('#s-workflows .needs summary .t').map(t => t.textContent).join() === 'Back up photos,Water the plants', $$('#s-workflows .needs summary .t').map(t => t.textContent).join());
+    is('those that are off wait behind a button', !cardOf('Leave on time') && text('#s-workflows').includes('Show 1 that is off'));
+    const bills = cardOf('Bill reminders'), asked = box.calls.filter(c => c === 'workflows').length, looked = box.calls.filter(c => c === 'machine_workflows').length;
+    await wait(4500);
+    is('this machine is looked at by itself, the box is not', box.calls.filter(c => c === 'machine_workflows').length >= looked + 2 && box.calls.filter(c => c === 'workflows').length === asked);
+    press('Allow', cardOf('Back up photos')); await wait(300);
+    is('a yes is given on the card', box.machine.workflows[0].runs[0].outcome === 'done' && $$('#s-workflows .needs summary .t').length === 1);
+    is('what did not change is not drawn again', cardOf('Bill reminders') === bills);
+    bills.open = true; await wait(200);
+    is('a workflow says when it starts and what it did', bills.textContent.includes('Starts every day') && bills.textContent.includes('Asked about two bills'));
+    cardOf('File scanned letters').open = true; await wait(200);
+    const letters = cardOf('File scanned letters'), inWords = letters.querySelector('.fold');
+    is('opening a workflow shows its diagram, the words folded away', letters.querySelectorAll('svg.flow .node').length === 2 && inWords.textContent.includes('1. Read it') && !inWords.open);
+    is('its buttons are above the diagram', !!(letters.querySelector('.acts').compareDocumentPosition(letters.querySelector('svg.flow')) & 4));
+    inWords.querySelector('summary').click(); await wait(100); box.machine.workflows[1].runs[0].started_at--; await wait(2500);
+    is('the words stay open when it is drawn again', cardOf('File scanned letters') !== letters && cardOf('File scanned letters').querySelector('.fold').open);
+    is('on the box the diagram shows too', !!bills.querySelector('svg.flow') && !bills.querySelector('.fold').open);
+    box.machineFail = true; await wait(2500);
+    is('a folder that can\u2019t be read is said', text('#s-workflows').includes('the folder is away') && !cardOf('File scanned letters'));
+    box.machineFail = false;
+    bills.querySelector('.dots').click(); press('Ask for a change', bills); await wait(200);
+    is('a change is asked for in a conversation', sprite.current === 'chat' && document.getElementById('text').value.includes('Bill reminders'));
+    document.getElementById('text').value = '';
+    document.querySelector('#sidebar [data-section=sources]').click();
+    is('Box opens on the tab that was open', sprite.current === 'workflows', sprite.current);
+
+    press('Records', document.querySelector('#s-workflows .tabs')); await wait(300);
+    is('the kinds, the largest first', text('#s-memory .left .t') === 'Email' && $$('#s-memory .left').length === 8);
+    const look = document.querySelector('#s-memory .find input'); look.value = 'bill'; look.oninput(); await wait(500);
+    is('a search goes over everything', box.asked.kind === '' && box.asked.query === 'bill' && !!cardOf('Electricity, December'));
+    is('and the field keeps the keyboard', document.contains(look));
+    look.value = ''; look.oninput(); await wait(400);
+    press('Show 2 more', document.getElementById('s-memory')); $$('#s-memory .left').find(l => l.textContent.startsWith('Bill')).click(); await wait(300);
+    is('a kind is a page of its own', text('#s-memory h1') === 'Bill');
+    press('Show older', document.getElementById('s-memory')); await wait(300);
+    is('older ones are added to it', $$('#s-memory .thing').length === 2);
+    cardOf('Electricity, December').open = true; await wait(200);
+    is('what came from a source is read only', cardOf('Electricity, December').textContent.includes('can\u2019t be changed here') && !cardOf('Electricity, December').querySelector('.acts'));
+    press('All records'); await wait(200); $$('#s-memory .left').find(l => l.textContent.startsWith('Note')).click(); await wait(300);
+    const plan = () => $$('#s-memory .thing')[0];
+    plan().open = true; await wait(200); press('Edit', plan());
+    plan().querySelector('[data-key=title]').value = 'Allotment plan for spring'; press('Save', plan()); await wait(200);
+    is('a record is changed on its card', box.records.n1.title === 'Allotment plan for spring' && plan().querySelector('.t').textContent === 'Allotment plan for spring');
+    press('Edit', plan()); plan().querySelector('[data-key=title]').value = 'Mine'; box.records.n1.version++; box.records.n1.title = 'Theirs'; press('Save', plan()); await wait(200);
+    is('a change made elsewhere is not written over', box.records.n1.title === 'Theirs' && plan().textContent.includes('Nothing was saved'));
+    press('Delete', plan());
+    is('deleting a record asks first', plan().textContent.includes('Delete this?')); press('Keep it', plan());
+
+    // ---- Settings ----
+    document.querySelector('#sidebar [data-section=settings]').click(); await wait(200);
+    const panel = document.getElementById('settings');
+    is('settings lie over the page', panel.open && sprite.current === 'memory' && !document.getElementById('s-memory').hidden);
+    is('and say how the box is', panel.textContent.includes('0.9.4, up to date') && panel.textContent.includes('410 GB free of 500 GB'));
+    const unlock = document.getElementById('unlock-alone'); unlock.click(); await wait(100);
+    press('Unpair this desktop', panel); await wait(1000);
+    press('Remove', panel); await wait(3500);
+    box.devicesFail = true; await wait(1500);
+    is('a look at the devices leaves the switch as it was', document.getElementById('unlock-alone') === unlock && !unlock.checked);
+    is('a failed look is said, and the rest stays', panel.textContent.includes('the devices are away') && panel.textContent.includes('Add a device') && panel.textContent.includes('Sam\u2019s phone'));
+    is('one press removes nothing', box.devices.length === 3 && panel.textContent.includes('Unpair this desktop'));
+    box.devicesFail = false; press('Remove', panel); press('Remove it?', panel); await wait(200);
+    is('two do', box.devices.length === 2 && !panel.textContent.includes('Sam\u2019s phone'));
+    press('Allow', panel); await wait(200); is('a device that asks is let in', !box.devices[1].waiting);
+    press('Add a device', panel); await wait(100); is('a code for a new one', panel.textContent.includes('K7QM-2XPA-9RTD'));
+    panel.querySelector('[aria-label=Larger]').click(); await wait(100); is('the size is set', text('.size span') === '112%', text('.size span'));
+    document.getElementById('settings-close').click();
+    is('closing it is back on the page', !panel.open && sprite.current === 'memory');
+
+    is('no theme button in the app', !/light|dark/i.test($$('button').map(b => b.textContent + b.title).join()));
+  } catch (e) { is('ran to the end: ' + (e.stack || e), false); }
+  document.body.replaceChildren(Object.assign(document.createElement('pre'), { id: 'test-result', textContent: (bad ? 'FAILED ' + bad : 'PASSED ' + out.length) + '\n' + out.join('\n') }));
+}
+
+async function look(what, theme) {
+  if (theme) document.documentElement.dataset.theme = theme;
+  if (what === 'chat' || what === 'menu') { press('Bike repair pickup'); await wait(100); if (what === 'menu') document.querySelector('#chat-menu .dots').click(); }
+  else if (what === 'more') press('Show more');
+  else if (what === 'settings') sprite.go('settings');
+  else if (what === 'done') { sprite.go('dashboard'); await wait(300); press('It\u2019s paid'); await wait(2600); $$('#s-dashboard .fold')[0].open = true; }
+  else if (what === 'workflows2') { sprite.go('workflows'); await wait(300); for (const n of ['Back up photos', 'File scanned letters']) cardOf(n).open = false; cardOf('Bill reminders').open = true; }
+  else if (what === 'workflows3') { sprite.go('workflows'); await wait(300); for (const n of ['Back up photos', 'Water the plants']) cardOf(n).open = false; const c = cardOf('File scanned letters'); c.open = true; }
+  else if (what === 'kind') { sprite.go('memory'); await wait(300); $$('#s-memory .left').find(l => l.textContent.startsWith('Bill')).click(); await wait(200); cardOf('Electricity, December').open = true; }
+  else if (what === 'edit') { sprite.go('memory'); await wait(300); $$('#s-memory .left').find(l => l.textContent.startsWith('Note')).click(); await wait(200); const c = $$('#s-memory .thing')[0]; c.open = true; await wait(200); press('Edit', c); }
+  else if (what === 'rules') { sprite.go('mind'); await wait(100); press('What I go by'); }
+  else if (what === 'after') { sprite.go('dashboard'); await wait(200); press('It\u2019s paid'); await wait(200); const t = cardOf('Should I book the later train?'); t.open = true; press('Book the later one', t); await wait(200); press('Something else\u2026', (() => { const c = cardOf('Which parcels should come tomorrow?'); c.open = true; return c; })()); }
+  else if (what !== 'new') sprite.go(what === 'today' ? 'dashboard' : what);
+}
+
+(async () => {
+  const page = await (await fetch('../index.html')).text();
+  const opts = new URLSearchParams(location.hash.slice(1));
+  document.open();
+  addEventListener('load', async () => { await wait(400); if (opts.get('show')) look(opts.get('show'), opts.get('theme')); else check(); });
+  document.write(page.replace('<head>', '<head><base href="' + new URL('..', location.href) + '">'));
+  document.close();
+})();
+</script>
