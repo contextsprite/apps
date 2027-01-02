@@ -24,6 +24,7 @@ mod machine;
 mod memory;
 mod mind;
 mod notes;
+mod notices;
 mod pairing;
 mod settings;
 mod sources;
@@ -365,6 +366,7 @@ fn main() {
 
     tauri::Builder::default()
         .plugin(capture::plugin())
+        .plugin(tauri_plugin_notification::init())
         .manage(App {
             sprite,
             kept,
@@ -384,6 +386,8 @@ fn main() {
         })
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Focused(true)) {
+                // Coming to the window is the person at this desktop.
+                sprite_core::held::touched();
                 if let Some(wv) = window.app_handle().get_webview_window(window.label()) {
                     window.app_handle().state::<Zoom>().apply(&wv);
                 }
@@ -409,6 +413,7 @@ fn main() {
             chat::wait,
             chat::answer_wait,
             chat::open_link,
+            notices::touched,
             voice::call_start,
             voice::call_mute,
             voice::call_interrupt,
@@ -473,6 +478,7 @@ fn main() {
             if let Some(main) = app.get_webview_window("main") {
                 app.state::<Zoom>().apply(&main);
             }
+            notices::setup(app.handle(), &app.state::<App>().sprite);
             capture::setup(app.handle(), started);
             Ok(())
         })

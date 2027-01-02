@@ -45,7 +45,7 @@
     };
     const text = el('div', 'w-text');
     text.append(el('strong', '', t.title));
-    const under = [t.kind === 'chore' ? 'Chore' : 'Reminder', every(t.every)].filter(Boolean).join(' · ');
+    const under = [t.kind === 'chore' ? 'Chore' : t.kind === 'task' ? 'Task' : 'Reminder', every(t.every)].filter(Boolean).join(' · ');
     text.append(el('small', '', under));
     li.append(done, text, badge(word, tone));
     return li;

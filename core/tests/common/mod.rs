@@ -52,13 +52,19 @@ pub struct TestBox {
 
 impl TestBox {
     pub fn start(data: &std::path::Path) -> Self {
+        Self::start_with(data, |_| {})
+    }
+
+    /// A box with something about it set otherwise than usual.
+    pub fn start_with(data: &std::path::Path, change: impl FnOnce(&mut sprited::Config)) -> Self {
         let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
         let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
         let addr: SocketAddr = format!("127.0.0.1:{port}").parse().unwrap();
-        let config = sprited::Config {
+        let mut config = sprited::Config {
             advertised: addr.to_string(),
             ..sprited::Config::new(data, addr)
         };
+        change(&mut config);
         rt.spawn(async move { sprited::run(config).await.unwrap() });
         rt.block_on(wait_until_up(addr));
         TestBox {
