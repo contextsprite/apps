@@ -39,6 +39,11 @@ final class CallAudio: @unchecked Sendable {
     private var lost = 0
     private var sent = 0
     private var cuts = 0
+    /// Within one answer: how often the next piece of the voice came after
+    /// the one before it had been played out, and the longest wait between two.
+    private var holes = 0
+    private var latest: TimeInterval = 0
+    private var lastPiece: TimeInterval = 0
     /// Whether the voice is played softly, how often it was, and a count that
     /// tells a change of loudness under way that a newer one has taken over.
     private var soft = false
@@ -54,7 +59,7 @@ final class CallAudio: @unchecked Sendable {
         let going = engine.isRunning
         return lock.withLock { () -> String in
             var line = "\(form) · \(taps) pieces · in \(String(format: "%.3f", rawLevel)) out \(String(format: "%.3f", heardLevel / 9))"
-            line += " · sent \(sent / 1000) kB · lost \(lost) · cuts \(cuts) · soft \(lowers) · engine \(going ? "on" : "OFF")"
+            line += " · sent \(sent / 1000) kB · lost \(lost) · cuts \(cuts) · soft \(lowers) · holes \(holes) · latest \(Int(latest * 1000)) ms · engine \(going ? "on" : "OFF")"
             if !stops.isEmpty { line += " · " + stops.suffix(4).joined(separator: ", ") }
             return line
         }
@@ -262,6 +267,13 @@ final class CallAudio: @unchecked Sendable {
         let held = lock.withLock { () -> Bool in
             // Nothing is playing: a voice at the pace of speech waits a moment first.
             let dry = playhead < now
+            // Pieces less than a second apart belong to one answer.
+            let since = now - lastPiece
+            if lastPiece > 0, since < 1 {
+                latest = max(latest, since)
+                if dry { holes += 1 }
+            }
+            lastPiece = now
             if dry { playhead = now }
             let held = dry && paced
             if held { playhead += Self.cushion }
