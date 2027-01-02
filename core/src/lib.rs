@@ -14,6 +14,7 @@ mod browser;
 pub mod call;
 mod client;
 mod devices;
+pub mod held;
 pub use browser::{BrowserHistoryRow, BrowserStepRow};
 pub use devices::{CarriedSprite, DeviceRow, JoinCodeRow, JoinWait, SECRET_PERSON};
 mod lease;

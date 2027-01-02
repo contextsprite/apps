@@ -471,6 +471,24 @@ $('claim-form').onsubmit = async event => {
   begin();
 };
 
+// The box tells of a notice on the device in use. So the app is told when
+// this window was touched, at most every twenty seconds: what it asks the
+// box at other times is not taken for the person being here.
+let touchedAt = 0;
+function touched() {
+  const now = Date.now();
+  if (now - touchedAt < 20000) return;
+  touchedAt = now;
+  sprite.call('touched').catch(() => {});
+}
+for (const kind of ['pointerdown', 'pointermove', 'keydown', 'wheel']) addEventListener(kind, touched, { capture: true, passive: true });
+
+// A notice that comes while this window is in front is said in it.
+window.__TAURI__.event.listen('notice', event => {
+  const { title, text } = event.payload;
+  sprite.banner(text ? title + ': ' + text : title);
+});
+
 // The sections' files come after this one: start once they are all in.
 addEventListener('DOMContentLoaded', () => {
   initZoom();

@@ -119,6 +119,9 @@ impl Client {
         if let Some(secs) = timeout {
             req = req.timeout(Duration::from_secs(secs));
         }
+        if crate::held::on_its_own() {
+            req = req.header(crate::held::H_OWN, "1");
+        }
         let resp = req.header("content-type", "application/json").body(body).send().map_err(offline)?;
         let status = resp.status().as_u16();
         let text = resp.text().map_err(offline)?;
@@ -146,9 +149,13 @@ impl Client {
             .get(format!("{}{path}", self.base))
             .header(H_DEVICE, &self.device_id)
             .header(H_TIME, time.to_string())
-            .header(H_SIG, self.key.sign("GET", path, time, &[]))
-            .send()
-            .map_err(offline)?;
+            .header(H_SIG, self.key.sign("GET", path, time, &[]));
+        let resp = if crate::held::on_its_own() {
+            resp.header(crate::held::H_OWN, "1")
+        } else {
+            resp
+        };
+        let resp = resp.send().map_err(offline)?;
         let status = resp.status().as_u16();
         Ok((status, resp.text().map_err(offline)?))
     }
