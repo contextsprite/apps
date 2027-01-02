@@ -161,6 +161,8 @@ fn what_an_answer_left_waiting_is_shown_whole_and_answered_once() {
     let waiting = |name: &str| {
         let mut new = words.clone();
         new["name"] = name.into();
+        // It starts by itself where the old one did not: one that does no more is changed without asking.
+        new["start"] = json!({ "every": { "freq": "daily", "at": "07:00" } });
         let m = ask(&desktop, "workflow_propose", json!({ "workflow": new, "replaces": old }));
         let wait = m["waits"][0].clone();
         assert_eq!((&wait["kind"], &wait["open"], &wait["question"]), (&json!("workflow"), &json!(true), &json!(name)));

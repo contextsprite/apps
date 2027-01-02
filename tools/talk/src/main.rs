@@ -85,6 +85,7 @@ fn told(event: &CallEvent) -> Value {
         CallEvent::Heard { text, last } => json!({ "kind": "heard", "text": text, "last": last }),
         CallEvent::Said { text } => json!({ "kind": "said", "text": text }),
         CallEvent::Cut => json!({ "kind": "cut" }),
+        CallEvent::Shape { shape } => json!({ "kind": "shape", "like": shape.like }),
         CallEvent::Lower { on } => json!({ "kind": "lower", "on": on }),
         CallEvent::Failed { why } => json!({ "kind": "failed", "why": why }),
         CallEvent::Ended => json!({ "kind": "ended" }),

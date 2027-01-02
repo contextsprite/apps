@@ -26,7 +26,7 @@ struct CallView: View {
             Spacer()
             // A tap on Sprite stops the voice.
             Button { call.interrupt() } label: {
-                SpriteCloud(phase: call.phase, muted: call.muted) { call.levels() }
+                SpriteCloud(phase: call.phase, muted: call.muted, mind: call.mind) { call.levels() }
                     .frame(width: 330, height: 330)
                     .padding(-24)
                     .contentShape(Circle())

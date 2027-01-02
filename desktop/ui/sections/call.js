@@ -47,7 +47,7 @@
     let thread;
     try { thread = await chat().keep(); } catch (e) { return sprite.banner(String(e)); }
     on = {
-      thread, made: before === null, said: false, state: 'connecting', muted: false, full: true, caption: '', mine: false, began: Date.now(),
+      thread, made: before === null, said: false, state: 'connecting', muted: false, full: true, caption: '', mine: false, mind: [], began: Date.now(),
       title: () => chat().title(thread),
     };
     why = '';
@@ -75,7 +75,9 @@
     const t = event.payload || {};
     if (t.kind === 'ready') { if (on.state === 'connecting') on.state = 'listening'; on.began = Date.now(); }
     else if (t.kind === 'listening' || t.kind === 'thinking' || t.kind === 'speaking') on.state = t.kind;
-    else if (t.kind === 'heard') { on.caption = t.text; on.mine = true; if (t.last) { on.said = true; chat().news(); } }
+    else if (t.kind === 'heard') { on.caption = t.text; on.mine = true; if (t.last) { on.said = true; on.mind = []; chat().news(); } }
+    // What is on Sprite's mind, for the cloud to lean toward while it thinks.
+    else if (t.kind === 'shape') { on.mind.push(t); return; }
     else if (t.kind === 'said') { on.caption = t.text; on.mine = false; chat().news(); }
     else if (t.kind === 'cut') { on.state = 'listening'; on.caption = ''; }
     else if (t.kind === 'failed') why = t.why || 'The call failed.';
@@ -133,7 +135,7 @@
     for (const c of document.querySelectorAll('canvas.call-face')) {
       if (c.closest('[hidden]')) continue;
       if (!clouds.has(c)) clouds.set(c, sprite.cloud(c, c.closest('#call-view') ? 1800 : 130));
-      clouds.get(c).frame(now, phase, aim, light);
+      clouds.get(c).frame(now, phase, aim, light, on.mind);
     }
   }
   requestAnimationFrame(paint);

@@ -266,6 +266,19 @@ fn told(event: &CallEvent) -> serde_json::Value {
         CallEvent::Said { text } => json!({ "kind": "said", "text": text }),
         CallEvent::Cut => json!({ "kind": "cut" }),
         CallEvent::Lower { on } => json!({ "kind": "lower", "on": on }),
+        CallEvent::Shape { shape } => {
+            let parts: Vec<_> = shape
+                .parts
+                .iter()
+                .map(|p| {
+                    json!({
+                        "path": p.path.iter().map(|at| [at.x, at.y]).collect::<Vec<_>>(), "wide": p.wide, "closed": p.closed, "fill": p.fill,
+                        "flow": p.flow, "sway": p.sway, "pulse": p.pulse, "turn": p.turn, "about": p.about.map(|at| [at.x, at.y]),
+                    })
+                })
+                .collect();
+            json!({ "kind": "shape", "like": shape.like, "affinity": shape.affinity, "parts": parts })
+        }
         CallEvent::Failed { why } => json!({ "kind": "failed", "why": why }),
         CallEvent::Ended => json!({ "kind": "ended" }),
     }

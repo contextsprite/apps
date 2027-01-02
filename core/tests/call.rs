@@ -98,6 +98,21 @@ fn an_app_talks_with_the_box_out_loud() {
     let chat = app.chat(String::new(), 0).unwrap();
     assert_eq!(chat.messages[0].text, "Am I free on Saturday afternoon?");
 
+    // What takes a while puts shapes on its mind, before the answer.
+    call.sound(b"Take your time, is the shop open?".to_vec());
+    heard.wait("answered slowly", |_, sounds| sounds.last().is_some_and(|s| s == "Okay."));
+    {
+        let events = heard.events.lock().unwrap();
+        let shapes: Vec<_> = events
+            .iter()
+            .filter_map(|e| match e {
+                CallEvent::Shape { shape } => Some((shape.like.as_str(), shape.parts[0].path.len(), shape.parts[0].about.map(|at| at.y))),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(shapes, [("a box", 3, None), ("a ball", 1, Some(1.0))], "{events:?}");
+    }
+
     // The person cuts the voice off: nothing more of it is handed over,
     // and what is said next is.
     call.sound(b"Tell me a long story.".to_vec());

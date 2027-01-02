@@ -25,6 +25,8 @@ final class CallModel: ObservableObject {
     @Published private(set) var caption = ""
     @Published private(set) var mine = false
     @Published private(set) var began = Date.now
+    /// What is on Sprite's mind about what the person said last, for the cloud to lean toward.
+    @Published private(set) var mind = CallMind()
     /// Why the last call did not start or ended badly, until it is shown.
     @Published var problem: String? {
         didSet {
@@ -107,6 +109,7 @@ final class CallModel: ObservableObject {
         processed = true
         caption = ""
         mine = false
+        mind = CallMind(turn: mind.turn + 1)
         began = .now
         why = nil
         let audio = CallAudio()
@@ -186,7 +189,10 @@ final class CallModel: ObservableObject {
         case .heard(let text, let last):
             caption = text
             mine = true
-            if last { said = true }
+            if last {
+                said = true
+                mind = CallMind(turn: mind.turn + 1)
+            }
         case .said(let text):
             caption = text
             mine = false
@@ -195,6 +201,9 @@ final class CallModel: ObservableObject {
             caption = ""
         case .lower:
             break
+        case .shape(let shape):
+            mind.shapes.append(shape)
+            return
         case .failed(let why):
             self.why = why
         case .ended:
@@ -256,6 +265,13 @@ final class CallModel: ObservableObject {
     private func updateActivity() {}
     private func endActivity() {}
     #endif
+}
+
+/// The shapes the box sent for one thing the person said. Each thing said
+/// is a new turn, and the shapes of the one before are let go of.
+struct CallMind {
+    var turn = 0
+    var shapes: [CallShape] = []
 }
 
 /// The core's side of the call. Both are called from the call's own thread:
