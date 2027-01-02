@@ -104,6 +104,7 @@ final class CallModel: ObservableObject {
         self.title = title
         phase = .connecting
         muted = false
+        processed = true
         caption = ""
         mine = false
         began = .now
@@ -145,6 +146,15 @@ final class CallModel: ObservableObject {
     /// How the microphone side stands, while calls on the phone are being put right.
     func readout() -> String {
         audio?.readout() ?? ""
+    }
+
+    /// For now: the phone's own treatment of sound in a call, off or on.
+    @Published private(set) var processed = true
+
+    func process() {
+        guard on, let audio else { return }
+        processed.toggle()
+        audio.process(processed)
     }
 
     /// Stop the voice at once.
