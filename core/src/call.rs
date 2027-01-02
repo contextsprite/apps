@@ -16,8 +16,76 @@ use tungstenite::Message;
 use crate::client::Socket;
 use crate::{Result, Sprite, client_of};
 
+/// A rough shape on Sprite's mind, for the cloud to lean toward: brush
+/// strokes the model drew. Across goes from -1 (left) to 1 (right), up from
+/// -1 (bottom) to 1 (top); it is fitted to the room there is.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct CallShape {
+    /// What it resembles, in a few words.
+    pub like: String,
+    /// How strongly Sprite is drawn to it, from 0 to 1.
+    pub affinity: f64,
+    pub parts: Vec<CallStroke>,
+}
+
+/// A smooth curve through its points, or a round lump at one.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct CallStroke {
+    pub path: Vec<CallPoint>,
+    /// The radius of the brush.
+    pub wide: f64,
+    pub closed: bool,
+    pub fill: bool,
+    /// Grains stream along it, -1 to 1.
+    pub flow: f64,
+    /// It rocks, 0 to 1.
+    pub sway: f64,
+    /// It swells and shrinks, 0 to 1.
+    pub pulse: f64,
+    /// It goes round, -1 to 1.
+    pub turn: f64,
+    /// What it rocks or goes round about; its own middle when there is none.
+    pub about: Option<CallPoint>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+pub struct CallPoint {
+    pub x: f64,
+    pub y: f64,
+}
+
+impl From<[f32; 2]> for CallPoint {
+    fn from([x, y]: [f32; 2]) -> Self {
+        CallPoint { x: x.into(), y: y.into() }
+    }
+}
+
+impl From<sprite_proto::CallShape> for CallShape {
+    fn from(shape: sprite_proto::CallShape) -> Self {
+        CallShape {
+            like: shape.like,
+            affinity: shape.affinity.into(),
+            parts: shape
+                .parts
+                .into_iter()
+                .map(|p| CallStroke {
+                    path: p.path.into_iter().map(CallPoint::from).collect(),
+                    wide: p.wide.into(),
+                    closed: p.closed,
+                    fill: p.fill,
+                    flow: p.flow.into(),
+                    sway: p.sway.into(),
+                    pulse: p.pulse.into(),
+                    turn: p.turn.into(),
+                    about: p.about.map(CallPoint::from),
+                })
+                .collect(),
+        }
+    }
+}
+
 /// What happens in a call, for the app to show.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+#[derive(Debug, Clone, PartialEq, uniffi::Enum)]
 pub enum CallEvent {
     /// The call is on: who hears and speaks, and which model answers.
     Ready {
@@ -47,6 +115,11 @@ pub enum CallEvent {
     /// `on`, and at its full loudness again when it is not.
     Lower {
         on: bool,
+    },
+    /// Something on Sprite's mind while it works on the answer to what the
+    /// person said last. More than one may come, each shown in turn.
+    Shape {
+        shape: CallShape,
     },
     /// The call cannot go on, and why, in words for the person.
     Failed {
@@ -202,13 +275,10 @@ fn run(mut socket: Socket, told: Receiver<Tell>, listener: Arc<dyn CallListener>
                     listener.event(CallEvent::Failed { why });
                 }
                 Ok(CallHears::Ended) => break None,
-                // Something a newer box says. That the voice is to be lowered is
-                // read by hand until the box's own words for it are taken in here.
-                Err(_) => {
-                    if let Some(on) = lower(&text) {
-                        listener.event(CallEvent::Lower { on });
-                    }
-                }
+                Ok(CallHears::Lower { on }) => listener.event(CallEvent::Lower { on }),
+                Ok(CallHears::Shape(shape)) => listener.event(CallEvent::Shape { shape: shape.into() }),
+                // Something a newer box says.
+                Err(_) => {}
             },
             Ok(Message::Close(_)) | Err(tungstenite::Error::ConnectionClosed | tungstenite::Error::AlreadyClosed) => break None,
             Ok(_) => {}
@@ -221,22 +291,4 @@ fn run(mut socket: Socket, told: Receiver<Tell>, listener: Arc<dyn CallListener>
     }
     let _ = socket.close(None);
     listener.event(CallEvent::Ended);
-}
-
-/// Whether what the box says is that the voice is to be played softly, or at
-/// its full loudness again.
-fn lower(says: &str) -> Option<bool> {
-    let says: serde_json::Value = serde_json::from_str(says).ok()?;
-    (says["type"] == "lower").then(|| says["on"].as_bool().unwrap_or(false))
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn the_box_says_when_the_voice_is_to_be_soft() {
-        assert_eq!(super::lower(r#"{"type":"lower","on":true}"#), Some(true));
-        assert_eq!(super::lower(r#"{"type":"lower","on":false}"#), Some(false));
-        assert_eq!(super::lower(r#"{"type":"something_newer"}"#), None);
-        assert_eq!(super::lower("not json"), None);
-    }
 }

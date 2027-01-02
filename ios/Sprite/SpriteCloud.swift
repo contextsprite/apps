@@ -4,10 +4,13 @@ import SwiftUI
 /// together by its own gravity and carried in a slow liquid. Sound goes
 /// through it as ripples. Speaking gives out (warm, wide, swelling with each
 /// word); listening takes in (cool, gathered, drawing closer); thinking opens
-/// a hole in the middle that the grains go round.
+/// a hole in the middle that the grains go round, and now and then they
+/// gather into a glimpse of a shape on its mind, and let go of it again.
 struct SpriteCloud: View {
     let phase: CallModel.Phase
     let muted: Bool
+    /// What is on its mind while it thinks.
+    let mind: CallMind
     /// How loud what it hears and what it says are just now, from 0 to 1.
     let levels: () -> (heard: Double, spoken: Double)
     @Environment(\.accessibilityReduceMotion) private var still
@@ -29,7 +32,7 @@ struct SpriteCloud: View {
                 let mode = self.mode
                 let now = levels()
                 let aim: Double = mode == .speaking ? now.spoken : mode == .listening ? now.heard : 0
-                cloud.draw(&context, size: size, date: time.date, still: still, mode: mode, aim: aim, light: scheme == .light)
+                cloud.draw(&context, size: size, date: time.date, still: still, mode: mode, aim: aim, light: scheme == .light, mind: mind)
             }
         }
         .accessibilityHidden(true)
@@ -59,6 +62,12 @@ final class CloudBody {
         let bob: Double
         let spin: Double
         let flare: Double
+        /// Where it rests when motion is reduced.
+        let restX: Double
+        let restY: Double
+        /// How readily it joins a shape, and its place in the one there is.
+        var joins = 0.0
+        var spot: CloudForm.Spot?
     }
 
     private struct Ring {
@@ -94,6 +103,20 @@ final class CloudBody {
     private var glow = 1.0
     private var warm = 0.0
     private var give = 0.0
+    /// The shape it leans toward, how near it is, and since when it is
+    /// posed and glimpsed. Each thing the person says has its own shapes.
+    private var form: CloudForm?
+    private var letting = false
+    private var lean = 0.0
+    private var posed = 0.0
+    private var since = 0.0
+    private var turnOf = 0
+    private var mindOf = -1
+    /// A glimpse: how long it is from one to the next, and the part of that the shape is there.
+    private static let glimpse = 5.2
+    private static let there = 0.6
+    /// How much the shape's grains stand out from the others.
+    private static let clear = 0.7
 
     init(count: Int) {
         var made: [Grain] = []
@@ -112,10 +135,11 @@ final class CloudBody {
             let way: Double = rnd() < 0.5 ? -1 : 1
             let spin = way * (0.25 + rnd() * 0.9)
             let flare = 35 + rnd() * 60
-            made.append(Grain(x: cos(th) * home, y: sin(th) * home, home: home, deep: deep, ink: min(ink, 5), beat: beat, at: at, big: big, drift: drift, bob: bob, spin: spin, flare: flare))
+            made.append(Grain(x: cos(th) * home, y: sin(th) * home, home: home, deep: deep, ink: min(ink, 5), beat: beat, at: at, big: big, drift: drift, bob: bob, spin: spin, flare: flare, restX: cos(th) * home, restY: sin(th) * home))
         }
         // One colour after another, so the colour is set six times a frame.
         grains = made.sorted { $0.ink < $1.ink }
+        for i in grains.indices { grains[i].joins = rnd() }
     }
 
     private func rnd() -> Double {
@@ -127,7 +151,61 @@ final class CloudBody {
         value += (goal - value) * min(1, rate)
     }
 
-    func draw(_ context: inout GraphicsContext, size: CGSize, date: Date, still: Bool, mode: Mode, aim: Double, light: Bool) {
+    /// Take up a shape: every grain gets a place in it, on its own side, so
+    /// the cloud shifts into the shape and does not cross itself to get there.
+    private func take(_ shape: CallShape, at t: Double) {
+        guard let next = CloudForm(shape) else { return }
+        let spots = CloudBody.ordered(next.spots(grains.count), th: { atan2($0.fromY, $0.fromX) }, far: { hypot($0.fromX, $0.fromY) })
+        let order = CloudBody.ordered(Array(grains.indices), th: { atan2(self.grains[$0].y, self.grains[$0].x) }, far: { hypot(self.grains[$0].x, self.grains[$0].y) })
+        for (place, i) in order.enumerated() { grains[i].spot = spots[place] }
+        form = next
+        letting = false
+        posed = t
+        since = t
+    }
+
+    /// By the side they are on, and within a narrow slice of it by how far out.
+    private static func ordered<T>(_ list: [T], th: (T) -> Double, far: (T) -> Double) -> [T] {
+        let round = list.map { (th($0), far($0), $0) }.sorted { $0.0 < $1.0 }
+        var out: [T] = []
+        out.reserveCapacity(list.count)
+        var from = 0
+        while from < round.count {
+            let to = min(round.count, from + 40)
+            out.append(contentsOf: round[from..<to].sorted { $0.1 < $1.1 }.map { $0.2 })
+            from = to
+        }
+        return out
+    }
+
+    /// How near to a shape the cloud is just now. A new thing said has its
+    /// own shapes; those before are let go of first.
+    private func ponder(_ mind: CallMind, thinking: Bool, t: Double, dt: Double, still: Bool) {
+        if mind.turn != mindOf {
+            mindOf = mind.turn
+            turnOf = 0
+            letting = form != nil
+        }
+        if letting, lean < 0.05 || still {
+            form = nil
+            letting = false
+        }
+        let shapes = mind.shapes
+        if form == nil, thinking, !shapes.isEmpty { take(shapes[turnOf % shapes.count], at: t) }
+        // While it speaks in between, the glimpse waits to begin again.
+        if !thinking { since = t }
+        let u = (t - since) / CloudBody.glimpse
+        if form != nil, !letting, u >= 1 {
+            turnOf += 1
+            since = t
+            if shapes.count > 1 { take(shapes[turnOf % shapes.count], at: t) }
+        }
+        var toward = 0.0
+        if form != nil, !letting, thinking { toward = u < CloudBody.there || u >= 1 ? 1 : 0.04 }
+        if still { lean = toward } else { CloudBody.ease(&lean, to: toward, by: dt * (toward > lean ? 1.5 : 1.9)) }
+    }
+
+    func draw(_ context: inout GraphicsContext, size: CGSize, date: Date, still: Bool, mode: Mode, aim: Double, light: Bool, mind: CallMind) {
         let side = Double(min(size.width, size.height))
         guard side > 0 else { return }
         if began == nil { began = date }
@@ -146,6 +224,14 @@ final class CloudBody {
         let facing: Double = mode == .speaking ? 1 : mode == .listening ? -1 : 0
         CloudBody.ease(&warm, to: facing, by: dt * 2.5)
         CloudBody.ease(&give, to: facing, by: dt * 2)
+
+        ponder(mind, thinking: mode == .thinking, t: t, dt: dt, still: still)
+        let drawn: Double = form.map { 0.35 + 0.65 * $0.affinity } ?? 0
+        let joined: Double = form == nil ? 0 : 0.35 + 0.4 * drawn
+        let loose = 1 + (1 - drawn) * 2.2
+        let bend = 0.008 + 0.022 * (1 - drawn)
+        let clear = CloudBody.clear
+        form?.pose(t: t, posed: t - posed)
 
         // Each beat of the sound sends a ripple through the body: outward when
         // Sprite speaks, inward when it hears the person.
@@ -202,15 +288,17 @@ final class CloudBody {
             let th = atan2(p.y, p.x)
             // Gravity: back to its own distance, along the outline as it is now.
             // Thinking moves every grain's distance out past the hole.
-            let held = p.home + turn * hole * (1 - p.home / (body * 1.15))
-            let bobbing = 1 + 0.16 * (1 - turn * 0.6) * sin(p.at * 3 + t * p.bob)
+            let mine: Double = p.joins < joined && p.spot != nil ? lean : 0
+            let open = turn * (1 - mine)
+            let held = p.home + open * hole * (1 - p.home / (body * 1.15))
+            let bobbing = 1 + 0.16 * (1 - open * 0.6) * sin(p.at * 3 + t * p.bob)
             let outline = 1 + m2 * cos(2 * th - p2) + m3 * cos(3 * th - p3) + m4 * cos(4 * th - p4)
             let goal = held * bobbing * whole * outline
-            var ar = (goal - far) * 34
+            var ar = (goal - far) * 34 * (1 - mine)
             // Round the middle it wanders at its own pace; thinking takes them
             // all round the hole, the inner ones quickest, as round a well.
-            let own = p.drift * (0.5 + p.deep) * (1 - turn)
-            let orbit = turn * 0.042 * (hole / max(far, 0.03)).squareRoot() * (0.8 + 0.4 * p.deep)
+            let own = p.drift * (0.5 + p.deep) * (1 - open)
+            let orbit = open * 0.042 * (hole / max(far, 0.03)).squareRoot() * (0.8 + 0.4 * p.deep)
             let eddy = 0.045 * sin(3 * th + t * 0.5 + p.at) + 0.03 * sin(far * 40 - t * 0.8 + p.at)
             let round = own + orbit + eddy
             // A ripple pushes it as the front passes, and lights it.
@@ -222,8 +310,39 @@ final class CloudBody {
                 ar += bump * wave.dir * 2.6
                 lit += bump
             }
-            let ax = ux * ar - uy * round * 6
-            let ay = uy * ar + ux * round * 6
+            let free = 6 * (1 - mine * 0.88)
+            var ax = ux * ar - uy * round * free
+            var ay = uy * ar + ux * round * free
+            var run = 1.0
+            var fade = 1.0
+            var lift = 0.0
+            if mine > 0.01, let form, let spot = p.spot {
+                let place = form.place(spot, loose: loose, posed: t - posed)
+                // The liquid still carries it: the whole shape bends a little, more when the pull is weak.
+                let wander = t * p.bob * 2
+                let tx = place.x + bend * sin(place.baseY * 9 + t * 0.8) + 0.006 * sin(p.at + wander)
+                let ty = place.y + bend * sin(place.baseX * 8 - t * 0.7 + 1) + 0.006 * cos(p.at * 2 + wander)
+                // With motion reduced it is at its place at once.
+                if still {
+                    p.x = tx
+                    p.y = ty
+                }
+                let dx = tx - p.x
+                let dy = ty - p.y
+                ax += dx * 26 * mine
+                ay += dy * 26 * mine
+                run = 1 + (place.end - 1) * mine
+                // It lights up as it arrives at its place, and stays faint on the way.
+                let there = exp(-(dx * dx + dy * dy) / 0.003) * spot.tells
+                lift = clear * mine * there * place.end
+                fade = 1 - clear * mine * 0.75 * (1 - there)
+            } else {
+                if still {
+                    p.x = p.restX
+                    p.y = p.restY
+                }
+                if form != nil { fade = 1 - lean * (0.3 + 0.62 * clear) }
+            }
             p.vx = (p.vx + ax * dt) * drag
             p.vy = (p.vy + ay * dt) * drag
             p.x += p.vx * dt
@@ -235,13 +354,15 @@ final class CloudBody {
             let due = (t / p.flare + p.at).truncatingRemainder(dividingBy: 1)
             let near = max(0, 1 - abs(due - 0.5) * p.flare / 0.35)
             let flare = near * near
-            let base = (0.22 + 0.5 * p.deep) * (0.25 + 0.75 * blink * blink * blink) + flare
-            var a = base * glow * (1 + swell * 0.7) + lit * 0.9
+            let twinkle = (0.22 + 0.5 * p.deep) * (0.25 + 0.75 * blink * blink * blink)
+            let base = twinkle * (1 - lift * 0.5) + lift * 0.5 + flare
+            let glowing = glow * (1 + swell * 0.7) * run * (light ? 1 : 1 + lift * 1.1)
+            var a = base * glowing + lit * 0.9
             // It thins out toward the edge.
             a *= min(1, max(0, (0.5 - far) / 0.08))
             if a < 0.02 { continue }
             // On a light ground there is no glow to add up: the grains are larger and solid.
-            let shown = min(1, light ? 0.3 + a * 1.1 : a)
+            let shown = min(1, light ? 0.3 + a * 1.1 : a) * fade
             let grain = p.big ? 0.0052 : 0.0012 + 0.0022 * p.deep
             let d = side * coarse * grain * (1 + lit * 1.1 + swell * 0.25 + flare * 1.6) * (light ? 1.2 : 1)
             let px = (0.5 + p.x) * Double(size.width)
@@ -263,7 +384,7 @@ final class CloudBody {
                 glint.addLine(to: CGPoint(x: px + cx, y: py + cy))
                 glint.move(to: CGPoint(x: px + cy * short, y: py - cx * short))
                 glint.addLine(to: CGPoint(x: px - cy * short, y: py + cx * short))
-                context.opacity = min(1, a * (light ? 0.9 : 0.55))
+                context.opacity = min(1, a * (light ? 0.9 : 0.55)) * fade
                 context.stroke(glint, with: .color(colour), lineWidth: max(0.5, side * 0.0014))
             }
         }

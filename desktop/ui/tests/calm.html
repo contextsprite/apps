@@ -373,6 +373,13 @@ async function check() {
     is('while one is on, another cannot be started', id('call-go').hidden);
     box.tell('call', { kind: 'heard', text: 'Move it to Monday', last: true }); box.tell('call', { kind: 'thinking' });
     is('what they said is shown, and that Sprite is thinking', text('#call-caption') === 'Move it to Monday' && id('call-caption').classList.contains('mine') && text('#call-view .call-state') === 'Thinking');
+    box.tell('call', SHAPES[0]); await wait(50);
+    is('a shape on its mind changes nothing that is said', text('#call-caption') === 'Move it to Monday' && text('#call-view .call-state') === 'Thinking');
+    const flat = [{ affinity: 1, parts: [{ path: [[-1, 0], [1, 0]], wide: .06 }] }];
+    const near = spread('thinking', flat, 2.8), after = spread('thinking', flat, 5.1), plain = [spread('speaking', flat, 2.8), spread('thinking', [], 2.8)];
+    is('thinking, the cloud gathers into the shape on its mind', near > 3, near);
+    is('lets go of it again', after < near * .7, near + ' ' + after);
+    is('and keeps none when it speaks, or has none on its mind', plain.every(n => n < 1.6), plain);
     box.tell('call', { kind: 'speaking', after_ms: 900 }); box.tell('call', { kind: 'said', text: 'Monday at nine works.' });
     is('and what Sprite says', text('#call-caption') === 'Monday at nine works.' && text('#call-view .call-state') === 'Speaking');
     dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
@@ -406,10 +413,26 @@ async function check() {
   document.body.replaceChildren(Object.assign(document.createElement('pre'), { id: 'test-result', textContent: (bad ? 'FAILED ' + bad : 'PASSED ' + out.length) + '\n' + out.join('\n') }));
 }
 
+// Shapes as a model drew them, and how wide and high the bright grains of a
+// cloud lie after some seconds with one on its mind.
+const SHAPES = [
+  { kind: 'shape', like: 'envelope', affinity: .9, parts: [{ path: [[-.9, .55], [.9, .55], [.9, -.55], [-.9, -.55]], wide: .05, closed: true, fill: true }, { path: [[-.85, .5], [0, -.1], [.85, .5]], wide: .05 }] },
+  { kind: 'shape', like: 'bell', affinity: .8, parts: [{ path: [[-.7, -.5], [-.45, -.1], [-.4, .5], [0, .85], [.4, .5], [.45, -.1], [.7, -.5]], wide: .05, closed: true, fill: true, sway: .6, about: [0, .9] }, { path: [[0, -.75]], wide: .13, sway: .8, about: [0, .9] }] },
+];
+const spread = (phase, mind, seconds) => {
+  const c = document.createElement('canvas'); c.style.cssText = 'position:fixed;left:0;top:0;width:300px;height:300px'; document.body.append(c);
+  const cloud = sprite.cloud(c, 800); for (let f = 0; f < seconds * 60; f++) cloud.frame(1000 + f * 16.7, phase, 0, false, mind);
+  const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, xs = [], ys = [];
+  for (let i = 3; i < d.length; i += 4) if (d[i] > 90) { const n = (i - 3) / 4; xs.push(n % c.width); ys.push(Math.floor(n / c.width)); }
+  c.remove(); const dev = v => { const m = v.reduce((a, b) => a + b, 0) / v.length; return Math.sqrt(v.reduce((a, b) => a + (b - m) ** 2, 0) / v.length); };
+  return dev(xs) / dev(ys);
+};
+
 async function look(what, theme) {
   if (theme) document.documentElement.dataset.theme = theme;
   if (what === 'chat' || what === 'menu') { press('Bike repair pickup'); await wait(100); if (what === 'menu') document.querySelector('#chat-menu .dots').click(); }
   else if (what === 'call' || what === 'callchat' || what === 'calldock') { press('Bike repair pickup'); await wait(150); document.getElementById('call-go').click(); await wait(150); box.tell('call', { kind: 'speaking' }); box.tell('call', { kind: 'said', text: 'They open at nine on Monday. The email is on your screen to send.' }); if (what === 'callchat') press('Show chat'); if (what === 'calldock') sprite.go('dashboard'); }
+  else if (what === 'callmind' || what === 'callminddock') { press('Bike repair pickup'); await wait(150); document.getElementById('call-go').click(); await wait(150); box.tell('call', { kind: 'heard', text: 'Has the letter come?', last: true }); box.tell('call', { kind: 'thinking' }); for (const s of SHAPES) box.tell('call', s); if (what === 'callminddock') sprite.go('dashboard'); }
   else if (what === 'more') press('Show more');
   else if (what === 'settings') sprite.go('settings');
   else if (what === 'voice') { sprite.go('settings'); await wait(200); const p = document.getElementById('voice-pick'); p.value = 'openai'; p.dispatchEvent(new Event('change')); await wait(50); p.scrollIntoView({ block: 'center' }); }
