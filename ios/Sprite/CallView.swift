@@ -18,6 +18,11 @@ struct CallView: View {
                     .multilineTextAlignment(.center)
                     .padding(.top, 6)
             }
+            // For now, with the readout: to hear whether the phone's own treatment of sound breaks the voice.
+            Button(call.processed ? "Sound treatment: on" : "Sound treatment: off") { call.process() }
+                .font(.caption)
+                .buttonStyle(.bordered)
+                .padding(.top, 6)
             Spacer()
             // A tap on Sprite stops the voice.
             Button { call.interrupt() } label: {

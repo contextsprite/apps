@@ -39,6 +39,7 @@ final class CallAudio: @unchecked Sendable {
     private var lost = 0
     private var sent = 0
     private var cuts = 0
+    private var processed = true
     /// Within one answer: how often the next piece of the voice came after
     /// the one before it had been played out, and the longest wait between two.
     private var holes = 0
@@ -59,7 +60,7 @@ final class CallAudio: @unchecked Sendable {
         let going = engine.isRunning
         return lock.withLock { () -> String in
             var line = "\(form) · \(taps) pieces · in \(String(format: "%.3f", rawLevel)) out \(String(format: "%.3f", heardLevel / 9))"
-            line += " · sent \(sent / 1000) kB · lost \(lost) · cuts \(cuts) · soft \(lowers) · holes \(holes) · latest \(Int(latest * 1000)) ms · engine \(going ? "on" : "OFF")"
+            line += " · sent \(sent / 1000) kB · lost \(lost) · cuts \(cuts) · soft \(lowers) · holes \(holes) · latest \(Int(latest * 1000)) ms · treatment \(processed ? "on" : "off") · engine \(going ? "on" : "OFF")"
             if !stops.isEmpty { line += " · " + stops.suffix(4).joined(separator: ", ") }
             return line
         }
@@ -163,6 +164,36 @@ final class CallAudio: @unchecked Sendable {
             note(why + ": started again")
         } catch {
             note(why + ": could not start again (\(error.localizedDescription))")
+        }
+    }
+
+    /// For now, to find out what breaks the voice on the phone: the phone's
+    /// own treatment of sound in a call (it takes the voice out of what the
+    /// microphone hears, and treats what is played too) is switched off or on
+    /// in the middle of a call. Off, the microphone may hear the voice.
+    func process(_ on: Bool) {
+        guard lock.withLock({ running }) else { return }
+        let input = engine.inputNode
+        input.removeTap(onBus: 0)
+        player.stop()
+        engine.stop()
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playAndRecord, mode: on ? .voiceChat : .default, options: [.defaultToSpeaker, .allowBluetooth])
+            try session.setActive(true)
+            try input.setVoiceProcessingEnabled(on)
+            input.installTap(onBus: 0, bufferSize: 1024, format: nil) { [weak self] buffer, _ in self?.take(buffer) }
+            lock.withLock {
+                spoken.removeAll()
+                playhead = 0
+                processed = on
+            }
+            engine.prepare()
+            try engine.start()
+            player.play()
+            note("treatment " + (on ? "on" : "off"))
+        } catch {
+            note("treatment could not be switched (\(error.localizedDescription))")
         }
     }
 
